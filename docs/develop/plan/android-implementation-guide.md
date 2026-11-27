@@ -117,18 +117,19 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
 请 Claude Sonnet 5.5 严格按以下 **Phase 0 → Phase 6** 顺序推进，每完成一个阶段进行编译与基础验证，不跨阶段堆砌半成品。
 
 ### Phase 0：工程初始化与依赖基线
-1. 在当前仓库根目录下初始化标准 Android Gradle 项目（Kotlin DSL `build.gradle.kts`，`compileSdk = 35`，`minSdk = 26`，`targetSdk = 35`）。
-2. 配置 `libs.versions.toml`，引入：Compose BOM、Navigation Compose、Hilt、CameraX（`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-video`, `camera-view`）、Coil（图片与 GIF 异步加载）、WorkManager、Coroutines、Kotlinx Serialization（解析/生成 `config_json` 与 `parameters_json`）、Bundled SQLite / Room。
-3. 在 `AndroidManifest.xml` 声明 `CAMERA`、`RECORD_AUDIO`、`READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO`（及低版本 `READ_EXTERNAL_STORAGE`）权限与 `FileProvider`。
+1. 在当前仓库根目录下初始化标准多模块 Android Gradle 项目（Kotlin DSL `build.gradle.kts`，`compileSdk = 35`，`minSdk = 26`，`targetSdk = 35`），并在 `settings.gradle.kts` 注册 `build-logic` 与 `core/*`、`feature/*` 子模块。
+2. 在 `build-logic/convention/` 下抽取公共约定插件（如 `luma.android.application`、`luma.android.library`、`luma.android.compose`、`luma.android.hilt`），避免各子模块重复配置编译选项。
+3. 配置 `gradle/libs.versions.toml`，引入：Compose BOM、Navigation Compose、Hilt、CameraX（`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-video`, `camera-view`）、Coil（图片与 GIF 异步加载）、WorkManager、Coroutines、Kotlinx Serialization（解析/生成 `config_json` 与 `parameters_json`）、Bundled SQLite / Room。
+4. 在 `app/src/main/AndroidManifest.xml` 声明 `CAMERA`、`RECORD_AUDIO`、`READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO`（及低版本 `READ_EXTERNAL_STORAGE`）权限与 `FileProvider`。
 
 ### Phase 1：设计系统与本地数据层落地
-1. **Theme 系统（`ui/theme/`）**：
+1. **Design System 模块（`:core:designsystem`）**：
    - 将第 2 节中的所有色彩 Token、字号层级、圆角常量编码为 `LumaColors`、`LumaTypography`、`LumaShapes`。
    - 提供 `DarkCameraSurface` 与 `LightGallerySurface` 两套语义局部容器样式。
-2. **文件存储管理（`core/storage/LumaFileStore.kt`）**：
+2. **文件存储管理（`:core:storage`）**：
    - 规划 `filesDir/originals/`、`filesDir/outputs/`、`filesDir/thumbnails/`、`filesDir/temp/`。
    - 实现系统相册图片/视频导入时**强制拷贝至应用私有目录**的方法，返回相对路径，严禁持久化临时 `content://` URI。
-3. **数据库层（`core/database/`）**：
+3. **数据库与领域模型层（`:core:model` & `:core:database`）**：
    - 落地 `schema.sql` 中的 4 张表、索引与 `updated_at` 触发器。
    - 实现事务性服务方法：删除 `creative_work` 时检查是否还有其他作品引用输出文件；删除 `media_asset` 前校验引用保护；限制用户自定义相机最多 8 台。
    - 预置内置 `camera_profile` 种子数据：普通相机（`native`, enabled=1）、参数效果相机（复古胶片、黑白电影、暖色人像、复古 CCD 等, enabled=1）、朋友圈九宫格（`nine-grid`, enabled=1）、GIF 动图（`gif`, enabled=1），以及默认停用的 V1.1 AI 预置相机（`is_enabled = 0`）。
@@ -195,26 +196,40 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
 
 ---
 
-## 5. 推荐 Android 工程目录结构
+## 5. 推荐 Android 多模块工程结构（可扩展架构）
+
+为支撑 V1.0 本地创作闭环及后续 V1.1 AI 创意相机、更多特效/商用能力扩展，采用 **App 壳工程 + `core/*` 基础设施层 + `feature/*` 独立业务层** 的多模块架构（模块间通过 `:core:model` 与接口解耦，`feature` 之间禁止直接相互依赖）：
 
 ```text
-app/src/main/java/com/luma/camera/
-├── LumaApplication.kt
-├── MainActivity.kt
+Luma/
+├── build-logic/
+│   └── convention/            # Gradle 约定插件（Application/Library/Compose/Hilt）
+├── gradle/
+│   └── libs.versions.toml     # 统一依赖版本目录
+├── app/                       # 宿主壳工程：LumaApplication、MainActivity、LumaNavHost、全局 DI 组装
 ├── core/
-│   ├── database/          # SQLite / Room 实体、DAO、schema 迁移与种子初始化
-│   ├── storage/           # 应用私有文件目录管理、MediaStore 导出工具
-│   ├── media/             # GLSL 滤镜引擎、Bitmap 切块、GIF 编码、视频抽帧
-│   ├── worker/            # WorkManager 后台创作任务
-│   └── ads/               # RewardedExportGate 激励广告接口与状态机
-├── ui/
-│   ├── theme/             # 提取自 v1.0.0.html 的精确 Color/Type/Shape
-│   ├── components/        # ArcCameraSelector、ScanRevealBeam、MagicLampFx、Toast
-│   ├── camera/            # 相机首页 ViewModel & Screen & QuickSheet
-│   ├── gallery/           # 图库页、原图详情页
-│   ├── reveal/            # 揭示预览与参数微调工具栏
-│   └── studio/            # 切块编辑器、GIF 制作台、视频抽帧器
-└── navigation/            # LumaNavHost 路由定义
+│   ├── model/                 # 纯 Kotlin 领域模型与枚举（CameraProfile、CreativeWork、MediaAsset、JSON 参数模型）
+│   ├── common/                # 协程 Dispatcher、Result 封装、时间/文件通用扩展
+│   ├── designsystem/          # 提取自 v1.0.0.html 的 Color/Type/Shape、LumaTheme、通用动效/Toast 组件
+│   ├── database/              # Bundled SQLite / Room、schema.sql 建表、DAO、触发器与种子数据
+│   ├── storage/               # 应用私有目录管理（LumaFileStore）、MediaStore 导出、FileProvider 分享
+│   ├── data/                  # Repository 实现：统一协调 database 与 storage，维护逻辑引用与原图保护
+│   ├── media/                 # GLSL 实时滤镜引擎、Bitmap 切块、GIF 编码、视频裁剪与抽帧内核
+│   ├── worker/                # WorkManager 后台创作调度与进度回写
+│   └── ads/                   # RewardedExportGate 激励广告抽象接口与状态机（便于后续替换具体广告 SDK）
+└── feature/
+    ├── camera/                # 相机首页：CameraX 取景、ArcCameraSelector 弧形选择器、QuickSheet、MagicLampFx
+    ├── gallery/               # 本地作品库、原图详情页（OriginalDetailScreen）、失败重试与创作记录
+    ├── reveal/                # 揭示预览页（ScanRevealBeam）、证件照/GIF/切块参数微调工具栏
+    ├── studio-splitter/       # 独立图片切块工作台（2×2、3×3、3×4、4×4、单向/自定义比例）
+    ├── studio-gif/            # GIF 与短时动态影像工作台（视频转 GIF/MP4、多图合成、速度/循环）
+    ├── studio-video/          # 视频录制管理与按间隔/时间点/连续动作抽帧工作台
+    └── ai-creative/           # （V1.1 预留模块）AI 创意相机与模型服务适配层，V1.0 默认不注册入口
 ```
+
+**模块依赖原则**：
+1. `:feature:*` 只允许依赖 `:core:*`，禁止 `:feature:camera` 与 `:feature:gallery` 等业务模块之间直接引用；页面跳转与参数传递统一由 `:app` 中的 `LumaNavHost` 协调。
+2. `:core:model` 与 `:core:common` 保持纯 Kotlin（尽量不依赖 Android Framework），方便单元测试。
+3. 后续扩展 V1.1 AI 创意相机、新广告 SDK 或更多创作工具时，只需新增或替换对应 `:feature:*` / `:core:ads` 实现，无需改动相机核心与数据基座。
 
 请 Claude Sonnet 5.5 在实际编码前，先读取 `/Users/kika/code/android_project/project/Luma/docs/database/schema.sql` 与本指南，确保数据表字段与枚举值零偏差落地。
