@@ -1,0 +1,16 @@
+plugins {
+    id("luma.android.library")
+}
+
+android {
+    namespace = "com.luma.core.data"
+}
+
+dependencies {
+    api(project(":core:model"))
+    api(project(":core:database"))
+    api(project(":core:storage"))
+    api(project(":core:media"))
+    api(project(":core:common"))
+    implementation(libs.kotlinx.serialization.json)
+}

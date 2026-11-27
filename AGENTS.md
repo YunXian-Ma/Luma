@@ -17,7 +17,10 @@ The Android Gradle project has not been initialized yet (Phase 0 of `android-imp
 - `sqlite3 :memory: < docs/database/schema.sql`: Validate `STRICT` table definitions, indexes, and triggers against SQLite 3.37+.
 - Open `docs/prototype/v1.0.0.html` in a browser to inspect the approved camera and gallery UI flows.
 
-Once the Gradle wrapper is added in Phase 0, document `./gradlew` build and test commands here.
+Android project sources are written (not yet compiled). Generate the wrapper once with `gradle wrapper --gradle-version 9.6.0`, then use:
+
+- `./gradlew assembleDebug`: build the debug APK.
+- `./gradlew testDebugUnitTest`: run JVM unit tests.
 
 ## Coding Style & Naming Conventions
 

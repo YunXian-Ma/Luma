@@ -1,0 +1,95 @@
+package com.luma.feature.gallery
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.luma.core.common.LumaResult
+import com.luma.core.data.LumaGraph
+import com.luma.core.designsystem.LightGallerySurface
+import com.luma.core.designsystem.LocalLumaToast
+import com.luma.core.designsystem.LumaColors
+import com.luma.core.designsystem.LumaIcon
+import com.luma.core.designsystem.LumaIconButton
+import com.luma.core.designsystem.LumaShapes
+import com.luma.core.designsystem.LumaType
+import com.luma.core.designsystem.PrimaryPillButton
+import com.luma.core.designsystem.SectionTitle
+import com.luma.core.model.CameraKind
+import com.luma.core.model.Limits
+import kotlinx.coroutines.launch
+
+/** Custom camera: pick a built-in base, name it. The AI prompt is stored but AI cameras stay disabled in V1.0. */
+@Composable
+fun CreateCameraScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: () -> Unit) {
+    val toast = LocalLumaToast.current
+    val scope = rememberCoroutineScope()
+    val cameras by graph.cameras.observeEnabled().collectAsState(initial = emptyList())
+    val bases = cameras.filter { !it.isUserCreated && (it.kind == CameraKind.EFFECT || it.kind == CameraKind.STANDARD) }
+    var baseId by remember { mutableStateOf<Long?>(null) }
+    var name by remember { mutableStateOf("") }
+    var desc by remember { mutableStateOf("") }
+
+    LightGallerySurface {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp).verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LumaIconButton(LumaIcon.Back, "返回", onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
+                Text("  新建相机", style = LumaType.PageTitle, color = LumaColors.InkLight)
+            }
+            SectionTitle("基础相机")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                bases.forEach { b ->
+                    val sel = (baseId ?: bases.firstOrNull()?.id) == b.id
+                    Box(
+                        Modifier.fillMaxWidth().clip(LumaShapes.Make).background(LumaColors.SurfaceLight)
+                            .border(if (sel) 2.dp else 0.dp, if (sel) LumaColors.AccentBlue else LumaColors.SurfaceLight, LumaShapes.Make)
+                            .clickable { baseId = b.id }.padding(14.dp),
+                    ) { Text(b.name, style = LumaType.Button, color = LumaColors.InkLight) }
+                }
+            }
+            SectionTitle("名称")
+            Field(name, { if (it.length <= Limits.CAMERA_NAME_MAX) name = it }, "最多 ${Limits.CAMERA_NAME_MAX} 个字")
+            SectionTitle("描述（可选）")
+            Field(desc, { if (it.length <= Limits.PROMPT_MAX) desc = it }, "一句话说明风格")
+            PrimaryPillButton("创建", modifier = Modifier.fillMaxWidth().padding(top = 24.dp), onClick = {
+                val base = bases.firstOrNull { it.id == (baseId ?: bases.firstOrNull()?.id) } ?: return@PrimaryPillButton
+                scope.launch {
+                    when (val r = graph.cameras.createCustom(name, desc.ifBlank { null }, base, null)) {
+                        is LumaResult.Ok -> { toast.show("相机已创建"); onCreated() }
+                        is LumaResult.Err -> toast.show(r.message)
+                    }
+                }
+            })
+        }
+    }
+}
+
+@Composable
+private fun Field(value: String, onChange: (String) -> Unit, hint: String) {
+    Box(Modifier.fillMaxWidth().clip(LumaShapes.Make).background(LumaColors.SurfaceLight).padding(14.dp)) {
+        if (value.isEmpty()) Text(hint, style = LumaType.Body, color = LumaColors.MuteLight)
+        BasicTextField(value, onChange, textStyle = LumaType.Body.copy(color = LumaColors.InkLight), modifier = Modifier.fillMaxWidth())
+    }
+}

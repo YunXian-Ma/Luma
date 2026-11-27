@@ -1,0 +1,50 @@
+package com.luma.feature.camera
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.luma.core.common.LumaResult
+import com.luma.core.data.LumaGraph
+import com.luma.core.model.CameraProfile
+import com.luma.core.model.GalleryBadge
+import com.luma.core.storage.StoreDir
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+
+class CameraViewModel(private val graph: LumaGraph) : ViewModel() {
+    val cameras: StateFlow<List<CameraProfile>> =
+        graph.cameras.observeEnabled().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val badge: StateFlow<GalleryBadge> =
+        graph.works.observeBadge().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GalleryBadge(0, 0))
+
+    private val _selected = MutableStateFlow(0)
+    val selected = _selected.asStateFlow()
+
+    fun select(index: Int) {
+        _selected.value = index.coerceIn(0, (cameras.value.size - 1).coerceAtLeast(0))
+    }
+
+    fun newTempFile(ext: String): File = graph.store.newFile(StoreDir.TEMP, ext, "cap_").second
+
+    fun onPhoto(temp: File, camera: CameraProfile, done: (Long?) -> Unit) {
+        viewModelScope.launch {
+            done((graph.works.finishPhoto(temp, camera) as? LumaResult.Ok)?.value)
+        }
+    }
+
+    fun onVideo(temp: File, camera: CameraProfile, done: (Long?) -> Unit) {
+        viewModelScope.launch {
+            done((graph.works.finishVideo(temp, camera) as? LumaResult.Ok)?.value)
+        }
+    }
+
+    class Factory(private val graph: LumaGraph) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = CameraViewModel(graph) as T
+    }
+}
