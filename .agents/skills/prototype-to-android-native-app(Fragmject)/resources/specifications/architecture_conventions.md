@@ -6,40 +6,45 @@
 
 | 模块 | 拥有的职责 | 不应拥有 |
 | --- | --- | --- |
-| `build-logic` | convention plugins；SDK/JVM/Kotlin/Compose/Hilt/KSP、测试与静态约束 | 业务逻辑、业务依赖图 |
-| `app` | Application、启动/宿主 Activity、系统级组件、全局配置与模块装配 | feature 页面、业务 Repository、领域规则 |
-| `core:component-runtime` | Activity、Service、Receiver、Provider 生命周期、安全调用和兼容性封装 | 业务组件实现 |
-| `core:router` | 与具体业务无关的导航协议与参数机制 | 业务路由实现或 feature 依赖 |
-| `core:ipc` | 进程间调用传输和生命周期基础设施 | 默认进程通信、领域规则 |
-| `core:startup` | 启动任务 DAG、执行策略、依赖顺序与耗时统计 | 所有任务无差别同步执行 |
-| `core:network` | HTTP 客户端、认证刷新、重试退避与网络观测 | feature DTO 和 endpoint |
-| `core:storage` | Room/DataStore/加密基础设施与迁移约束 | 所有 feature 业务表和业务 Repository |
+| `build-logic` | convention plugins；SDK/JVM/Kotlin/Compose/Feature/DI、测试与静态约束 | 业务逻辑、业务依赖图 |
+| `app` | Application、启动/宿主 Activity、NavHost 路由编排、全局配置与模块装配 | feature 页面实现、业务 Repository、领域规则 |
+| `feature:<domain>` | **标准模式**：该业务域的 UI、ViewModel、UiState 与域内组件 | 其他 feature 模块的直接依赖 |
+| `feature:<domain>:api` | **拆分模式（按需）**：路由/参数、Service 控制接口、URI/权限常量等稳定契约 | UI、Repository/数据实现或可变状态 |
+| `feature:<domain>:impl` | **拆分模式（按需）**：该域 UI、ViewModel、业务数据源及业务组件实现 | 其他 feature 的实现细节 |
+| `service:<name>` | **独立系统服务（按需）**：前台服务、媒体导出服务、Bound/IPC Service 等 | feature UI 或反向依赖 `:app` / `:feature` |
+| `core:common` | 稳定、低变更、纯 Kotlin 的协程调度器、Result 封装与通用工具 | Android Framework 强依赖或业务模型 |
+| `core:model` | 纯 Kotlin 领域模型、枚举与稳定跨模块数据结构 | UI 状态或持久化实现细节 |
+| `core:data` | 统一 Repository 实现，协调 database / network / storage | 页面状态或 Compose 组件 |
+| `core:database` | Room / Bundled SQLite、建表/迁移、DAO 与种子数据 | UI 或具体页面逻辑 |
+| `core:storage` | 文件与媒体存储、MediaStore 导出、FileProvider / DataStore | 业务页面状态 |
 | `core:designsystem` | 设计 token、主题、可复用基础 Compose 组件 | 某个业务页面或业务文案 |
-| `core:monitor` | 崩溃、ANR、卡顿、耗时观测基础设施 | 未脱敏的用户数据或密钥 |
-| `core:common` | 稳定、低变更、无业务含义的通用类型 | 随意放置代码的杂物模块 |
-| `feature:<domain>:api` | 路由/参数、Service 控制接口、URI/权限常量等稳定契约 | UI、Repository/数据实现或可变状态 |
-| `feature:<domain>:impl` | 该域 UI、ViewModel、业务数据源及业务组件实现 | 其他 feature 的实现细节 |
+| `core:ui` | 跨 feature 复用的业务 UI 组件与状态展示壳（按需） | 单个 feature 独占的页面或 Repository |
+| `core:camera` / `media` / `image` / `sensor` | 硬件/媒体/图像/传感器系统能力封装（按需） | 业务页面流程与导航 |
+| `core:network` / `worker` / `startup` / `router` / `monitor` / `component-runtime` / `ipc` | 网络栈、后台调度、启动 DAG、通用路由、监控、组件运行时或 IPC（按需） | feature 页面或具体业务模型 |
 
-树中的 `core/*` 通常各自是 Gradle module，例如 `:core:router`，而不是一个统一的大 `:core` module 下的普通文件夹。按项目真实需要创建模块，不要留下没有代码职责的空模块。
+树中的 `core/*`、`feature/*`、`service/*` 通常各自是独立 Gradle module（如 `:core:designsystem`、`:feature:camera`、`:service:media-export`），而不是普通文件夹。按项目真实需要创建模块，不要留下没有代码职责的空模块。
 
 ## 2. 依赖图
 
 ```text
 app
 ├── core:*（app 直接使用的宿主能力）
-└── feature:*:impl（组合根纳入的实现）
+├── service:*（按需接入的独立系统服务）
+└── feature:*（标准模式）或 feature:*:impl（API/Impl 拆分模式）
 
-feature:alpha:impl ──> feature:alpha:api
-feature:alpha:impl ──> feature:beta:api（有契约级协作时）
-feature:alpha:impl ──> core:*
-feature:alpha:api  ──> 最少的通用契约，例如 core:router
+feature:alpha      ──> core:*（标准模式，禁止依赖 feature:beta）
+feature:alpha:impl ──> feature:alpha:api / feature:beta:api / core:*（拆分模式）
+feature:alpha:api  ──> 最少的通用契约，例如 core:model / core:router
+service:worker-svc ──> core:*（独立系统服务禁止依赖 feature:* 或 app）
 
 core:* ──> core:*（单向、有明确分层）
 ```
 
 允许边以外的方向一律禁止：
 
-- `core:* -> feature:*`
+- `core:* -> feature:*` 或 `core:* -> service:*`
+- `service:* -> feature:*` 或 `service:* -> app`
+- `feature:A -> feature:B`（标准模式下 feature 间不得互依赖）
 - `feature:A:impl -> feature:B:impl`
 - `feature:A:api -> feature:A:impl`
 - `feature:*:api -> Compose 页面、Repository 实现或数据库实现`

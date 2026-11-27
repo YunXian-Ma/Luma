@@ -1,5 +1,5 @@
 {
-  "$comment": "命名与目录约定：按业务域组织 Android Gradle modules，模块之间通过 api/impl 边界协作。",
+  "$comment": "命名与目录约定：按业务域组织 Android Gradle modules，支持标准单层 feature/<domain> 与按需拆分的 feature/<domain>/{api,impl}，以及独立的 service/<name>。",
   "package_name": {
     "rule": "全小写点分，每段以字母开头；feature 名使用小写 kebab-case",
     "regex": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$",
@@ -9,15 +9,19 @@
   "module_names": {
     "app": ":app",
     "core": ":core:<capability>",
+    "feature": ":feature:<domain>",
     "feature_api": ":feature:<domain>:api",
     "feature_impl": ":feature:<domain>:impl",
-    "rule": "模块名按业务域和职责命名；禁止 :core 依赖任何 :feature，禁止 feature impl 依赖其他 feature impl"
+    "service": ":service:<name>",
+    "rule": "模块名按业务域和职责命名；禁止 :core 依赖任何 :feature 或 :service，禁止 :feature 之间互相依赖，禁止 :service 依赖 :feature 或 :app"
   },
   "source_dir": {
     "rule": "按 module 单独放源码，Kotlin 默认使用 src/main/kotlin；遵循项目既有 sourceSets 约定",
     "app_example": "app/src/main/kotlin/{{package_path}}/app",
+    "feature_example": "feature/{{domain}}/src/main/kotlin/{{package_path}}/feature/{{domain}}",
     "feature_impl_example": "feature/{{domain}}/impl/src/main/kotlin/{{package_path}}/feature/{{domain}}/impl",
-    "feature_api_example": "feature/{{domain}}/api/src/main/kotlin/{{package_path}}/feature/{{domain}}/api"
+    "feature_api_example": "feature/{{domain}}/api/src/main/kotlin/{{package_path}}/feature/{{domain}}/api",
+    "service_example": "service/{{name}}/src/main/kotlin/{{package_path}}/service/{{name}}"
   },
   "file_naming": {
     "activity": "{PascalCase}Activity.kt",
@@ -64,11 +68,12 @@
     "forbidden": "feature 间硬编码 Activity 类名、Composable 实现类或其他 feature 的 impl 包路径"
   },
   "forbidden": [
-    "core 模块依赖任何 feature 模块",
+    "core 模块依赖任何 feature 或 service 模块",
+    "service 模块依赖任何 feature 或 app 模块",
+    "标准模式下 feature 模块依赖其他 feature 模块",
     "feature impl 依赖其他 feature impl",
     "feature 或 core 依赖 app",
     "API module 暴露 Compose 页面、Repository 实现或数据库实现",
-    "ViewModel 直接访问 Retrofit/OkHttp/DAO",
     "在 feature UI 中硬编码颜色",
     "对外 Android 组件省略 android:exported 或默认开放",
     "使用动态依赖版本 '+' 或 latest.release 固化到生成工程",

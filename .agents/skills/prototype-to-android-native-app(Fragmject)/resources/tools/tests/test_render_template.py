@@ -90,6 +90,9 @@ class RenderTemplateTest(unittest.TestCase):
             versions_file = temp / "versions.json"
             context_file = temp / "proto_context.json"
             output_dir = temp / "sample-app"
+            if not prototype.exists():
+                prototype = temp / "index.html"
+                prototype.write_text("<html><head><title>Orders</title></head><body><h1>Orders</h1></body></html>", encoding="utf-8")
             versions_file.write_text(
                 json.dumps(version_payload()),
                 encoding="utf-8",

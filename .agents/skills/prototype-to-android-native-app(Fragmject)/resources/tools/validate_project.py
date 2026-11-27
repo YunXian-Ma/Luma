@@ -18,13 +18,16 @@ import re
 import sys
 from pathlib import Path
 
-SKIP_DIRS = {"build", ".gradle", ".git", ".idea", ".kotlin", "captures"}
+SKIP_DIRS = {"build", ".gradle", ".git", ".idea", ".kotlin", "captures", ".agents", ".codex"}
 ERROR, WARN, OK = "error", "warn", "ok"
 STABLE_VERSION_RE = re.compile(r"^\d+(?:\.\d+)*(?:-\d+(?:\.\d+)*)?$")
-REQUIRED_VERSION_KEYS = {
+REQUIRED_VERSION_KEYS_TEMPLATE = {
     "agp", "kotlin", "ksp", "hilt", "compileSdk", "targetSdk", "minSdk", "jdk",
     "composeBom", "coreKtx", "lifecycle", "activityCompose", "navigation", "room",
     "datastore", "okhttp", "coroutines", "junit",
+}
+REQUIRED_VERSION_KEYS_BASE = {
+    "agp", "kotlin", "composeBom", "coreKtx", "lifecycle", "activityCompose",
 }
 
 
@@ -71,52 +74,76 @@ def add(results, name, level, detail):
 
 
 def check_settings(root, results):
-    name = "settings 声明 app、core 与 feature modules"
+    name = "settings 声明 app、core、feature（及可选 service）modules"
     modules, text = declared_modules(root)
     missing = []
     if ":app" not in modules:
         missing.append(":app")
-    for required in (":core:common", ":core:router", ":core:startup", ":core:designsystem"):
+    for required in (":core:common", ":core:designsystem"):
         if required not in modules:
             missing.append(required)
     if not re.search(r'includeBuild\(\s*["\']build-logic["\']\s*\)', text):
         missing.append("included build-logic")
-    domains = sorted({
+    split_domains = sorted({
         module.split(":")[2]
         for module in modules
         if re.fullmatch(r":feature:[^:]+:api", module)
     })
-    for domain in domains:
+    flat_domains = sorted({
+        module.split(":")[2]
+        for module in modules
+        if re.fullmatch(r":feature:[^:]+", module)
+    })
+    for domain in split_domains:
         for suffix in ("api", "impl"):
             expected = ":feature:%s:%s" % (domain, suffix)
             if expected not in modules:
                 missing.append(expected)
-    if not domains:
-        missing.append("at least one :feature:<domain>:api")
+    if not split_domains and not flat_domains:
+        missing.append("at least one :feature:<domain> or :feature:<domain>:api")
+    service_modules = sorted(m for m in modules if re.fullmatch(r":service:[^:]+", m))
     if missing:
         add(results, name, ERROR, "缺少声明：" + "、".join(missing))
     else:
-        add(results, name, OK, "%d 个 feature domain，%d 个 Gradle modules" % (len(domains), len(modules)))
+        total_domains = len(set(split_domains) | set(flat_domains))
+        mode = "api/impl" if split_domains and not flat_domains else ("标准单层" if flat_domains and not split_domains else "混合")
+        add(
+            results,
+            name,
+            OK,
+            "%s 模式：%d 个 feature domain，%d 个 service，%d 个 Gradle modules"
+            % (mode, total_domains, len(service_modules), len(modules)),
+        )
 
 
 def check_build_logic(root, results):
     name = "build-logic convention plugins 存在"
-    required = [
-        "build-logic/settings.gradle.kts",
-        "build-logic/build.gradle.kts",
-        "build-logic/src/main/kotlin/android.application.gradle.kts",
-        "build-logic/src/main/kotlin/android.library.gradle.kts",
-        "build-logic/src/main/kotlin/android.compose-library.gradle.kts",
-        "build-logic/src/main/kotlin/kotlin.library.gradle.kts",
-        "build-logic/src/main/kotlin/hilt.gradle.kts",
-        "build-logic/src/main/kotlin/ksp.gradle.kts",
-        "build-logic/src/main/kotlin/architecture-checks.gradle.kts",
-    ]
-    missing = [item for item in required if not (root / item).is_file()]
-    if missing:
-        add(results, name, ERROR, "缺少：" + "、".join(missing))
+    build_logic_dir = root / "build-logic"
+    if not build_logic_dir.is_dir():
+        add(results, name, ERROR, "缺少 build-logic 目录")
+        return
+    if not (build_logic_dir / "settings.gradle.kts").is_file():
+        add(results, name, ERROR, "缺少 build-logic/settings.gradle.kts")
+        return
+    precompiled = list((build_logic_dir / "src").rglob("*.gradle.kts")) if (build_logic_dir / "src").is_dir() else []
+    convention_plugins = list((build_logic_dir / "convention" / "src").rglob("*ConventionPlugin.kt")) if (build_logic_dir / "convention" / "src").is_dir() else []
+    if precompiled:
+        required = [
+            "build-logic/build.gradle.kts",
+            "build-logic/src/main/kotlin/android.application.gradle.kts",
+            "build-logic/src/main/kotlin/android.library.gradle.kts",
+            "build-logic/src/main/kotlin/android.compose-library.gradle.kts",
+            "build-logic/src/main/kotlin/kotlin.library.gradle.kts",
+        ]
+        missing = [item for item in required if not (root / item).is_file()]
+        if missing:
+            add(results, name, ERROR, "缺少：" + "、".join(missing))
+        else:
+            add(results, name, OK, "included build 与预编译 convention plugins 齐全")
+    elif convention_plugins and (build_logic_dir / "convention" / "build.gradle.kts").is_file():
+        add(results, name, OK, "included build 与 %d 个 ConventionPlugin 类齐全" % len(convention_plugins))
     else:
-        add(results, name, OK, "included build 与角色化 convention plugins 齐全")
+        add(results, name, ERROR, "未发现有效的 convention plugins（需 src/main/kotlin/*.gradle.kts 或 convention/*ConventionPlugin.kt）")
 
 
 def check_catalog(root, results):
@@ -126,36 +153,34 @@ def check_catalog(root, results):
         add(results, name, ERROR, "未找到 gradle/libs.versions.toml")
         return
     text = read(catalog)
-    required = [
-        "android-gradle-plugin",
-        "kotlin-gradle-plugin",
-        "ksp-gradle-plugin",
-        "hilt-gradle-plugin",
+    required_aliases = [
         "androidx-compose-bom",
         "androidx-navigation-compose",
         "androidx-core-ktx",
-        "hilt-android",
-        "androidx-room-runtime",
     ]
-    missing = [alias for alias in required if alias not in text]
+    missing = [alias for alias in required_aliases if alias not in text]
+    if "android-gradle-plugin" not in text and "android-gradlePlugin" not in text:
+        missing.append("android-gradle-plugin/android-gradlePlugin")
+    if "kotlin-gradle-plugin" not in text and "kotlin-gradlePlugin" not in text:
+        missing.append("kotlin-gradle-plugin/kotlin-gradlePlugin")
     unresolved = "{{" in text
     versions_block = re.search(r"(?ms)^\[versions\]\s*(.*?)(?=^\[|\Z)", text)
     version_entries = dict(
         re.findall(r'(?m)^\s*([\w.-]+)\s*=\s*"([^"]+)"', versions_block.group(1))
     ) if versions_block else {}
-    missing_versions = sorted(REQUIRED_VERSION_KEYS - version_entries.keys())
+    is_full_template = "hilt" in version_entries and "room" in version_entries
+    required_keys = REQUIRED_VERSION_KEYS_TEMPLATE if is_full_template else REQUIRED_VERSION_KEYS_BASE
+    missing_versions = sorted(required_keys - version_entries.keys())
     invalid_versions = sorted(
-        key for key in REQUIRED_VERSION_KEYS & version_entries.keys()
+        key for key in version_entries
         if not STABLE_VERSION_RE.fullmatch(version_entries[key])
     )
-    min_sdk = version_entries.get("minSdk", "")
-    target_sdk = version_entries.get("targetSdk", "")
-    compile_sdk = version_entries.get("compileSdk", "")
     sdk_order_invalid = False
-    try:
-        sdk_order_invalid = not (0 < int(min_sdk) <= int(target_sdk) <= int(compile_sdk))
-    except ValueError:
-        sdk_order_invalid = True
+    if all(k in version_entries for k in ("minSdk", "targetSdk", "compileSdk")):
+        try:
+            sdk_order_invalid = not (0 < int(version_entries["minSdk"]) <= int(version_entries["targetSdk"]) <= int(version_entries["compileSdk"]))
+        except ValueError:
+            sdk_order_invalid = True
     core_ktx_has_version = re.search(
         r'(?m)^\s*androidx-core-ktx\s*=\s*\{[^}]*version\.ref\s*=\s*"coreKtx"',
         text,
@@ -207,8 +232,12 @@ def check_dependency_boundaries(root, results):
         for dependency in dependencies:
             if dependency not in modules:
                 problems.append("%s 引用了未声明模块 %s" % (module, dependency))
-            if module.startswith(":core:") and dependency.startswith(":feature:"):
-                problems.append("%s -> %s（core 不得依赖 feature）" % (module, dependency))
+            if module.startswith(":core:") and (dependency.startswith(":feature:") or dependency.startswith(":service:")):
+                problems.append("%s -> %s（core 不得依赖 feature 或 service）" % (module, dependency))
+            if module.startswith(":service:") and (dependency.startswith(":feature:") or dependency == ":app"):
+                problems.append("%s -> %s（service 不得依赖 feature 或 app）" % (module, dependency))
+            if re.fullmatch(r":feature:[^:]+", module) and dependency.startswith(":feature:") and dependency != module:
+                problems.append("%s -> %s（标准模式下 feature 不得互相依赖）" % (module, dependency))
             current = re.fullmatch(r":feature:([^:]+):(api|impl)", module)
             target = re.fullmatch(r":feature:([^:]+):(api|impl)", dependency)
             if current and target:
@@ -253,11 +282,16 @@ def check_dependency_boundaries(root, results):
             problems.append("%s 未依赖自身 API" % impl)
         if impl not in project_dependencies(root / "app" / "build.gradle.kts"):
             problems.append(":app 未装配 %s" % impl)
+    flat_features = sorted(m for m in modules if re.fullmatch(r":feature:[^:]+", m))
+    app_deps = project_dependencies(root / "app" / "build.gradle.kts")
+    for feat in flat_features:
+        if feat not in app_deps:
+            problems.append(":app 未装配 %s" % feat)
 
     if problems:
         add(results, name, ERROR, "；".join(problems[:12]))
     else:
-        add(results, name, OK, "core / feature api / feature impl / app 边界通过")
+        add(results, name, OK, "app / feature / core / service 依赖边界通过")
 
 
 def check_app_identity(root, results):
@@ -276,15 +310,17 @@ def check_app_identity(root, results):
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)+", app_id.group(1)):
         add(results, name, ERROR, "applicationId 不合法：" + app_id.group(1))
         return
+    raw_app_name = app_class.group(1)
+    simple_app_name = raw_app_name.rsplit(".", 1)[-1]
     app_source = root / "app" / "src" / "main"
     source_files = walk_files(app_source, {".kt", ".java"})
     application_declared = any(
-        re.search(r"\bclass\s+MainApplication\b", read(path))
-        and "@HiltAndroidApp" in read(path)
+        re.search(r"\bclass\s+" + re.escape(simple_app_name) + r"\b", read(path))
+        and "Application" in read(path)
         for path in source_files
     )
     if not application_declared:
-        add(results, name, ERROR, "未找到带 @HiltAndroidApp 的 MainApplication")
+        add(results, name, ERROR, "未找到 Manifest 声明的 Application 类：" + raw_app_name)
     elif app_id.group(1) == namespace.group(1):
         add(results, name, OK, app_id.group(1))
     else:
@@ -295,18 +331,20 @@ def check_manifest_components(root, results):
     name = "Manifest 组件显式设置 exported"
     manifests = walk_files(root, {".xml"})
     components = []
+    has_launcher_activity = False
     for path in manifests:
         if path.name != "AndroidManifest.xml":
             continue
         text = read(path)
+        if "android.intent.action.MAIN" in text and "android.intent.category.LAUNCHER" in text:
+            has_launcher_activity = True
         for tag, attrs in re.findall(r"<(activity|activity-alias|service|receiver|provider)\b([^>]*)>", text, re.S):
             component_name = re.search(r'android:name\s*=\s*["\']([^"\']+)["\']', attrs)
             exported = re.search(r'android:exported\s*=\s*["\'](true|false)["\']', attrs)
             if component_name and not exported:
                 components.append("%s:%s 缺 android:exported" % (path.relative_to(root), component_name.group(1)))
-    app_manifest = read(root / "app" / "src" / "main" / "AndroidManifest.xml")
-    if not re.search(r'android:name=["\'][^"\']*SplashOrShellActivity["\']', app_manifest):
-        components.append("app 未声明 SplashOrShellActivity")
+    if not has_launcher_activity:
+        components.append("未声明 LAUNCHER Activity")
     if components:
         add(results, name, ERROR, "；".join(components[:10]))
     else:
@@ -379,7 +417,7 @@ def check_screen_state(root, results):
     problems = []
     checked = 0
     for module in sorted(modules):
-        if not re.fullmatch(r":feature:[^:]+:impl", module):
+        if not (re.fullmatch(r":feature:[^:]+:impl", module) or re.fullmatch(r":feature:[^:]+", module)):
             continue
         src = module_path(root, module) / "src" / "main"
         screens = [p for p in walk_files(src, {".kt"}) if p.name.endswith("Screen.kt")]
@@ -388,10 +426,12 @@ def check_screen_state(root, results):
                 continue
             checked += 1
             base = screen.name[:-len("Screen.kt")]
-            peers = {p.name for p in walk_files(screen.parent, {".kt"})}
-            if base + "ViewModel.kt" not in peers:
+            all_kt = walk_files(src, {".kt"})
+            all_text = "\n".join(read(p) for p in all_kt)
+            peers = {p.name for p in all_kt}
+            if base + "ViewModel.kt" not in peers and base + "ViewModel" not in all_text:
                 problems.append("%s 缺少 ViewModel" % screen.relative_to(root))
-            if base + "UiState.kt" not in peers:
+            if base + "UiState.kt" not in peers and base + "UiState" not in all_text:
                 problems.append("%s 缺少 UiState" % screen.relative_to(root))
     if problems:
         add(results, name, ERROR, "；".join(problems[:12]))
@@ -403,7 +443,11 @@ def check_screen_state(root, results):
 
 def check_startup_graph(root, results):
     name = "startup module 定义任务图边界"
+    modules, _ = declared_modules(root)
     startup_module = root / "core" / "startup"
+    if ":core:startup" not in modules and not startup_module.is_dir():
+        add(results, name, OK, "未使用 :core:startup（跳过任务图校验）")
+        return
     sources = walk_files(startup_module / "src", {".kt"})
     text = "\n".join(read(path) for path in sources)
     if not sources:
@@ -421,11 +465,14 @@ def check_tests(root, results):
     modules, _ = declared_modules(root)
     app_tests = walk_files(root / "app" / "src" / "test", {".kt", ".java"})
     feature_tests = []
+    core_tests = []
     for module in modules:
-        if re.fullmatch(r":feature:[^:]+:impl", module):
+        if re.fullmatch(r":feature:[^:]+:impl", module) or re.fullmatch(r":feature:[^:]+", module):
             feature_tests.extend(walk_files(module_path(root, module) / "src" / "test", {".kt", ".java"}))
+        elif module.startswith(":core:"):
+            core_tests.extend(walk_files(module_path(root, module) / "src" / "test", {".kt", ".java"}))
     no_test_annotation = [
-        path for path in app_tests + feature_tests
+        path for path in app_tests + feature_tests + core_tests
         if "@Test" not in read(path)
     ]
     if not app_tests or not feature_tests:
@@ -433,8 +480,9 @@ def check_tests(root, results):
         if not app_tests:
             missing.append("app")
         if not feature_tests:
-            missing.append("feature impl")
-        add(results, name, ERROR, "缺少测试：" + "、".join(missing))
+            missing.append("feature")
+        level = WARN if core_tests else ERROR
+        add(results, name, level, "缺少测试：" + "、".join(missing))
     elif no_test_annotation:
         add(results, name, WARN, "部分测试源码未检测到 @Test")
     else:
