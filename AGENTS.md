@@ -1,0 +1,43 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+
+Luma is currently in its specification and architecture phase ahead of Android native implementation. Existing assets live under `docs/` and `.agents/`:
+
+- `docs/prd/`: Product requirement documents (`v1.0.0.md`, `v1.0.1.md`).
+- `docs/prototype/`: Interactive HTML prototype (`v1.0.0.html`) and approved design direction (`direction-approved.md`).
+- `docs/database/`: Local SQLite schema (`schema.sql`) and design documentation (`database-design.md`).
+- `docs/develop/plan/android-implementation-guide.md`: Phased Android implementation plan defining the upcoming Gradle multi-module layout (`build-logic/`, `app/`, `core/*`, `feature/*`).
+- `.agents/skills/`: Project-local Codex skills (such as `database-schema-designer`).
+
+## Build, Test, and Development Commands
+
+The Android Gradle project has not been initialized yet (Phase 0 of `android-implementation-guide.md`). Use these checks for current repository artifacts:
+
+- `sqlite3 :memory: < docs/database/schema.sql`: Validate `STRICT` table definitions, indexes, and triggers against SQLite 3.37+.
+- Open `docs/prototype/v1.0.0.html` in a browser to inspect the approved camera and gallery UI flows.
+
+Once the Gradle wrapper is added in Phase 0, document `./gradlew` build and test commands here.
+
+## Coding Style & Naming Conventions
+
+- **SQLite**: Target SQLite 3.37+ (`STRICT` tables, `WAL` mode, UTC epoch millisecond timestamps). Logical references are enforced by application code rather than SQL `FOREIGN KEY` constraints.
+- **Planned Android Stack**: Kotlin, Jetpack Compose (Material 3 with custom `LumaTheme` tokens), Kotlin DSL (`build.gradle.kts`), and `gradle/libs.versions.toml`.
+- **Module Boundaries**: `:feature:*` modules may depend only on `:core:*` modules and must never depend on each other; navigation is coordinated in `:app`.
+
+## Testing Guidelines
+
+- Run `sqlite3 :memory: < docs/database/schema.sql` after any schema edit.
+- Keep `:core:model` and `:core:common` pure Kotlin without Android framework dependencies so domain logic remains unit-testable.
+- Validate camera capture, WorkManager background tasks, failure recovery, and `MediaStore` export flows against the Phase 6 checklist in `docs/develop/plan/android-implementation-guide.md`.
+
+## Commit & Pull Request Guidelines
+
+Git history favors Conventional Commit prefixes with scopes, such as `docs(plan): ...`, `docs(db): ...`, `docs(prototype): ...`, and `skill(database-schema-designer): ...`. Keep commit subjects concise and specific.
+
+Pull requests should summarize the change, link the relevant PRD or implementation phase, and include screenshots or recordings for prototype or UI changes.
+
+## Product & Architecture Constraints
+
+- **Local-first**: No user accounts, community feeds, or backend sync.
+- **Non-destructive media**: Never overwrite original captured or imported files; copy picker imports into app-private storage instead of persisting temporary `content://` URIs.
