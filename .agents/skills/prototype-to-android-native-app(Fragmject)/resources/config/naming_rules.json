@@ -1,0 +1,77 @@
+{
+  "$comment": "命名与目录约定：按业务域组织 Android Gradle modules，模块之间通过 api/impl 边界协作。",
+  "package_name": {
+    "rule": "全小写点分，每段以字母开头；feature 名使用小写 kebab-case",
+    "regex": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$",
+    "example": "com.example.skillswap",
+    "bad_examples": ["com.Example.SkillSwap", "com.example.skill-swap", "com.123.app"]
+  },
+  "module_names": {
+    "app": ":app",
+    "core": ":core:<capability>",
+    "feature_api": ":feature:<domain>:api",
+    "feature_impl": ":feature:<domain>:impl",
+    "rule": "模块名按业务域和职责命名；禁止 :core 依赖任何 :feature，禁止 feature impl 依赖其他 feature impl"
+  },
+  "source_dir": {
+    "rule": "按 module 单独放源码，Kotlin 默认使用 src/main/kotlin；遵循项目既有 sourceSets 约定",
+    "app_example": "app/src/main/kotlin/{{package_path}}/app",
+    "feature_impl_example": "feature/{{domain}}/impl/src/main/kotlin/{{package_path}}/feature/{{domain}}/impl",
+    "feature_api_example": "feature/{{domain}}/api/src/main/kotlin/{{package_path}}/feature/{{domain}}/api"
+  },
+  "file_naming": {
+    "activity": "{PascalCase}Activity.kt",
+    "application": "MainApplication.kt",
+    "screen": "{Feature}Screen.kt",
+    "viewmodel": "{Feature}ViewModel.kt",
+    "uistate": "{Feature}UiState.kt",
+    "event": "{Feature}Event.kt（与 UiState 同文件或独立）",
+    "repository_interface": "{Domain}Repository.kt",
+    "repository_impl": "{Domain}RepositoryImpl.kt",
+    "api_contract": "{Domain}FeatureApi.kt 或有明确业务语义的接口名",
+    "api_dto": "{Domain}Dto.kt（仅当该 DTO 确实跨模块）",
+    "entity": "{Domain}Entity.kt",
+    "dao": "{Domain}Dao.kt",
+    "convention_plugin": "{Role}ConventionPlugin.kt 或 Gradle 预编译插件脚本"
+  },
+  "ownership": {
+    "feature_api": "路由参数、对外控制接口、URI/权限常量等稳定跨模块契约",
+    "feature_impl": "Composable、ViewModel、业务规则、Repository、DTO、Entity、DAO 和业务组件实现",
+    "core": "平台通用能力与共享设计系统；不得包含具体业务模型",
+    "app": "组合根、Application、宿主 Activity、全局静态组件和初始化编排"
+  },
+  "class_naming": {
+    "activity": "PascalCase + Activity 后缀，如 SplashOrShellActivity",
+    "application": "MainApplication",
+    "composable": "PascalCase，页面入口以 Screen 结尾，如 HomeScreen",
+    "viewmodel": "PascalCase + ViewModel，如 HomeViewModel",
+    "uistate": "不可变 data class，如 HomeUiState",
+    "event": "sealed interface，如 HomeEvent",
+    "repository": "接口 {Domain}Repository，实现 {Domain}RepositoryImpl",
+    "entity": "PascalCase + Entity，与业务域表所有权一致",
+    "constant": "const val 全大写下划线，如 ARG_ORDER_ID",
+    "theme_token": "PascalCase 语义名，如 Primary / OnPrimary"
+  },
+  "kotlin_style": {
+    "compose": "Composable 函数名 PascalCase；页面入口清晰，纯展示组件优先无副作用",
+    "modifier_param": "可复用 Composable 第一个可选参数为 modifier: Modifier = Modifier",
+    "state_holder": "临时 UI 状态使用 remember/rememberSaveable，业务状态放 ViewModel",
+    "visibility": "API module 仅公开跨模块契约；impl 内部实现尽量 internal/private",
+    "trailing_lambda": "最后一个参数为 content 时使用尾随 lambda"
+  },
+  "routes": {
+    "rule": "core:router 定义平台无关的路由协议；feature:<domain>:api 定义业务路由/参数契约，impl 注册页面",
+    "forbidden": "feature 间硬编码 Activity 类名、Composable 实现类或其他 feature 的 impl 包路径"
+  },
+  "forbidden": [
+    "core 模块依赖任何 feature 模块",
+    "feature impl 依赖其他 feature impl",
+    "feature 或 core 依赖 app",
+    "API module 暴露 Compose 页面、Repository 实现或数据库实现",
+    "ViewModel 直接访问 Retrofit/OkHttp/DAO",
+    "在 feature UI 中硬编码颜色",
+    "对外 Android 组件省略 android:exported 或默认开放",
+    "使用动态依赖版本 '+' 或 latest.release 固化到生成工程",
+    "为不需要的场景默认添加 IPC、Service、Receiver、Provider 或危险权限"
+  ]
+}

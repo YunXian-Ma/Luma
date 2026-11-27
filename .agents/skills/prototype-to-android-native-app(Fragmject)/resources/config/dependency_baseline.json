@@ -1,0 +1,57 @@
+{
+  "$comment": "版本策略，不是固定版本清单。生成新工程时核实官方最新稳定版本和兼容矩阵，再把解析结果写入生成项目的 gradle/libs.versions.toml。",
+  "version_policy": {
+    "selection": "latest-stable-compatible",
+    "resolve_at_generation_time": true,
+    "write_resolved_versions_to_project_catalog": true,
+    "allow_dynamic_versions_in_generated_project": false,
+    "prerelease_default": false,
+    "sources": [
+      "Android Developers release notes and compatibility tables",
+      "Kotlin and Gradle official release information",
+      "Google Maven metadata",
+      "Maven Central metadata"
+    ],
+    "if_sources_unavailable": "Do not guess or claim latest-compatible. Keep prototype planning available, but stop before rendering a new build configuration until current official versions can be verified."
+  },
+  "toolchain": {
+    "jdk": "latest-supported-by-selected-gradle-and-agp",
+    "gradle": "latest-stable-compatible-with-selected-agp",
+    "agp": "latest-stable-compatible-with-selected-gradle-and-jdk",
+    "kotlin": "latest-stable-compatible-with-selected-agp-and-compose",
+    "ksp": "latest-stable-version-compatible-with-selected-kotlin",
+    "compose_compiler_plugin": "match-selected-kotlin-plugin-compatibility",
+    "compile_sdk": "latest-stable-android-api-available-at-generation-time",
+    "target_sdk": "current-google-play-requirement-or-user-request",
+    "min_sdk": "derive-from-product-device-support-requirements"
+  },
+  "dependencies": {
+    "compose_bom": "latest-stable-compatible",
+    "androidx_core_ktx": "latest-stable-compatible",
+    "androidx_lifecycle": "latest-stable-compatible",
+    "androidx_activity": "latest-stable-compatible",
+    "navigation": "latest-stable-compatible",
+    "hilt": "latest-stable-compatible",
+    "room": "latest-stable-compatible",
+    "datastore": "latest-stable-compatible",
+    "retrofit_or_selected_http_client": "latest-stable-compatible",
+    "okhttp_if_used": "latest-stable-compatible",
+    "serialization": "latest-stable-compatible",
+    "image_loader_if_used": "latest-stable-compatible",
+    "coroutines": "latest-stable-compatible",
+    "test_libraries": "latest-stable-compatible"
+  },
+  "compatibility_rules": [
+    "Resolve a compatible set, not the newest version of each artifact independently.",
+    "Use only stable releases unless the user explicitly requests a prerelease or a required capability is only available there.",
+    "Resolve KSP and compiler plugins using their official compatibility rules for the selected Kotlin version.",
+    "Use Compose BOM for BOM-managed Compose artifacts and do not assign those artifacts separate versions.",
+    "Keep the resolved project catalog reproducible; do not use '+' or latest.release selectors in the generated project.",
+    "When modifying an existing project, preserve its current catalog and wrapper unless the user requests an upgrade."
+  ],
+  "module_policy": {
+    "version_catalog": "The root gradle/libs.versions.toml is the source of plugin and dependency versions.",
+    "build_logic": "Included build convention plugins may import the root catalog; do not maintain a second drifting version catalog.",
+    "module_build_scripts": "Use catalog aliases and convention plugins; do not hardcode dependency versions."
+  }
+}
