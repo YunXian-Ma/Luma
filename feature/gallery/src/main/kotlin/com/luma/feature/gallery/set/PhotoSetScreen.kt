@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.luma.core.common.LumaResult
 import com.luma.core.data.di.LumaGraph
+import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalLumaToast
 import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaIcon
@@ -79,6 +80,7 @@ fun PhotoSetScreen(graph: LumaGraph, setId: Long, onBack: () -> Unit, onCreateCa
     val vm: PhotoSetViewModel = viewModel(key = "set-$setId", factory = PhotoSetViewModel.Factory(graph, setId))
     val ctx = LocalContext.current
     val toast = LocalLumaToast.current
+    val palette = LocalLumaPalette.current
     val loaded by vm.items.collectAsState()
     val cameras by vm.cameras.collectAsState()
     val undoVisible by vm.undoVisible.collectAsState()
@@ -123,7 +125,7 @@ fun PhotoSetScreen(graph: LumaGraph, setId: Long, onBack: () -> Unit, onCreateCa
         Modifier.fillMaxSize().drawBehind {
             drawRect(
                 Brush.radialGradient(
-                    listOf(LumaColors.NightTop, LumaColors.NightMid, LumaColors.NightBottom),
+                    listOf(palette.nightTop, palette.nightMid, palette.nightBottom),
                     center = Offset(size.width / 2, size.height * 0.35f),
                     radius = size.maxDimension * 0.75f,
                 ),

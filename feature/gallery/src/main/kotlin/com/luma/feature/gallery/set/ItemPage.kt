@@ -46,8 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.luma.core.designsystem.BusyBadge
 import com.luma.core.designsystem.Checkerboard
+import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalMedia
-import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
@@ -82,6 +82,7 @@ internal fun ItemPage(
     onOpenTiles: (List<File>, Int) -> Unit,
     onRetry: (Long) -> Unit,
 ) {
+    val palette = LocalLumaPalette.current
     val scope = rememberCoroutineScope()
     val latestOnDelete by rememberUpdatedState(onDelete)
     val offsetY = remember { Animatable(0f) }
@@ -116,7 +117,7 @@ internal fun ItemPage(
                         scope.launch { offsetY.snapTo((offsetY.value + dy).coerceAtMost(0f)) }
                     }
                 }
-                .shadow(24.dp, CardShape, spotColor = LumaColors.PopMagenta.copy(alpha = 0.5f))
+                .shadow(16.dp, CardShape, spotColor = palette.accent.copy(alpha = 0.18f))
                 .clip(CardShape)
                 .border(5.dp, Color.White, CardShape)
                 .background(Color.Black),
@@ -149,7 +150,7 @@ private fun ItemContent(
                 Text(storedErrorText(work.work.errorMessage), style = LumaType.Body, color = Color.White, textAlign = TextAlign.Center)
                 Text(
                     stringResource(UiR.string.action_retry), style = LumaType.Button, color = Color.White,
-                    modifier = Modifier.padding(top = 12.dp).background(LumaColors.PopMagenta, LumaShapes.Pill)
+                    modifier = Modifier.padding(top = 12.dp).background(LocalLumaPalette.current.accent, LumaShapes.Pill)
                         .clickable { onRetry(work.work.id) }.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
