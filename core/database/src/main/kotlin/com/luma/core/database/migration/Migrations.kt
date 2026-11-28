@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 2L
+    const val CURRENT_VERSION = 3L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -41,6 +41,93 @@ internal object Migrations {
                ) VALUES (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL, '{"preset":"cutout"}', NULL, 20, 1)""",
             "UPDATE camera_profile SET sort_order = 30 WHERE profile_key = 'nine-grid'",
             "UPDATE camera_profile SET sort_order = 40, description = '连续捕捉并生成循环动图' WHERE profile_key = 'gif'",
+        ),
+        // v2 -> v3: photo sets, albums, camera style keys; backfill sets from originals and works.
+        2L to listOf(
+            "ALTER TABLE media_asset ADD COLUMN photo_set_id INTEGER",
+            "CREATE INDEX idx_media_asset_set ON media_asset (photo_set_id)",
+            "ALTER TABLE camera_profile ADD COLUMN style_key TEXT",
+            "ALTER TABLE creative_work ADD COLUMN photo_set_id INTEGER",
+            "CREATE INDEX idx_creative_work_set_created ON creative_work (photo_set_id, created_at DESC, creative_work_id DESC)",
+            """CREATE TABLE photo_set (
+                 photo_set_id INTEGER PRIMARY KEY,
+                 root_media_asset_id INTEGER,
+                 cover_media_asset_id INTEGER,
+                 last_activity_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+                 created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+               ) STRICT""",
+            "CREATE INDEX idx_photo_set_activity ON photo_set (last_activity_at DESC, photo_set_id DESC)",
+            """CREATE TABLE album (
+                 album_id INTEGER PRIMARY KEY,
+                 album_key TEXT UNIQUE,
+                 album_origin INTEGER NOT NULL CHECK (album_origin IN (0, 1)),
+                 name TEXT,
+                 sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
+                 created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+                 CHECK (
+                   (album_origin = 0 AND album_key IS NOT NULL AND name IS NULL)
+                   OR (album_origin = 1 AND album_key IS NULL AND length(trim(name)) BETWEEN 1 AND 18)
+                 )
+               ) STRICT""",
+            """CREATE TABLE album_photo_set (
+                 album_id INTEGER NOT NULL,
+                 photo_set_id INTEGER NOT NULL,
+                 added_at INTEGER NOT NULL,
+                 PRIMARY KEY (album_id, photo_set_id)
+               ) STRICT, WITHOUT ROWID""",
+            "CREATE INDEX idx_album_photo_set_set ON album_photo_set (photo_set_id)",
+            """INSERT INTO album (album_id, album_key, album_origin, sort_order) VALUES
+                 (1, 'stickers', 0, 10), (2, 'grids', 0, 20), (3, 'loops', 0, 30),
+                 (4, 'toon', 0, 40), (5, 'anime', 0, 50), (6, 'y2k', 0, 60),
+                 (7, 'cyber', 0, 70), (8, 'film', 0, 80), (9, 'pixel', 0, 90)""",
+            "UPDATE camera_profile SET style_key = 'stickers' WHERE profile_key = 'cutout'",
+            "UPDATE camera_profile SET style_key = 'grids' WHERE profile_key = 'nine-grid'",
+            "UPDATE camera_profile SET style_key = 'loops' WHERE profile_key = 'gif'",
+            // Every camera/picker original roots its own set; the set id reuses the asset id.
+            """INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, last_activity_at, created_at)
+               SELECT media_asset_id, media_asset_id, media_asset_id, created_at, created_at
+               FROM media_asset WHERE origin_kind IN (0, 1)""",
+            "UPDATE media_asset SET photo_set_id = media_asset_id WHERE origin_kind IN (0, 1)",
+            // Works join the set of their first input; run twice so works fed by another work's output resolve too.
+            """UPDATE creative_work SET photo_set_id = (
+                 SELECT m.photo_set_id FROM creative_work_asset l JOIN media_asset m ON m.media_asset_id = l.media_asset_id
+                 WHERE l.creative_work_id = creative_work.creative_work_id AND l.asset_role = 1
+                 ORDER BY l.position LIMIT 1)
+               WHERE photo_set_id IS NULL""",
+            """UPDATE media_asset SET photo_set_id = (
+                 SELECT w.photo_set_id FROM creative_work_asset l JOIN creative_work w ON w.creative_work_id = l.creative_work_id
+                 WHERE l.media_asset_id = media_asset.media_asset_id AND l.asset_role = 2 AND w.photo_set_id IS NOT NULL LIMIT 1)
+               WHERE photo_set_id IS NULL""",
+            """UPDATE creative_work SET photo_set_id = (
+                 SELECT m.photo_set_id FROM creative_work_asset l JOIN media_asset m ON m.media_asset_id = l.media_asset_id
+                 WHERE l.creative_work_id = creative_work.creative_work_id AND l.asset_role = 1
+                 ORDER BY l.position LIMIT 1)
+               WHERE photo_set_id IS NULL""",
+            // Works whose input is gone keep a set of their own.
+            """INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, last_activity_at, created_at)
+               SELECT 1000000000 + creative_work_id, NULL, NULL, created_at, created_at
+               FROM creative_work WHERE photo_set_id IS NULL""",
+            "UPDATE creative_work SET photo_set_id = 1000000000 + creative_work_id WHERE photo_set_id IS NULL",
+            """UPDATE media_asset SET photo_set_id = (
+                 SELECT w.photo_set_id FROM creative_work_asset l JOIN creative_work w ON w.creative_work_id = l.creative_work_id
+                 WHERE l.media_asset_id = media_asset.media_asset_id AND l.asset_role = 2 LIMIT 1)
+               WHERE photo_set_id IS NULL""",
+            """UPDATE photo_set SET last_activity_at = MAX(last_activity_at, COALESCE(
+                 (SELECT MAX(w.created_at) FROM creative_work w WHERE w.photo_set_id = photo_set.photo_set_id), 0))""",
+            """UPDATE photo_set SET cover_media_asset_id = COALESCE(
+                 (SELECT l.media_asset_id FROM creative_work w
+                    JOIN creative_work_asset l ON l.creative_work_id = w.creative_work_id AND l.position = 0
+                      AND l.asset_role = CASE WHEN w.work_kind = 4 THEN 1 ELSE 2 END
+                  WHERE w.photo_set_id = photo_set.photo_set_id AND w.status = 2
+                  ORDER BY w.created_at DESC, w.creative_work_id DESC LIMIT 1),
+                 root_media_asset_id)""",
+            """INSERT OR IGNORE INTO album_photo_set (album_id, photo_set_id, added_at)
+               SELECT a.album_id, w.photo_set_id, MAX(w.created_at)
+               FROM creative_work w
+               JOIN camera_profile p ON p.camera_profile_id = w.camera_profile_id
+               JOIN album a ON a.album_key = p.style_key
+               WHERE w.status = 2 AND w.photo_set_id IS NOT NULL
+               GROUP BY a.album_id, w.photo_set_id""",
         ),
     )
 }

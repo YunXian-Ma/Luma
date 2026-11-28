@@ -34,7 +34,9 @@ CREATE TABLE media_asset (
   -- Time this file was registered in the in-app library, UTC epoch milliseconds.
   created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
   -- Last metadata update time in UTC epoch milliseconds; advanced by a trigger on update.
-  updated_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+  updated_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+  -- Photo set this file belongs to (original or generated output).
+  photo_set_id INTEGER
 ) STRICT;
 
 -- Recent library materials, optionally filtered by media kind.
@@ -42,6 +44,9 @@ CREATE INDEX idx_media_asset_created
   ON media_asset (created_at DESC, media_asset_id DESC);
 CREATE INDEX idx_media_asset_kind_created
   ON media_asset (media_kind, created_at DESC, media_asset_id DESC);
+-- Files of one photo set (cleanup and set deletion).
+CREATE INDEX idx_media_asset_set
+  ON media_asset (photo_set_id);
 
 -- camera_profile: built-in camera/effect presets and user-created camera profiles.
 CREATE TABLE camera_profile (
@@ -73,6 +78,8 @@ CREATE TABLE camera_profile (
   created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
   -- Last profile update time in UTC epoch milliseconds; advanced by a trigger on update.
   updated_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+  -- Official album key that results of this camera are filed under; NULL = none.
+  style_key TEXT,
   -- User-created profiles must retain the built-in profile they were based on.
   CHECK (
     (profile_origin = 0 AND base_camera_profile_id IS NULL)
@@ -114,7 +121,9 @@ CREATE TABLE creative_work (
   -- Time processing completed, in UTC epoch milliseconds.
   completed_at INTEGER,
   -- First time the user opened the completed work; null drives the prototype's unread marker.
-  viewed_at INTEGER
+  viewed_at INTEGER,
+  -- Photo set the work belongs to.
+  photo_set_id INTEGER
 ) STRICT;
 
 -- Main work-library list and type-filtered work lists.
@@ -133,6 +142,9 @@ CREATE INDEX idx_creative_work_camera_profile
 CREATE INDEX idx_creative_work_unseen_done
   ON creative_work (created_at DESC, creative_work_id DESC)
   WHERE status = 2 AND viewed_at IS NULL;
+-- Items of one photo set, newest first.
+CREATE INDEX idx_creative_work_set_created
+  ON creative_work (photo_set_id, created_at DESC, creative_work_id DESC);
 
 -- creative_work_asset: ordered input/output media links for each creation.
 CREATE TABLE creative_work_asset (
@@ -154,6 +166,57 @@ CREATE TABLE creative_work_asset (
 -- Reverse lookup groups works by original media and checks whether an asset is still referenced.
 CREATE INDEX idx_creative_work_asset_media_role
   ON creative_work_asset (media_asset_id, asset_role, creative_work_id);
+
+-- photo_set: one original (底稿) and everything created from it; survives deleting that original.
+CREATE TABLE photo_set (
+  -- Stable local identifier for one photo set.
+  photo_set_id INTEGER PRIMARY KEY,
+  -- The original the set started from; NULL once the user deletes it.
+  root_media_asset_id INTEGER,
+  -- Primary image of the newest item, cached for the gallery grid.
+  cover_media_asset_id INTEGER,
+  -- Time of the newest item; gallery sort key.
+  last_activity_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+  -- Set creation time in UTC epoch milliseconds.
+  created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+) STRICT;
+
+-- Gallery grid: most recently active sets first.
+CREATE INDEX idx_photo_set_activity
+  ON photo_set (last_activity_at DESC, photo_set_id DESC);
+
+-- album: official style albums (names/icons come from app resources) and user albums.
+CREATE TABLE album (
+  -- Stable local identifier for one album.
+  album_id INTEGER PRIMARY KEY,
+  -- Official albums only, e.g. 'stickers'.
+  album_key TEXT UNIQUE,
+  -- Album owner: 0=official; 1=user-created.
+  album_origin INTEGER NOT NULL CHECK (album_origin IN (0, 1)),
+  -- User albums only; official names are localized by the app.
+  name TEXT,
+  -- Display order within its origin.
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
+  -- Album creation time in UTC epoch milliseconds.
+  created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+  CHECK (
+    (album_origin = 0 AND album_key IS NOT NULL AND name IS NULL)
+    OR (album_origin = 1 AND album_key IS NULL AND length(trim(name)) BETWEEN 1 AND 18)
+  )
+) STRICT;
+
+-- album_photo_set: which sets are in which album.
+CREATE TABLE album_photo_set (
+  album_id INTEGER NOT NULL,
+  photo_set_id INTEGER NOT NULL,
+  -- Time the set was added, UTC epoch milliseconds.
+  added_at INTEGER NOT NULL,
+  PRIMARY KEY (album_id, photo_set_id)
+) STRICT, WITHOUT ROWID;
+
+-- Album memberships of one set (set deletion, long-press menu).
+CREATE INDEX idx_album_photo_set_set
+  ON album_photo_set (photo_set_id);
 
 -- Automatically advance updated_at when an update does not supply a newer value.
 -- The +1 fallback keeps the timestamp monotonic if two updates occur in one millisecond.
@@ -199,13 +262,19 @@ END;
 -- Built-in profiles: native photo, portrait cutout (on-device ML), nine-grid split and GIF.
 INSERT INTO camera_profile (
   camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
-  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled
+  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, style_key
 ) VALUES
-  (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL, NULL, '{}', NULL, 10, 1),
-  (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL, '{"preset":"cutout"}', NULL, 20, 1),
-  (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 30, 1),
-  (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 40, 1);
+  (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL, NULL, '{}', NULL, 10, 1, NULL),
+  (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL, '{"preset":"cutout"}', NULL, 20, 1, 'stickers'),
+  (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 30, 1, 'grids'),
+  (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 40, 1, 'loops');
 
-PRAGMA user_version = 2;
+-- Official style albums; empty ones are hidden by the app.
+INSERT INTO album (album_id, album_key, album_origin, sort_order) VALUES
+  (1, 'stickers', 0, 10), (2, 'grids', 0, 20), (3, 'loops', 0, 30),
+  (4, 'toon', 0, 40), (5, 'anime', 0, 50), (6, 'y2k', 0, 60),
+  (7, 'cyber', 0, 70), (8, 'film', 0, 80), (9, 'pixel', 0, 90);
+
+PRAGMA user_version = 3;
 
 COMMIT;
