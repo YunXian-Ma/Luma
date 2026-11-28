@@ -198,38 +198,47 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
 
 ## 5. 推荐 Android 多模块工程结构（可扩展架构）
 
-为支撑 V1.0 本地创作闭环及后续 V1.1 AI 创意相机、更多特效/商用能力扩展，采用 **App 壳工程 + `core/*` 基础设施层 + `feature/*` 独立业务层** 的多模块架构（模块间通过 `:core:model` 与接口解耦，`feature` 之间禁止直接相互依赖）：
+为支撑 V1.0 本地创作闭环及后续 V1.1 AI 创意相机、更多特效/商用能力扩展，采用 **`app` 壳工程 + `feature/*` 业务层 + `core/*` 基础能力层 + `service/*` 独立系统服务** 的多模块架构（`feature` 之间禁止直接相互依赖）：
 
 ```text
 Luma/
-├── build-logic/
-│   └── convention/            # Gradle 约定插件（Application/Library/Compose/Hilt）
-├── gradle/
-│   └── libs.versions.toml     # 统一依赖版本目录
-├── app/                       # 宿主壳工程：LumaApplication、MainActivity、LumaNavHost、全局 DI 组装
-├── core/
-│   ├── model/                 # 纯 Kotlin 领域模型与枚举（CameraProfile、CreativeWork、MediaAsset、JSON 参数模型）
-│   ├── common/                # 协程 Dispatcher、Result 封装、时间/文件通用扩展
-│   ├── designsystem/          # 提取自 v1.0.0.html 的 Color/Type/Shape、LumaTheme、通用动效/Toast 组件
-│   ├── database/              # Bundled SQLite / Room、schema.sql 建表、DAO、触发器与种子数据
-│   ├── storage/               # 应用私有目录管理（LumaFileStore）、MediaStore 导出、FileProvider 分享
-│   ├── data/                  # Repository 实现：统一协调 database 与 storage，维护逻辑引用与原图保护
-│   ├── media/                 # GLSL 实时滤镜引擎、Bitmap 切块、GIF 编码、视频裁剪与抽帧内核
-│   ├── worker/                # WorkManager 后台创作调度与进度回写
-│   └── ads/                   # RewardedExportGate 激励广告抽象接口与状态机（便于后续替换具体广告 SDK）
-└── feature/
-    ├── camera/                # 相机首页：CameraX 取景、ArcCameraSelector 弧形选择器、QuickSheet、MagicLampFx
-    ├── gallery/               # 本地作品库、原图详情页（OriginalDetailScreen）、失败重试与创作记录
-    ├── reveal/                # 揭示预览页（ScanRevealBeam）、证件照/GIF/切块参数微调工具栏
-    ├── studio-splitter/       # 独立图片切块工作台（2×2、3×3、3×4、4×4、单向/自定义比例）
-    ├── studio-gif/            # GIF 与短时动态影像工作台（视频转 GIF/MP4、多图合成、速度/循环）
-    ├── studio-video/          # 视频录制管理与按间隔/时间点/连续动作抽帧工作台
-    └── ai-creative/           # （V1.1 预留模块）AI 创意相机与模型服务适配层，V1.0 默认不注册入口
+├── app/                        # 宿主壳工程：LumaApplication、MainActivity、LumaNavHost、全局 DI 组装
+├── feature/                    # 产品功能
+│   ├── camera/                 # 相机首页：CameraX 取景、ArcCameraSelector、QuickSheet、MagicLampFx
+│   ├── gallery/                # 本地作品库、原图详情页、失败重试与创作记录
+│   ├── reveal/                 # 揭示预览页（ScanRevealBeam）与参数微调工具栏
+│   ├── studio-gif/             # GIF / 短时动态影像工作台
+│   ├── studio-splitter/        # 图片切块工作台
+│   └── studio-video/           # 视频录制管理与抽帧工作台
+├── core/                       # 公共基础能力
+│   ├── common/                 # 协程 Dispatcher、Result 封装、通用扩展（纯 Kotlin）
+│   ├── model/                  # 领域模型（纯 Kotlin），按领域分包：media/ camera/ work/
+│   ├── data/                   # Repository 实现与创作处理：repository/ processor/ scheduler/ di/
+│   ├── database/               # Bundled SQLite：dao/ mapper/ sql/ seed/ 与 LumaDatabase
+│   ├── designsystem/           # Color/Type/Shape、LumaTheme、通用动效/Toast 组件
+│   ├── ui/                     # 跨 feature 复用的 Compose 组件（预留）
+│   ├── camera/                 # 相机系统能力（预留）
+│   ├── media/                  # GIF 编码、视频信息与抽帧
+│   ├── image/                  # 图像处理引擎：BitmapLoader、BitmapSplitter、EffectRenderer
+│   ├── sensor/                 # 传感器（预留）
+│   └── storage/                # 应用私有目录（LumaFileStore）、MediaStore 导出、FileProvider
+├── service/                    # 独立系统服务
+│   ├── worker/                 # WorkManager 后台创作调度与进度回写
+│   └── ads/                    # RewardedExportGate 激励广告抽象与状态机
+├── build-logic/                # Gradle 约定插件（Application/Library/Compose/Feature）
+├── docs/
+├── gradle/                     # libs.versions.toml 与 wrapper
+├── AGENTS.md
+├── settings.gradle.kts
+├── build.gradle.kts
+└── gradle.properties
 ```
 
 **模块依赖原则**：
-1. `:feature:*` 只允许依赖 `:core:*`，禁止 `:feature:camera` 与 `:feature:gallery` 等业务模块之间直接引用；页面跳转与参数传递统一由 `:app` 中的 `LumaNavHost` 协调。
-2. `:core:model` 与 `:core:common` 保持纯 Kotlin（尽量不依赖 Android Framework），方便单元测试。
-3. 后续扩展 V1.1 AI 创意相机、新广告 SDK 或更多创作工具时，只需新增或替换对应 `:feature:*` / `:core:ads` 实现，无需改动相机核心与数据基座。
+1. `:feature:*` 只允许依赖 `:core:*` 与 `:service:*` 中的接口，禁止业务模块之间直接引用；页面跳转与参数传递统一由 `:app` 中的 `LumaNavHost` 协调。
+2. `:core:*` 不得依赖 `:feature:*`；`:service:*` 可依赖 `:core:*`，不得依赖 `:feature:*`。
+3. `:core:model` 与 `:core:common` 保持纯 Kotlin，方便单元测试。
+4. 每个实体、DAO、Repository 单独一个文件，放入对应领域子包，不再使用 `Models.kt`、`Daos.kt` 这类聚合文件。
+5. 扩展 V1.1 AI 创意相机、新广告 SDK 或更多创作工具时，只需新增或替换对应 `:feature:*` / `:service:*` 实现，无需改动相机核心与数据基座。
 
 请 Claude Sonnet 5.5 在实际编码前，先读取 `/Users/kika/code/android_project/project/Luma/docs/database/schema.sql` 与本指南，确保数据表字段与枚举值零偏差落地。

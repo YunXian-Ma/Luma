@@ -7,26 +7,25 @@ Luma is currently in its specification and architecture phase ahead of Android n
 - `docs/prd/`: Product requirement documents (`v1.0.0.md`, `v1.0.1.md`).
 - `docs/prototype/`: Interactive HTML prototype (`v1.0.0.html`) and approved design direction (`direction-approved.md`).
 - `docs/database/`: Local SQLite schema (`schema.sql`) and design documentation (`database-design.md`).
-- `docs/develop/plan/android-implementation-guide.md`: Phased Android implementation plan defining the upcoming Gradle multi-module layout (`build-logic/`, `app/`, `core/*`, `feature/*`).
+- `docs/develop/plan/android-implementation-guide.md`: Phased Android implementation plan defining the upcoming Gradle multi-module layout (`build-logic/`, `app/`, `feature/*`, `core/*`, `service/*`).
 - `.agents/skills/`: Project-local Codex skills (such as `database-schema-designer`).
 
 ## Build, Test, and Development Commands
 
-The Android Gradle project has not been initialized yet (Phase 0 of `android-implementation-guide.md`). Use these checks for current repository artifacts:
-
-- `sqlite3 :memory: < docs/database/schema.sql`: Validate `STRICT` table definitions, indexes, and triggers against SQLite 3.37+.
-- Open `docs/prototype/v1.0.0.html` in a browser to inspect the approved camera and gallery UI flows.
-
-Android project sources are written (not yet compiled). Generate the wrapper once with `gradle wrapper --gradle-version 9.6.0`, then use:
+The Gradle wrapper (Gradle 9.6.0) is committed; toolchain is AGP 9.5.2, Kotlin 2.4.10, compileSdk 37, JDK 17+.
 
 - `./gradlew assembleDebug`: build the debug APK.
+- `./gradlew installDebug`: build and install on the connected device.
 - `./gradlew testDebugUnitTest`: run JVM unit tests.
+- `sqlite3 :memory: < docs/database/schema.sql`: Validate `STRICT` table definitions, indexes, and triggers against SQLite 3.37+.
+- Open `docs/prototype/v1.0.0.html` in a browser to inspect the approved camera and gallery UI flows.
 
 ## Coding Style & Naming Conventions
 
 - **SQLite**: Target SQLite 3.37+ (`STRICT` tables, `WAL` mode, UTC epoch millisecond timestamps). Logical references are enforced by application code rather than SQL `FOREIGN KEY` constraints.
 - **Planned Android Stack**: Kotlin, Jetpack Compose (Material 3 with custom `LumaTheme` tokens), Kotlin DSL (`build.gradle.kts`), and `gradle/libs.versions.toml`.
-- **Module Boundaries**: `:feature:*` modules may depend only on `:core:*` modules and must never depend on each other; navigation is coordinated in `:app`.
+- **Module Boundaries**: `:feature:*` modules may depend only on `:core:*` and `:service:*` and must never depend on each other; `:core:*` never depends on `:feature:*` or `:service:*`; navigation is coordinated in `:app`.
+- **File Layout**: one entity/DAO/repository per file, grouped by domain subpackage (`media`, `camera`, `work`); no aggregate files such as `Models.kt` or `Daos.kt`.
 
 ## Testing Guidelines
 
