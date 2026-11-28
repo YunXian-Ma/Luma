@@ -2,6 +2,23 @@
 <resources>
     <string name="gallery_title">Gallery</string>
 
+    <string name="gallery_import">Import</string>
+    <string name="gallery_empty">Nothing here yet. Go shoot something!</string>
+    <string name="gallery_import_done">Imported</string>
+    <string name="gallery_import_failed">Import failed: %1$s</string>
+    <string name="set_add_to_album">Add to album</string>
+    <string name="set_new_album">New album</string>
+    <string name="set_remove_from_album">Remove from this album</string>
+    <string name="set_delete">Delete set</string>
+    <string name="set_delete_title">Delete this set?</string>
+    <string name="set_delete_body">The original and everything made from it will be gone.</string>
+    <string name="set_added_to_album">Added to %1$s</string>
+    <string name="album_create_title">New album</string>
+    <string name="album_rename_title">Rename album</string>
+    <string name="album_name_hint">Album name</string>
+    <string name="album_save">Save</string>
+    <string name="album_delete">Delete album</string>
+
     <string name="create_camera_title">New camera</string>
     <string name="create_camera_base">Base camera</string>
     <string name="create_camera_name">Name</string>

@@ -35,7 +35,7 @@ fun LumaNavHost(app: LumaApplication) {
             AppInfoSheet(onClose = { nav.popBackStack() })
         }
         composable(Routes.GALLERY) {
-            GalleryScreen(graph = app, onBack = { nav.popBackStack() })
+            GalleryScreen(graph = app, onBack = { nav.popBackStack() }, onOpenSet = { })
         }
         composable(Routes.CREATE_CAMERA) {
             CreateCameraScreen(app, onBack = { nav.popBackStack() }, onCreated = { nav.popBackStack() })

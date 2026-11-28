@@ -2,6 +2,23 @@
 <resources>
     <string name="gallery_title">图库</string>
 
+    <string name="gallery_import">导入</string>
+    <string name="gallery_empty">这里还空空的，去拍点什么吧！</string>
+    <string name="gallery_import_done">已导入</string>
+    <string name="gallery_import_failed">导入失败：%1$s</string>
+    <string name="set_add_to_album">加入相册</string>
+    <string name="set_new_album">新建相册</string>
+    <string name="set_remove_from_album">从当前相册移除</string>
+    <string name="set_delete">删除整组</string>
+    <string name="set_delete_title">删除这一组？</string>
+    <string name="set_delete_body">原图和由它生成的所有照片都会被删除。</string>
+    <string name="set_added_to_album">已加入「%1$s」</string>
+    <string name="album_create_title">新建相册</string>
+    <string name="album_rename_title">重命名相册</string>
+    <string name="album_name_hint">相册名称</string>
+    <string name="album_save">保存</string>
+    <string name="album_delete">删除相册</string>
+
     <string name="create_camera_title">新建相机</string>
     <string name="create_camera_base">基础相机</string>
     <string name="create_camera_name">名称</string>
