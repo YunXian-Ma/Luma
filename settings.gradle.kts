@@ -45,5 +45,4 @@ include(
 )
 include(
     ":service:worker",
-    ":service:ads",
 )

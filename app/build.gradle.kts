@@ -27,7 +27,6 @@ dependencies {
     implementation(project(":core:media"))
     implementation(project(":core:image"))
     implementation(project(":service:worker"))
-    implementation(project(":service:ads"))
     implementation(project(":feature:camera"))
     implementation(project(":feature:gallery"))
     implementation(project(":feature:reveal"))

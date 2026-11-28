@@ -12,8 +12,6 @@ import com.luma.core.database.dao.CreativeWorkDao
 import com.luma.core.database.dao.MediaAssetDao
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.MediaExporter
-import com.luma.service.ads.RewardedExportGate
-import com.luma.service.ads.SimulatedRewardedExportGate
 import com.luma.service.worker.WorkManagerScheduler
 import com.luma.service.worker.WorkerDependencies
 import kotlinx.coroutines.CoroutineScope
@@ -33,8 +31,6 @@ class LumaApplication : Application(), LumaGraph {
         private set
     override lateinit var works: WorkRepository
         private set
-    lateinit var gate: RewardedExportGate
-        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -45,7 +41,6 @@ class LumaApplication : Application(), LumaGraph {
         media = MediaRepository(mediaDao, store)
         cameras = CameraRepository(CameraProfileDao(db))
         works = WorkRepository(workDao, media, store, MediaExporter(this), WorkManagerScheduler(this))
-        gate = SimulatedRewardedExportGate()
         WorkerDependencies.processor = WorkProcessor(workDao, media, store)
         appScope.launch {
             store.clearTemp()

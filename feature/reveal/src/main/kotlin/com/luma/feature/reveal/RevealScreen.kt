@@ -53,24 +53,22 @@ import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.PrimaryPillButton
 import com.luma.core.model.work.WorkKind
 import com.luma.core.model.work.WorkWithAssets
-import com.luma.service.ads.RewardedExportGate
 import kotlinx.coroutines.launch
 
 private const val SCAN_MS = 1500
 
 /**
  * Result page: a blue scan beam (#2F5BFF, 1.5 s) reveals the output, then mode-specific toolbars
- * and the save / share / keep bar appear. Export goes through the rewarded gate first.
+ * and the save / share / keep bar appear.
  */
 @Composable
-fun RevealScreen(graph: LumaGraph, gate: RewardedExportGate, workId: Long, onClose: () -> Unit, onReedit: (WorkWithAssets) -> Unit) {
+fun RevealScreen(graph: LumaGraph, workId: Long, onClose: () -> Unit, onReedit: (WorkWithAssets) -> Unit) {
     val ctx = LocalContext.current
     val toast = LocalLumaToast.current
     val scope = rememberCoroutineScope()
     val work by graph.works.observe(workId).collectAsState(initial = null)
     val progress = remember { Animatable(0f) }
     var index by remember { mutableIntStateOf(0) }
-    var showGate by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(workId) {
@@ -84,22 +82,16 @@ fun RevealScreen(graph: LumaGraph, gate: RewardedExportGate, workId: Long, onClo
     val current = outputs.getOrNull(index)
 
     fun exportAll(share: Boolean) {
-        val list = if (share) outputs else outputs
-        if (list.isEmpty()) return
+        if (outputs.isEmpty()) return
+        if (share) {
+            ctx.startActivity(graph.works.shareIntent(outputs))
+            return
+        }
         scope.launch {
             busy = true
-            val ok = gate.requestReward()
-            gate.reset()
-            showGate = false
-            if (!ok) {
-                toast.show("广告加载失败，请稍后重试")
-            } else if (share) {
-                ctx.startActivity(graph.works.shareIntent(list))
-            } else {
-                when (val r = graph.works.saveAllToGallery(list)) {
-                    is LumaResult.Ok -> toast.show("已保存 ${r.value} 个文件到相册")
-                    is LumaResult.Err -> toast.show("保存失败：${r.message}")
-                }
+            when (val r = graph.works.saveAllToGallery(outputs)) {
+                is LumaResult.Ok -> toast.show("已保存 ${r.value} 个文件到相册")
+                is LumaResult.Err -> toast.show("保存失败：${r.message}")
             }
             busy = false
         }
@@ -156,22 +148,9 @@ fun RevealScreen(graph: LumaGraph, gate: RewardedExportGate, workId: Long, onClo
             }
 
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryPillButton("保存到相册", { showGate = true; exportAll(share = false) }, Modifier.weight(1.6f), enabled = !busy && outputs.isNotEmpty())
-                PrimaryPillButton("分享", { showGate = true; exportAll(share = true) }, Modifier.weight(1f), enabled = !busy && outputs.isNotEmpty(), accent = false)
+                PrimaryPillButton("保存到相册", { exportAll(share = false) }, Modifier.weight(1.6f), enabled = !busy && outputs.isNotEmpty())
+                PrimaryPillButton("分享", { exportAll(share = true) }, Modifier.weight(1f), enabled = !busy && outputs.isNotEmpty(), accent = false)
                 PrimaryPillButton("收入图库", onClose, Modifier.weight(1f), accent = false)
-            }
-        }
-
-        if (showGate) {
-            Box(Modifier.fillMaxSize().background(LumaColors.OverlayScrim), contentAlignment = Alignment.Center) {
-                Column(
-                    Modifier.clip(LumaShapes.Sheet).background(LumaColors.ModalCard).padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val state by gate.state.collectAsState()
-                    Text("观看广告以导出", style = LumaType.Section, color = Color.White)
-                    Text(state.name, style = LumaType.Caption, color = Color(0xCCFFFFFF), modifier = Modifier.padding(top = 8.dp))
-                }
             }
         }
     }

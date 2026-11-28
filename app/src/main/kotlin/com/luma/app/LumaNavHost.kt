@@ -68,7 +68,6 @@ fun LumaNavHost(app: LumaApplication) {
         composable(Routes.REVEAL, arguments = idArg) { entry ->
             RevealScreen(
                 graph = app,
-                gate = app.gate,
                 workId = entry.arguments!!.getLong("id"),
                 onClose = { nav.popBackStack() },
                 onReedit = { w ->
