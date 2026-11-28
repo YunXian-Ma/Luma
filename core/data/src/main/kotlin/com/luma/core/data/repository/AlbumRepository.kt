@@ -14,7 +14,8 @@ class AlbumRepository(private val dao: AlbumDao) {
     suspend fun create(name: String): LumaResult<Long> = runLuma { dao.insertUser(validName(name)) }
     suspend fun rename(albumId: Long, name: String): LumaResult<Unit> = runLuma { dao.rename(albumId, validName(name)) }
     suspend fun delete(albumId: Long): LumaResult<Unit> = runLuma { dao.deleteUser(albumId) }
-    suspend fun moveSets(setIds: Set<Long>, albumId: Long?): LumaResult<Unit> = runLuma { dao.moveSets(setIds, albumId) }
+    suspend fun moveSets(setIds: Set<Long>, albumId: Long?): LumaResult<Unit> =
+        runLuma { ensure(dao.moveSets(setIds, albumId), LumaError.ALBUM_NOT_FOUND) }
 
     private fun validName(name: String): String {
         val trimmed = name.trim()

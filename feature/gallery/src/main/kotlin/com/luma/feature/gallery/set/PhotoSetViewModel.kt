@@ -79,7 +79,7 @@ class PhotoSetViewModel(private val graph: LumaGraph, setId: Long) : ViewModel()
     }
 
     fun markViewed(item: PhotoSetItem) {
-        viewModelScope.launch { graph.photoSets.markViewed(item) }
+        viewModelScope.launch { runCatching { graph.photoSets.markViewed(item) } }
     }
 
     fun recreate(item: PhotoSetItem, camera: CameraProfile, onResult: (LumaResult<Long>) -> Unit) {
@@ -87,15 +87,16 @@ class PhotoSetViewModel(private val graph: LumaGraph, setId: Long) : ViewModel()
     }
 
     fun retry(workId: Long) {
-        viewModelScope.launch { graph.works.retry(workId) }
+        viewModelScope.launch { runCatching { graph.works.retry(workId) } }
     }
 
     fun save(item: PhotoSetItem, onResult: (LumaResult<Int>) -> Unit) {
         viewModelScope.launch { onResult(graph.works.saveAllToGallery(PhotoSetItems.exportAssets(item))) }
     }
 
-    fun shareIntent(item: PhotoSetItem): Intent? =
+    fun shareIntent(item: PhotoSetItem): Intent? = runCatching {
         PhotoSetItems.exportAssets(item).takeIf { it.isNotEmpty() }?.let { graph.works.shareIntent(it) }
+    }.getOrNull()
 
     /** Still image to show for [asset]: the poster frame for videos, the file itself otherwise. */
     fun file(asset: MediaAsset): File = graph.store.resolve(asset.thumbnailPath?.takeIf { asset.kind == MediaKind.VIDEO } ?: asset.storagePath)

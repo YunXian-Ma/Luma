@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewModel() {
     /** Null until the first load. */
@@ -102,12 +103,19 @@ class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewMode
         }
     }
 
-    /** One image per selected set; null when none of them has anything to share. */
+    /** One image per selected set; null when none of them has anything to share (or sharing failed). */
     fun share(onResult: (Intent?) -> Unit) {
         val ids = selectedIds.value
         viewModelScope.launch {
-            val assets = graph.photoSets.coversForShare(ids)
-            onResult(if (assets.isEmpty()) null else graph.works.shareIntent(assets))
+            val intent = try {
+                val assets = graph.photoSets.coversForShare(ids)
+                if (assets.isEmpty()) null else graph.works.shareIntent(assets)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            onResult(intent)
         }
     }
 

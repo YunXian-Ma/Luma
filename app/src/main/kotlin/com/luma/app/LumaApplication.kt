@@ -58,9 +58,10 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         albums = AlbumRepository(AlbumDao(db))
         WorkerDependencies.processor = WorkProcessor(workDao, media, store)
         appScope.launch {
-            store.clearTemp()
-            works.recoverInterrupted()
-            media.cleanOrphanFiles()
+            // Housekeeping must never take the app down; a failed step simply runs again next start.
+            runCatching { store.clearTemp() }
+            runCatching { works.recoverInterrupted() }
+            runCatching { media.cleanOrphanFiles() }
         }
     }
 

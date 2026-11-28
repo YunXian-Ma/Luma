@@ -24,20 +24,21 @@ class AlbumDao(private val db: LumaDatabase) {
         val users = c.query("SELECT album_id, name FROM album WHERE album_origin = 1 ORDER BY sort_order, album_id") {
             it.getLong(0) to it.getText(1)
         }.map { (id, name) ->
-            c.summary(AlbumRef.User(id), name, "JOIN album_photo_set m ON m.photo_set_id = s.photo_set_id", "WHERE m.album_id = ?", listOf(id))
+            c.summary(AlbumRef.User(id), name, "JOIN album_photo_set ap ON ap.photo_set_id = s.photo_set_id", "WHERE ap.album_id = ?", listOf(id))
         }
         listOf(all, recent) + users
     }
 
     /**
      * Files every set in [setIds] into the user album [albumId] (leaving whatever album it was in);
-     * a null [albumId] takes the sets out of their album. A missing target album or set is skipped.
+     * a null [albumId] takes the sets out of their album. Returns false, changing nothing, when the
+     * target album no longer exists; a missing set is skipped.
      */
-    suspend fun moveSets(setIds: Set<Long>, albumId: Long?) = db.write { c ->
+    suspend fun moveSets(setIds: Set<Long>, albumId: Long?): Boolean = db.write { c ->
         val target = albumId?.takeIf {
             c.scalarLong("SELECT COUNT(*) FROM album WHERE album_id = ? AND album_origin = 1", listOf(it)) > 0
         }
-        if (albumId != null && target == null) return@write
+        if (albumId != null && target == null) return@write false
         setIds.forEach { id ->
             c.run("DELETE FROM album_photo_set WHERE photo_set_id = ?", listOf(id))
             if (target != null) {
@@ -48,6 +49,7 @@ class AlbumDao(private val db: LumaDatabase) {
                 )
             }
         }
+        true
     }
 
     private fun SQLiteConnection.summary(ref: AlbumRef, name: String?, join: String, where: String, args: List<Any?> = emptyList()): AlbumSummary {

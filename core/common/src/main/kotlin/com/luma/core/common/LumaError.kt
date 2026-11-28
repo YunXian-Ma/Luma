@@ -18,6 +18,7 @@ enum class LumaError {
     NAME_TOO_LONG,
     PROMPT_TOO_LONG,
     CAMERA_LIMIT,
+    ALBUM_NOT_FOUND,
     ;
 
     companion object {

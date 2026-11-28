@@ -164,6 +164,27 @@ except sqlite3.IntegrityError:
 if old.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
     fail("integrity_check failed after migration")
 
+# The album summary queries AlbumDao builds: run the real join/where strings from the source,
+# composed the way AlbumDao.summary() does, so an ambiguous alias fails here instead of on a phone.
+dao_src = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/dao/AlbumDao.kt")
+media_src = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/mapper/MediaMapper.kt")
+cols = re.search(r'MEDIA_COLS =\s*"([^"]+)"', media_src)
+user_part = re.search(r'AlbumRef\.User\(id\), name, "(JOIN [^"]+)", "(WHERE [^"]+)"', dao_src)
+if not cols or not user_part:
+    fail("cannot find MEDIA_COLS or the user-album join in AlbumDao.kt")
+media_cols = ", ".join(f"m.{c}" for c in cols.group(1).split(", "))
+shapes = [("", "", ()), ("", "WHERE s.last_activity_at >= ?", (0,)), (user_part.group(1), user_part.group(2), (21,))]
+for join, where, args in shapes:
+    try:
+        old.execute(f"SELECT COUNT(*) FROM photo_set s {join} {where}", args).fetchone()
+        old.execute(
+            f"SELECT {media_cols} FROM photo_set s {join} JOIN media_asset m ON m.media_asset_id = s.cover_media_asset_id "
+            f"{where} ORDER BY s.last_activity_at DESC, s.photo_set_id DESC LIMIT 3",
+            args,
+        ).fetchall()
+    except sqlite3.Error as e:
+        fail(f"album summary query [{join} {where}] fails: {e}")
+
 if columns(old) != columns(fresh):
     fail(f"column mismatch:\nmigrated={columns(old)}\nfresh={columns(fresh)}")
 print(f"OK: schema v{CURRENT} and migrations agree")
