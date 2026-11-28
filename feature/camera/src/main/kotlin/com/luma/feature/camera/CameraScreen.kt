@@ -83,10 +83,10 @@ import com.luma.core.designsystem.LumaIconButton
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.image.EffectRenderer
-import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.camera.EffectConfig
+import com.luma.core.model.photoset.CaptureResult
 import com.luma.core.model.work.WorkStatus
 import com.luma.core.sensor.rememberAmbientLux
 import com.luma.core.sensor.rememberDeviceRotation
@@ -126,13 +126,9 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** Cameras whose result is produced by a background work instead of being ready immediately. */
-private fun CameraProfile.producesBackgroundWork(): Boolean =
-    kind == CameraKind.SPLIT || kind == CameraKind.GIF || key == BuiltInCameraKey.CUTOUT
-
 /**
  * Home screen. The UI stays portrait while labels and icons turn with the phone. Shutter: tap to
- * shoot, double-tap to flip the lens, hold to record. [onWorkReady] receives a finished work id.
+ * shoot, double-tap to flip the lens, hold to record. [onWorkReady] receives the new photo set's id.
  */
 @Composable
 fun CameraScreen(
@@ -242,31 +238,32 @@ fun CameraScreen(
 
     val mainExecutor: Executor = ContextCompat.getMainExecutor(ctx)
 
-    // Nine-grid, cutout and GIF works finish in the background; open the reveal once ready.
+    // Creations finish in the background; the gallery badge announces them, failures get a toast.
     var pendingWork by remember { mutableStateOf<Pair<Long, String>?>(null) }
     LaunchedEffect(pendingWork) {
         val (id, name) = pendingWork ?: return@LaunchedEffect
         when (vm.awaitFinished(id)) {
-            WorkStatus.COMPLETED -> onWorkReady(id)
+            WorkStatus.COMPLETED -> Unit
             WorkStatus.FAILED -> toast.show(ctx.getString(R.string.camera_generate_failed, name))
             else -> Unit
         }
         pendingWork = null
     }
 
-    fun onCaptured(id: Long?, cam: CameraProfile) {
+    fun onCaptured(result: CaptureResult?, cam: CameraProfile) {
+        val workId = result?.workId
         when {
-            id == null -> toast.show(ctx.getString(R.string.camera_save_failed))
-            cam.producesBackgroundWork() -> {
+            result == null -> toast.show(ctx.getString(R.string.camera_save_failed))
+            workId != null -> {
                 val name = cam.localizedName(ctx)
                 toast.show(ctx.getString(R.string.camera_generating, name))
-                pendingWork = id to name
+                pendingWork = workId to name
             }
             else -> scope.launch {
                 fly.snapTo(0f)
                 fly.animateTo(1f, tween(520))
                 fly.snapTo(0f)
-                onWorkReady(id)
+                onWorkReady(result.setId)
             }
         }
     }
@@ -279,7 +276,7 @@ fun CameraScreen(
             mainExecutor,
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                    vm.onPhoto(temp, cam) { id -> onCaptured(id, cam) }
+                    vm.onPhoto(temp, cam) { r -> onCaptured(r, cam) }
                 }
 
                 override fun onError(exception: ImageCaptureException) {
@@ -311,10 +308,8 @@ fun CameraScreen(
                         frames.forEach { it.recycle() }
                         toast.show(ctx.getString(if (gifClip) R.string.camera_gif_failed else R.string.camera_record_failed))
                     }
-                    gifClip -> vm.onGifClip(temp, cam, frames.toList(), GIF_FRAME_MS.toInt()) { id -> onCaptured(id, cam) }
-                    else -> vm.onVideo(temp, cam) { id ->
-                        if (id != null) onWorkReady(id) else toast.show(ctx.getString(R.string.camera_save_failed))
-                    }
+                    gifClip -> vm.onGifClip(temp, cam, frames.toList(), GIF_FRAME_MS.toInt()) { r -> onCaptured(r, cam) }
+                    else -> vm.onVideo(temp) { r -> if (r != null) onWorkReady(r.setId) else toast.show(ctx.getString(R.string.camera_save_failed)) }
                 }
             }
         }

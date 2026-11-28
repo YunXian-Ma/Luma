@@ -54,6 +54,16 @@ class LumaFileStore(private val context: Context) {
         runCatching { resolve(relativePath).delete() }
     }
 
+    /** Relative paths of stored files last modified more than [minAgeMs] ago. */
+    fun storedFiles(minAgeMs: Long): List<String> {
+        val cutoff = System.currentTimeMillis() - minAgeMs
+        return listOf(StoreDir.ORIGINALS, StoreDir.OUTPUTS, StoreDir.THUMBNAILS).flatMap { dir ->
+            File(root, dir.dir).listFiles().orEmpty()
+                .filter { it.isFile && it.lastModified() < cutoff }
+                .map { "${dir.dir}/${it.name}" }
+        }
+    }
+
     fun clearTemp() {
         File(root, StoreDir.TEMP.dir).listFiles()?.forEach { it.deleteRecursively() }
     }

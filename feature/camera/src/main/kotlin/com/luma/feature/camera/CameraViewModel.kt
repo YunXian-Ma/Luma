@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.luma.core.common.LumaResult
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.model.camera.CameraProfile
+import com.luma.core.model.photoset.CaptureResult
 import com.luma.core.model.work.GalleryBadge
 import com.luma.core.model.work.WorkStatus
 import com.luma.core.storage.StoreDir
@@ -34,19 +35,15 @@ class CameraViewModel(private val graph: LumaGraph) : ViewModel() {
 
     fun newTempFile(ext: String): File = graph.store.newFile(StoreDir.TEMP, ext, "cap_").second
 
-    fun onPhoto(temp: File, camera: CameraProfile, done: (Long?) -> Unit) {
-        viewModelScope.launch {
-            done((graph.works.finishPhoto(temp, camera) as? LumaResult.Ok)?.value)
-        }
+    fun onPhoto(temp: File, camera: CameraProfile, done: (CaptureResult?) -> Unit) {
+        viewModelScope.launch { done((graph.works.finishPhoto(temp, camera) as? LumaResult.Ok)?.value) }
     }
 
-    fun onVideo(temp: File, camera: CameraProfile, done: (Long?) -> Unit) {
-        viewModelScope.launch {
-            done((graph.works.finishVideo(temp, camera) as? LumaResult.Ok)?.value)
-        }
+    fun onVideo(temp: File, done: (CaptureResult?) -> Unit) {
+        viewModelScope.launch { done((graph.works.finishVideo(temp) as? LumaResult.Ok)?.value) }
     }
 
-    fun onGifClip(temp: File, camera: CameraProfile, frames: List<Bitmap>, frameDelayMs: Int, done: (Long?) -> Unit) {
+    fun onGifClip(temp: File, camera: CameraProfile, frames: List<Bitmap>, frameDelayMs: Int, done: (CaptureResult?) -> Unit) {
         viewModelScope.launch {
             val result = graph.works.finishGifClip(temp, camera, frames, frameDelayMs)
             frames.forEach { it.recycle() }

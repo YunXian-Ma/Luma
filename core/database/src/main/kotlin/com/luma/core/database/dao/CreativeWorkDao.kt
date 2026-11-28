@@ -2,43 +2,31 @@ package com.luma.core.database.dao
 
 import androidx.sqlite.SQLiteConnection
 import com.luma.core.database.LumaDatabase
-import com.luma.core.database.mapper.CREATIVE_WORK_COLS
-import com.luma.core.database.mapper.MEDIA_COLS
-import com.luma.core.database.mapper.toCreativeWork
-import com.luma.core.database.mapper.toMedia
-import com.luma.core.database.sql.insert
 import com.luma.core.database.sql.NOW_SQL
+import com.luma.core.database.sql.insert
+import com.luma.core.database.sql.longOrNull
 import com.luma.core.database.sql.query
 import com.luma.core.database.sql.queryOne
 import com.luma.core.database.sql.run
 import com.luma.core.database.sql.scalarLong
 import com.luma.core.model.media.MediaAsset
+import com.luma.core.model.media.OriginKind
 import com.luma.core.model.work.AssetRole
-import com.luma.core.model.work.CreativeWork
 import com.luma.core.model.work.GalleryBadge
 import com.luma.core.model.work.NewWork
 import com.luma.core.model.work.WorkWithAssets
 import kotlinx.coroutines.flow.Flow
 
 class CreativeWorkDao(private val db: LumaDatabase) {
-    private fun assetsOf(c: SQLiteConnection, workId: Long, role: AssetRole): List<MediaAsset> =
-        c.query(
-            """SELECT ${MEDIA_COLS.split(", ").joinToString(", ") { "m.$it" }}
-               FROM creative_work_asset l JOIN media_asset m ON m.media_asset_id = l.media_asset_id
-               WHERE l.creative_work_id = ? AND l.asset_role = ? ORDER BY l.position""",
-            listOf(workId, role.code),
-        ) { it.toMedia() }
-
-    private fun withAssets(c: SQLiteConnection, w: CreativeWork) =
-        WorkWithAssets(w, assetsOf(c, w.id, AssetRole.INPUT), assetsOf(c, w.id, AssetRole.OUTPUT))
-
     suspend fun insert(w: NewWork, inputs: List<Long>): Long = db.write { c ->
         val id = c.insert(
             """INSERT INTO creative_work (work_kind, status, camera_profile_id, camera_name_snapshot,
-               camera_config_snapshot_json, parameters_json) VALUES (?,?,?,?,?,?)""",
-            listOf(w.kind.code, w.status.code, w.cameraProfileId, w.cameraName, w.cameraConfigSnapshotJson, w.parametersJson),
+               camera_config_snapshot_json, parameters_json, photo_set_id) VALUES (?,?,?,?,?,?,?)""",
+            listOf(w.kind.code, w.status.code, w.cameraProfileId, w.cameraName, w.cameraConfigSnapshotJson, w.parametersJson, w.photoSetId),
         )
         inputs.forEachIndexed { i, a -> link(c, id, a, AssetRole.INPUT, i) }
+        c.touchSet(w.photoSetId)
+        c.refreshSet(w.photoSetId)
         id
     }
 
@@ -49,7 +37,10 @@ class CreativeWorkDao(private val db: LumaDatabase) {
         )
     }
 
-    /** Replaces the outputs of a work and marks it completed in one transaction. */
+    /**
+     * Replaces the outputs, marks the work completed, files the outputs into the work's set,
+     * bumps the set to the top and adds it to the camera's official album, all in one transaction.
+     */
     suspend fun complete(workId: Long, outputs: List<Long>) = db.write { c ->
         c.run("DELETE FROM creative_work_asset WHERE creative_work_id = ? AND asset_role = ?", listOf(workId, AssetRole.OUTPUT.code))
         outputs.forEachIndexed { i, a -> link(c, workId, a, AssetRole.OUTPUT, i) }
@@ -57,6 +48,19 @@ class CreativeWorkDao(private val db: LumaDatabase) {
             "UPDATE creative_work SET status = 2, error_message = NULL, completed_at = $NOW_SQL WHERE creative_work_id = ?",
             listOf(workId),
         )
+        val setId = c.queryOne("SELECT photo_set_id FROM creative_work WHERE creative_work_id = ?", listOf(workId)) { it.longOrNull(0) }
+            ?: return@write
+        outputs.forEach { c.run("UPDATE media_asset SET photo_set_id = ? WHERE media_asset_id = ?", listOf(setId, it)) }
+        c.touchSet(setId)
+        c.run(
+            """INSERT OR IGNORE INTO album_photo_set (album_id, photo_set_id, added_at)
+               SELECT a.album_id, w.photo_set_id, $NOW_SQL FROM creative_work w
+               JOIN camera_profile p ON p.camera_profile_id = w.camera_profile_id
+               JOIN album a ON a.album_key = p.style_key
+               WHERE w.creative_work_id = ?""",
+            listOf(workId),
+        )
+        c.refreshSet(setId)
     }
 
     suspend fun markProcessing(workId: Long, retry: Boolean) = db.write { c ->
@@ -74,13 +78,9 @@ class CreativeWorkDao(private val db: LumaDatabase) {
         c.run("UPDATE creative_work SET viewed_at = $NOW_SQL WHERE creative_work_id = ? AND viewed_at IS NULL", listOf(workId))
     }
 
-    suspend fun get(id: Long): WorkWithAssets? = db.read { c ->
-        c.queryOne("SELECT $CREATIVE_WORK_COLS FROM creative_work WHERE creative_work_id = ?", listOf(id)) { it.toCreativeWork() }?.let { withAssets(c, it) }
-    }
+    suspend fun get(id: Long): WorkWithAssets? = db.read { c -> c.workById(id) }
 
-    fun observe(id: Long): Flow<WorkWithAssets?> = db.observe { c ->
-        c.queryOne("SELECT $CREATIVE_WORK_COLS FROM creative_work WHERE creative_work_id = ?", listOf(id)) { it.toCreativeWork() }?.let { withAssets(c, it) }
-    }
+    fun observe(id: Long): Flow<WorkWithAssets?> = db.observe { c -> c.workById(id) }
 
     fun observeBadge(): Flow<GalleryBadge> = db.observe { c ->
         GalleryBadge(
@@ -95,15 +95,20 @@ class CreativeWorkDao(private val db: LumaDatabase) {
     }
 
     /**
-     * Deletes a work and its links. Returns the output assets that no other work references
-     * any more, so the caller can remove their files.
+     * Deletes a work, its outputs and generated inputs nobody else uses (e.g. a grid's square
+     * crop). The set's original is never touched. Returns the deleted assets so files can go.
      */
     suspend fun delete(workId: Long): List<MediaAsset> = db.write { c ->
-        val outputs = assetsOf(c, workId, AssetRole.OUTPUT)
+        val w = c.workById(workId) ?: return@write emptyList()
         c.run("DELETE FROM creative_work_asset WHERE creative_work_id = ?", listOf(workId))
         c.run("DELETE FROM creative_work WHERE creative_work_id = ?", listOf(workId))
-        outputs.filter {
-            c.scalarLong("SELECT COUNT(*) FROM creative_work_asset WHERE media_asset_id = ?", listOf(it.id)) == 0L
-        }
+        val setId = w.work.photoSetId
+        val root = setId?.let { c.rootOf(it) }
+        val orphans = (w.outputs + w.inputs.filter { it.origin == OriginKind.GENERATED })
+            .distinctBy { it.id }
+            .filter { it.id != root && c.scalarLong("SELECT COUNT(*) FROM creative_work_asset WHERE media_asset_id = ?", listOf(it.id)) == 0L }
+        orphans.forEach { c.run("DELETE FROM media_asset WHERE media_asset_id = ?", listOf(it.id)) }
+        setId?.let { c.refreshSet(it) }
+        orphans
     }
 }

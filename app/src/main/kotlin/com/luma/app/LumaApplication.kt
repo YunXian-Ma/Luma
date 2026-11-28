@@ -3,13 +3,17 @@ package com.luma.app
 import android.app.Application
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.data.processor.WorkProcessor
+import com.luma.core.data.repository.AlbumRepository
 import com.luma.core.data.repository.CameraRepository
 import com.luma.core.data.repository.MediaRepository
+import com.luma.core.data.repository.PhotoSetRepository
 import com.luma.core.data.repository.WorkRepository
 import com.luma.core.database.LumaDatabase
+import com.luma.core.database.dao.AlbumDao
 import com.luma.core.database.dao.CameraProfileDao
 import com.luma.core.database.dao.CreativeWorkDao
 import com.luma.core.database.dao.MediaAssetDao
+import com.luma.core.database.dao.PhotoSetDao
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.MediaExporter
 import com.luma.service.worker.WorkManagerScheduler
@@ -31,6 +35,10 @@ class LumaApplication : Application(), LumaGraph {
         private set
     override lateinit var works: WorkRepository
         private set
+    override lateinit var photoSets: PhotoSetRepository
+        private set
+    override lateinit var albums: AlbumRepository
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -38,13 +46,17 @@ class LumaApplication : Application(), LumaGraph {
         store = LumaFileStore(this)
         val mediaDao = MediaAssetDao(db)
         val workDao = CreativeWorkDao(db)
-        media = MediaRepository(mediaDao, store)
+        val setDao = PhotoSetDao(db)
+        media = MediaRepository(mediaDao, store, setDao)
         cameras = CameraRepository(CameraProfileDao(db))
-        works = WorkRepository(workDao, media, store, MediaExporter(this), WorkManagerScheduler(this))
+        works = WorkRepository(workDao, setDao, media, store, MediaExporter(this), WorkManagerScheduler(this))
+        photoSets = PhotoSetRepository(setDao, workDao, store)
+        albums = AlbumRepository(AlbumDao(db))
         WorkerDependencies.processor = WorkProcessor(workDao, media, store)
         appScope.launch {
             store.clearTemp()
             works.recoverInterrupted()
+            media.cleanOrphanFiles()
         }
     }
 }

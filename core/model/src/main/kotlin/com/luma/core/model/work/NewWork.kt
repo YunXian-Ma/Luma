@@ -1,6 +1,7 @@
 package com.luma.core.model.work
 
 data class NewWork(
+    val photoSetId: Long,
     val kind: WorkKind,
     val status: WorkStatus,
     val cameraProfileId: Long?,

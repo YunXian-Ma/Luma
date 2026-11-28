@@ -4,6 +4,7 @@ import android.net.Uri
 import com.luma.core.common.LumaResult
 import com.luma.core.common.runLuma
 import com.luma.core.database.dao.MediaAssetDao
+import com.luma.core.database.dao.PhotoSetDao
 import com.luma.core.image.BitmapLoader
 import com.luma.core.media.VideoFrames
 import com.luma.core.model.media.MediaAsset
@@ -19,6 +20,7 @@ import kotlinx.coroutines.withContext
 class MediaRepository(
     private val dao: MediaAssetDao,
     private val store: LumaFileStore,
+    private val sets: PhotoSetDao,
 ) {
     suspend fun get(id: Long): MediaAsset? = dao.get(id)
     fun file(path: String): File = store.resolve(path)
@@ -30,6 +32,7 @@ class MediaRepository(
         kind: MediaKind,
         origin: OriginKind,
         mime: String,
+        photoSetId: Long? = null,
         withThumbnail: Boolean = origin != OriginKind.GENERATED,
     ): MediaAsset = withContext(Dispatchers.IO) {
         val file = store.resolve(relativePath)
@@ -46,6 +49,7 @@ class MediaRepository(
                 kind = kind, origin = origin, storagePath = relativePath, thumbnailPath = thumb, mimeType = mime,
                 widthPx = w, heightPx = h, durationMs = duration, fileSizeBytes = file.length(),
                 capturedAt = if (origin == OriginKind.CAMERA) System.currentTimeMillis() else null,
+                photoSetId = photoSetId,
             ),
         )
         dao.get(id)!!
@@ -69,6 +73,24 @@ class MediaRepository(
             imported.mimeType == "image/gif" -> MediaKind.GIF
             else -> MediaKind.IMAGE
         }
-        register(imported.relativePath, kind, OriginKind.PICKER, imported.mimeType)
+        val asset = register(imported.relativePath, kind, OriginKind.PICKER, imported.mimeType)
+        sets.createForOriginal(asset.id)
+        dao.get(asset.id)!!
+    }
+
+    /** Drops records and files of [assets] that no work links to (outputs of a work that did not complete). */
+    suspend fun discard(assets: List<MediaAsset>) = withContext(Dispatchers.IO) {
+        if (assets.isEmpty()) return@withContext
+        val removed = dao.deleteUnlinked(assets.map { it.id }).toSet()
+        assets.filter { it.id in removed }.forEach {
+            store.delete(it.storagePath)
+            store.delete(it.thumbnailPath)
+        }
+    }
+
+    /** Deletes files no record points to (e.g. left over when a delete was interrupted). Recent files are skipped. */
+    suspend fun cleanOrphanFiles() = withContext(Dispatchers.IO) {
+        val known = dao.knownPaths()
+        store.storedFiles(minAgeMs = 3_600_000).filterNot { it in known }.forEach(store::delete)
     }
 }

@@ -1,21 +1,28 @@
 package com.luma.core.data.repository
 
 import android.graphics.Bitmap
+import com.luma.core.common.LumaError
 import com.luma.core.common.LumaResult
+import com.luma.core.common.ensure
+import com.luma.core.common.fail
 import com.luma.core.common.runLuma
 import com.luma.core.data.scheduler.WorkScheduler
 import com.luma.core.database.dao.CreativeWorkDao
+import com.luma.core.database.dao.PhotoSetDao
 import com.luma.core.image.BitmapLoader
-import com.luma.core.image.EffectRenderer
 import com.luma.core.media.GifEncoder
+import com.luma.core.media.VideoFrames
 import com.luma.core.model.LumaJson
 import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
-import com.luma.core.model.camera.EffectConfig
+import com.luma.core.model.camera.RecreateRules
 import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.media.OriginKind
+import com.luma.core.model.photoset.CaptureResult
+import com.luma.core.model.photoset.PhotoSetItem
+import com.luma.core.model.photoset.PhotoSetItems
 import com.luma.core.model.work.CutoutParams
 import com.luma.core.model.work.GalleryBadge
 import com.luma.core.model.work.GifParams
@@ -37,6 +44,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 class WorkRepository(
     private val dao: CreativeWorkDao,
+    private val sets: PhotoSetDao,
     private val media: MediaRepository,
     private val store: LumaFileStore,
     private val exporter: MediaExporter,
@@ -47,64 +55,35 @@ class WorkRepository(
     suspend fun get(id: Long): WorkWithAssets? = dao.get(id)
     suspend fun markViewed(id: Long) = dao.markViewed(id)
 
-    /**
-     * Stores a camera photo: the original stays untouched in originals/. An effect camera also
-     * renders a separate output; nine-grid and cutout cameras enqueue a background work instead.
-     * Returns the work id, which may still be processing (see [WorkStatus]).
-     */
-    suspend fun finishPhoto(tempFile: File, camera: CameraProfile): LumaResult<Long> = runLuma {
+    /** Saves a still as a new photo set; every camera except the native one starts a creation from it. */
+    suspend fun finishPhoto(tempFile: File, camera: CameraProfile): LumaResult<CaptureResult> = runLuma {
         withContext(Dispatchers.IO) {
-            val (origRel, origFile) = store.newFile(StoreDir.ORIGINALS, "jpg", "cam_")
-            tempFile.copyTo(origFile, overwrite = false)
-            tempFile.delete()
-            val original = media.register(origRel, MediaKind.IMAGE, OriginKind.CAMERA, "image/jpeg")
-            when {
-                camera.kind == CameraKind.SPLIT -> {
-                    val layout = runCatching { LumaJson.parseToJsonElement(camera.configJson).jsonObject }.getOrNull()
-                    val params = SplitParams(
-                        original.id,
-                        rows = layout?.get("rows")?.jsonPrimitive?.intOrNull ?: 3,
-                        columns = layout?.get("columns")?.jsonPrimitive?.intOrNull ?: 3,
-                    )
-                    return@withContext enqueue(WorkKind.IMAGE_SPLIT, camera, LumaJson.encodeToString(SplitParams.serializer(), params), listOf(original.id))
-                }
-                camera.key == BuiltInCameraKey.CUTOUT -> {
-                    val params = CutoutParams(original.id)
-                    return@withContext enqueue(WorkKind.AI_STILL, camera, LumaJson.encodeToString(CutoutParams.serializer(), params), listOf(original.id))
-                }
-            }
-            val outputs = mutableListOf<MediaAsset>()
-            if (camera.kind == CameraKind.EFFECT) {
-                val config = EffectConfig.parse(camera.configJson)
-                val src = BitmapLoader.load(origFile, 3072)
-                val rendered = EffectRenderer.apply(src, config)
-                val (outRel, outFile) = store.newFile(StoreDir.OUTPUTS, "jpg", "fx_")
-                BitmapLoader.saveJpeg(rendered, outFile)
-                outputs += media.register(outRel, MediaKind.IMAGE, OriginKind.GENERATED, "image/jpeg", withThumbnail = false)
-            }
-            val id = dao.insert(
-                NewWork(WorkKind.CAMERA_PHOTO, WorkStatus.COMPLETED, camera.id, camera.name, camera.configJson),
-                listOf(original.id),
-            )
-            dao.complete(id, outputs.map { it.id }.ifEmpty { listOf(original.id) })
-            id
+            val original = saveOriginal(tempFile, "jpg", MediaKind.IMAGE, "image/jpeg")
+            val setId = sets.createForOriginal(original.id)
+            val workId = if (camera.kind == CameraKind.STANDARD) null else startCreation(setId, original, camera)
+            CaptureResult(setId, workId)
+        }
+    }
+
+    /** A long-press recording becomes a photo set whose original is the video. */
+    suspend fun finishVideo(tempFile: File): LumaResult<CaptureResult> = runLuma {
+        withContext(Dispatchers.IO) {
+            val video = saveOriginal(tempFile, "mp4", MediaKind.VIDEO, "video/mp4")
+            CaptureResult(sets.createForOriginal(video.id), null)
         }
     }
 
     /**
-     * Keeps a short GIF-camera clip as the original video. When live preview [frames] were captured
-     * during the clip, the GIF is encoded from them right away (no video decoding); otherwise a
-     * background work extracts frames from the clip.
+     * Keeps a GIF-camera clip as the set's original. When live preview [frames] were captured the
+     * GIF is encoded right away; otherwise a background work extracts frames from the clip.
      */
-    suspend fun finishGifClip(tempFile: File, camera: CameraProfile, frames: List<Bitmap>, frameDelayMs: Int): LumaResult<Long> = runLuma {
+    suspend fun finishGifClip(tempFile: File, camera: CameraProfile, frames: List<Bitmap>, frameDelayMs: Int): LumaResult<CaptureResult> = runLuma {
         withContext(Dispatchers.IO) {
-            val (rel, file) = store.newFile(StoreDir.ORIGINALS, "mp4", "cam_")
-            tempFile.copyTo(file, overwrite = false)
-            tempFile.delete()
-            val video = media.register(rel, MediaKind.VIDEO, OriginKind.CAMERA, "video/mp4")
-            val params = GifParams(listOf(video.id), fps = (1000 / frameDelayMs.coerceAtLeast(50)), maxSide = 480, loop = true)
+            val video = saveOriginal(tempFile, "mp4", MediaKind.VIDEO, "video/mp4")
+            val setId = sets.createForOriginal(video.id)
+            val params = GifParams(listOf(video.id), fps = 1000 / frameDelayMs.coerceAtLeast(50), maxSide = 480, loop = true)
             val json = LumaJson.encodeToString(GifParams.serializer(), params)
-            if (frames.size < 2) return@withContext enqueue(WorkKind.GIF, camera, json, listOf(video.id))
+            if (frames.size < 2) return@withContext CaptureResult(setId, enqueue(WorkKind.GIF, setId, camera, json, listOf(video.id)))
 
             val (gifRel, gifFile) = store.newFile(StoreDir.OUTPUTS, "gif", "gif_")
             withContext(Dispatchers.Default) {
@@ -114,28 +93,65 @@ class WorkRepository(
                     enc.finish()
                 }
             }
-            val gif = media.register(gifRel, MediaKind.GIF, OriginKind.GENERATED, "image/gif", withThumbnail = false)
-            val id = dao.insert(NewWork(WorkKind.GIF, WorkStatus.COMPLETED, camera.id, camera.name, camera.configJson, json), listOf(video.id))
+            val gif = media.register(gifRel, MediaKind.GIF, OriginKind.GENERATED, "image/gif", photoSetId = setId, withThumbnail = false)
+            val id = dao.insert(NewWork(setId, WorkKind.GIF, WorkStatus.COMPLETED, camera.id, camera.name, camera.configJson, json), listOf(video.id))
             dao.complete(id, listOf(gif.id))
-            id
+            CaptureResult(setId, id)
         }
     }
 
-    /** Registers a finished camera video recording as an original and a completed work. */
-    suspend fun finishVideo(tempFile: File, camera: CameraProfile): LumaResult<Long> = runLuma {
+    /** Re-creates [item] with [camera]; the result joins the same set as its newest item. */
+    suspend fun recreate(item: PhotoSetItem, camera: CameraProfile): LumaResult<Long> = runLuma {
         withContext(Dispatchers.IO) {
-            val (rel, file) = store.newFile(StoreDir.ORIGINALS, "mp4", "cam_")
-            tempFile.copyTo(file, overwrite = false)
-            tempFile.delete()
-            val video = media.register(rel, MediaKind.VIDEO, OriginKind.CAMERA, "video/mp4")
-            val id = dao.insert(NewWork(WorkKind.VIDEO, WorkStatus.COMPLETED, camera.id, camera.name, camera.configJson), listOf(video.id))
-            dao.complete(id, listOf(video.id))
-            id
+            val source = PhotoSetItems.primaryAsset(item) ?: fail(LumaError.NO_SOURCE)
+            ensure(RecreateRules.canRecreate(camera, source.kind), LumaError.UNSUPPORTED_WORK)
+            startCreation(item.photoSetId, source, camera)
         }
     }
 
-    private suspend fun enqueue(kind: WorkKind, camera: CameraProfile, json: String, inputs: List<Long>): Long {
-        val id = dao.insert(NewWork(kind, WorkStatus.PROCESSING, camera.id, camera.name, camera.configJson, json), inputs)
+    private suspend fun startCreation(setId: Long, source: MediaAsset, camera: CameraProfile): Long = when {
+        camera.kind == CameraKind.SPLIT -> {
+            val square = squareCopy(source, setId)
+            val layout = runCatching { LumaJson.parseToJsonElement(camera.configJson).jsonObject }.getOrNull()
+            val params = SplitParams(
+                square.id,
+                rows = layout?.get("rows")?.jsonPrimitive?.intOrNull ?: 3,
+                columns = layout?.get("columns")?.jsonPrimitive?.intOrNull ?: 3,
+            )
+            enqueue(WorkKind.IMAGE_SPLIT, setId, camera, LumaJson.encodeToString(SplitParams.serializer(), params), listOf(square.id))
+        }
+        camera.kind == CameraKind.GIF -> {
+            val params = GifParams(listOf(source.id), fps = 10, maxSide = 480, loop = true)
+            enqueue(WorkKind.GIF, setId, camera, LumaJson.encodeToString(GifParams.serializer(), params), listOf(source.id))
+        }
+        camera.key == BuiltInCameraKey.CUTOUT ->
+            enqueue(WorkKind.AI_STILL, setId, camera, LumaJson.encodeToString(CutoutParams.serializer(), CutoutParams(source.id)), listOf(source.id))
+        camera.kind == CameraKind.EFFECT -> enqueue(WorkKind.CAMERA_PHOTO, setId, camera, "{}", listOf(source.id))
+        else -> fail(LumaError.UNSUPPORTED_WORK)
+    }
+
+    /** Centre square of [source] (first frame for videos), stored in the same set as a generated file. */
+    private suspend fun squareCopy(source: MediaAsset, setId: Long): MediaAsset {
+        val file = media.file(source)
+        val bitmap = if (source.kind == MediaKind.VIDEO) {
+            VideoFrames.extract(file, listOf(0L), 4096).firstOrNull() ?: fail(LumaError.NO_FRAMES)
+        } else {
+            BitmapLoader.load(file, 4096)
+        }
+        val (rel, out) = store.newFile(StoreDir.OUTPUTS, "jpg", "sq_")
+        BitmapLoader.saveJpeg(BitmapLoader.cropSquare(bitmap), out)
+        return media.register(rel, MediaKind.IMAGE, OriginKind.GENERATED, "image/jpeg", photoSetId = setId, withThumbnail = false)
+    }
+
+    private suspend fun saveOriginal(tempFile: File, ext: String, kind: MediaKind, mime: String): MediaAsset {
+        val (rel, file) = store.newFile(StoreDir.ORIGINALS, ext, "cam_")
+        tempFile.copyTo(file, overwrite = false)
+        tempFile.delete()
+        return media.register(rel, kind, OriginKind.CAMERA, mime)
+    }
+
+    private suspend fun enqueue(kind: WorkKind, setId: Long, camera: CameraProfile, json: String, inputs: List<Long>): Long {
+        val id = dao.insert(NewWork(setId, kind, WorkStatus.PROCESSING, camera.id, camera.name, camera.configJson, json), inputs)
         scheduler.enqueue(id)
         return id
     }
