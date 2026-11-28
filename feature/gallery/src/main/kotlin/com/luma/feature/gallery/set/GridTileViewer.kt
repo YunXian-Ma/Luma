@@ -9,6 +9,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,10 +30,11 @@ import com.luma.core.ui.R as UiR
 @Composable
 internal fun GridTileViewer(tiles: List<File>, start: Int, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val pager = rememberPagerState(initialPage = start, pageCount = { tiles.size })
+        val tilesState = rememberUpdatedState(tiles)
+        val pager = rememberPagerState(initialPage = start.coerceIn(0, (tiles.size - 1).coerceAtLeast(0)), pageCount = { tilesState.value.size })
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-                LocalMedia(tiles[page], Modifier.fillMaxSize(), ContentScale.Fit)
+                tilesState.value.getOrNull(page)?.let { LocalMedia(it, Modifier.fillMaxSize(), ContentScale.Fit) }
             }
             LumaIconButton(LumaIcon.Close, stringResource(UiR.string.action_close), onClose, Modifier.statusBarsPadding().padding(16.dp))
             Text(

@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,7 @@ internal fun ItemPage(
     onRetry: (Long) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val latestOnDelete by rememberUpdatedState(onDelete)
     val offsetY = remember { Animatable(0f) }
     LaunchedEffect(item.key) { offsetY.snapTo(0f) }
 
@@ -96,13 +98,13 @@ internal fun ItemPage(
                     rotationZ = offsetY.value / travel * 8f
                     alpha = 1f - (-offsetY.value / travel).coerceIn(0f, 1f) * 0.7f
                 }
-                .pointerInput(item.key) {
+                .pointerInput(item.key, travel) {
                     detectVerticalDragGestures(
                         onDragEnd = {
                             scope.launch {
                                 if (offsetY.value < -travel * 0.22f) {
                                     offsetY.animateTo(-travel * 1.2f, tween(220))
-                                    onDelete()
+                                    latestOnDelete()
                                 } else {
                                     offsetY.animateTo(0f, spring())
                                 }

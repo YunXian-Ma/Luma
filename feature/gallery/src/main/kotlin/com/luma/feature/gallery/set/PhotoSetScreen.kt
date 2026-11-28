@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,7 +93,9 @@ fun PhotoSetScreen(graph: LumaGraph, setId: Long, onBack: () -> Unit, onCreateCa
         }
     }
 
-    val pager = rememberPagerState(pageCount = { items.size })
+    // Pager lambdas can outlive a recomposition; always read the latest list through this state.
+    val itemsState = rememberUpdatedState(items)
+    val pager = rememberPagerState(pageCount = { itemsState.value.size })
     val current = items.getOrNull(pager.currentPage.coerceAtMost((items.size - 1).coerceAtLeast(0)))
     var tiles by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
     var dialIndex by remember { mutableIntStateOf(0) }
@@ -153,9 +156,9 @@ fun PhotoSetScreen(graph: LumaGraph, setId: Long, onBack: () -> Unit, onCreateCa
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(horizontal = 44.dp),
                 pageSpacing = 14.dp,
-                key = { items[it].key },
+                key = { itemsState.value.getOrNull(it)?.key ?: it },
             ) { page ->
-                val item = items[page]
+                val item = itemsState.value.getOrNull(page) ?: return@HorizontalPager
                 ItemPage(
                     item = item,
                     cameras = cameras,
