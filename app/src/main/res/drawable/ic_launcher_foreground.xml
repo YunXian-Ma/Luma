@@ -4,10 +4,21 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Cap silhouette -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M54,54m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
+        android:pathData="M34,39 C34,27 44,22 54,22 C64,22 72,27 74,36 L85,39 C89,40 90,45 86,47 L76,49 L76,41 L34,41 Z" />
+    <!-- Camera body with dual lenses cut out -->
     <path
-        android:fillColor="#FF2F5BFF"
-        android:pathData="M54,54m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M28,43 C24.7,43 22,45.7 22,49 L22,71 C22,74.3 24.7,77 28,77 L74,77 C77.3,77 80,74.3 80,71 L80,49 C80,45.7 77.3,43 74,43 Z M41,58 m-11,0 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0 M65,58 m-11,0 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0 M45,70 Q53,76 61,70 Z" />
+    <!-- Left lens pupil -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M41,58 m-5,0 a5,5 0 1,1 10,0 a5,5 0 1,1 -10,0" />
+    <!-- Right lens 4-point star wink -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M65,50 L67,56 L73,58 L67,60 L65,66 L63,60 L57,58 L63,56 Z" />
 </vector>
