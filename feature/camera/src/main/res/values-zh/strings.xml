@@ -8,7 +8,6 @@
     <string name="camera_save_failed">保存失败，请重试</string>
     <string name="camera_record_failed">录制失败</string>
     <string name="camera_gif_failed">GIF 拍摄失败，请重试</string>
-    <string name="camera_generating">原图已保存，正在生成「%1$s」</string>
     <string name="camera_generate_failed">「%1$s」生成失败，可在图库重试</string>
     <string name="camera_front">前置镜头</string>
     <string name="camera_back">后置镜头</string>

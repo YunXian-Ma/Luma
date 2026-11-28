@@ -1,9 +1,11 @@
-package com.luma.feature.camera
+package com.luma.core.ui.camera
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -15,6 +17,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.luma.core.designsystem.Sticker
+import com.luma.core.designsystem.StickerImage
 import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
@@ -125,5 +129,16 @@ private fun DrawScope.drawGlyph(glyph: Glyph) {
                 ink,
             )
         }
+    }
+}
+
+/** Dial slot that opens the custom-camera flow. */
+@Composable
+internal fun AddCover(modifier: Modifier = Modifier) {
+    Box(
+        modifier.background(Brush.linearGradient(listOf(Color(0xFFFFE3F4), Color(0xFFE9DDFF)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        StickerImage(Sticker.AlbumNew, Modifier.fillMaxSize(0.72f))
     }
 }

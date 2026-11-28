@@ -40,4 +40,22 @@
     <string name="label_video">Video</string>
     <string name="status_processing">Processing…</string>
     <string name="status_failed">Failed</string>
+    <string name="camera_add_name">New camera</string>
+    <string name="camera_add_desc">Make your own look</string>
+    <string name="album_all">All</string>
+    <string name="album_new">New</string>
+    <string name="album_stickers">Stickers</string>
+    <string name="album_grids">Grids</string>
+    <string name="album_loops">Loops</string>
+    <string name="album_toon">Toon</string>
+    <string name="album_anime">Anime</string>
+    <string name="album_y2k">Y2K</string>
+    <string name="album_cyber">Cyber</string>
+    <string name="album_film">Film</string>
+    <string name="album_pixel">Pixel</string>
+    <string name="time_now">now</string>
+    <string name="time_minutes">%1$dm</string>
+    <string name="time_hours">%1$dh</string>
+    <string name="time_yesterday">yday</string>
+    <string name="action_cancel">Cancel</string>
 </resources>

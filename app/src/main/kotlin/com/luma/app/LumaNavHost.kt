@@ -27,8 +27,8 @@ fun LumaNavHost(app: LumaApplication) {
             CameraScreen(
                 graph = app,
                 onOpenGallery = { nav.navigate(Routes.GALLERY) },
-                onWorkReady = { nav.navigate(Routes.GALLERY) },
                 onOpenAppInfo = { nav.navigate(Routes.APP_INFO) },
+                onCreateCamera = { nav.navigate(Routes.CREATE_CAMERA) },
             )
         }
         dialog(Routes.APP_INFO) {

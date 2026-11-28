@@ -30,7 +30,7 @@ class CameraViewModel(private val graph: LumaGraph) : ViewModel() {
     val selected = _selected.asStateFlow()
 
     fun select(index: Int) {
-        _selected.value = index.coerceIn(0, (cameras.value.size - 1).coerceAtLeast(0))
+        _selected.value = index.coerceIn(0, cameras.value.size)
     }
 
     fun newTempFile(ext: String): File = graph.store.newFile(StoreDir.TEMP, ext, "cap_").second

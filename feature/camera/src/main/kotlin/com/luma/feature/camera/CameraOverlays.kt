@@ -118,19 +118,6 @@ internal fun ZoomBar(zoom: Float, minZoom: Float, maxZoom: Float, rotation: Floa
     }
 }
 
-/** 9dp accent dot with a dark 2dp halo; pulses while a work is still processing. */
-@Composable
-internal fun GalleryBadge(busy: Boolean, modifier: Modifier = Modifier) {
-    val pulse by rememberInfiniteTransition(label = "galBadge")
-        .animateFloat(1f, 0.4f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "galBadgeAlpha")
-    Box(
-        modifier.size(13.dp).alpha(if (busy) pulse else 1f).background(Color.Black.copy(alpha = 0.35f), LumaShapes.Circle),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(9.dp).background(LumaColors.AccentBlue, LumaShapes.Circle))
-    }
-}
-
 /** Rule-of-thirds grid inside the 14%..84% band (prototype #grid). */
 @Composable
 internal fun GridOverlay(modifier: Modifier) {

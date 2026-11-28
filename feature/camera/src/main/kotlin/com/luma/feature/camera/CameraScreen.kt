@@ -23,7 +23,6 @@ import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -41,7 +40,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,14 +58,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -75,13 +75,18 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.luma.core.data.di.LumaGraph
+import com.luma.core.designsystem.BusyBadge
 import com.luma.core.designsystem.DarkCameraSurface
+import com.luma.core.designsystem.GenieBox
+import com.luma.core.designsystem.GenieOverlay
 import com.luma.core.designsystem.LocalLumaToast
 import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconButton
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
+import com.luma.core.designsystem.NewBadge
+import com.luma.core.designsystem.rememberGenieState
 import com.luma.core.image.EffectRenderer
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
@@ -91,6 +96,9 @@ import com.luma.core.model.work.WorkStatus
 import com.luma.core.sensor.rememberAmbientLux
 import com.luma.core.sensor.rememberDeviceRotation
 import com.luma.core.sensor.rememberUprightRotation
+import com.luma.core.ui.R as UiR
+import com.luma.core.ui.camera.ArcCameraSelector
+import com.luma.core.ui.camera.ArcCenterY
 import com.luma.core.ui.localizedDescription
 import com.luma.core.ui.localizedName
 import java.util.concurrent.Executor
@@ -128,14 +136,15 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 /**
  * Home screen. The UI stays portrait while labels and icons turn with the phone. Shutter: tap to
- * shoot, double-tap to flip the lens, hold to record. [onWorkReady] receives the new photo set's id.
+ * shoot, double-tap to flip the lens, hold to record. [onCreateCamera] opens the custom-camera flow
+ * from the dial's last slot.
  */
 @Composable
 fun CameraScreen(
     graph: LumaGraph,
     onOpenGallery: () -> Unit,
-    onWorkReady: (Long) -> Unit,
     onOpenAppInfo: () -> Unit,
+    onCreateCamera: () -> Unit,
 ) {
     val vm: CameraViewModel = viewModel(factory = CameraViewModel.Factory(graph))
     val ctx = LocalContext.current
@@ -176,7 +185,9 @@ fun CameraScreen(
     var focusIndex by remember { mutableIntStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
     var labelVisible by remember { mutableStateOf(true) }
-    val fly = remember { Animatable(0f) }
+    val genie = rememberGenieState()
+    var screenSize by remember { mutableStateOf(IntSize.Zero) }
+    val onAddSlot = cameras.isNotEmpty() && selected >= cameras.size
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val isRecording = recordingMs >= 0
 
@@ -238,15 +249,20 @@ fun CameraScreen(
 
     val mainExecutor: Executor = ContextCompat.getMainExecutor(ctx)
 
+    /** Fly the current preview frame into the gallery icon (or just pop the icon). */
+    fun playGenie() {
+        val shot = previewView?.bitmap
+        scope.launch {
+            if (shot != null) genie.play(shot, GenieBox(0f, 0f, screenSize.width.toFloat(), screenSize.height.toFloat()))
+            else genie.bounce()
+        }
+    }
+
     // Creations finish in the background; the gallery badge announces them, failures get a toast.
     var pendingWork by remember { mutableStateOf<Pair<Long, String>?>(null) }
     LaunchedEffect(pendingWork) {
         val (id, name) = pendingWork ?: return@LaunchedEffect
-        when (vm.awaitFinished(id)) {
-            WorkStatus.COMPLETED -> Unit
-            WorkStatus.FAILED -> toast.show(ctx.getString(R.string.camera_generate_failed, name))
-            else -> Unit
-        }
+        if (vm.awaitFinished(id) == WorkStatus.FAILED) toast.show(ctx.getString(R.string.camera_generate_failed, name))
         pendingWork = null
     }
 
@@ -254,23 +270,14 @@ fun CameraScreen(
         val workId = result?.workId
         when {
             result == null -> toast.show(ctx.getString(R.string.camera_save_failed))
-            workId != null -> {
-                val name = cam.localizedName(ctx)
-                toast.show(ctx.getString(R.string.camera_generating, name))
-                pendingWork = workId to name
-            }
-            else -> scope.launch {
-                fly.snapTo(0f)
-                fly.animateTo(1f, tween(520))
-                fly.snapTo(0f)
-                onWorkReady(result.setId)
-            }
+            workId != null -> pendingWork = workId to cam.localizedName(ctx)
         }
     }
 
     fun takePhoto() {
         val cam = camera ?: return
         val temp = vm.newTempFile("jpg")
+        playGenie()
         controller.takePicture(
             ImageCapture.OutputFileOptions.Builder(temp).build(),
             mainExecutor,
@@ -308,8 +315,8 @@ fun CameraScreen(
                         frames.forEach { it.recycle() }
                         toast.show(ctx.getString(if (gifClip) R.string.camera_gif_failed else R.string.camera_record_failed))
                     }
-                    gifClip -> vm.onGifClip(temp, cam, frames.toList(), GIF_FRAME_MS.toInt()) { r -> onCaptured(r, cam) }
-                    else -> vm.onVideo(temp) { r -> if (r != null) onWorkReady(r.setId) else toast.show(ctx.getString(R.string.camera_save_failed)) }
+                    gifClip -> { playGenie(); vm.onGifClip(temp, cam, frames.toList(), GIF_FRAME_MS.toInt()) { r -> onCaptured(r, cam) } }
+                    else -> { playGenie(); vm.onVideo(temp) { r -> if (r == null) toast.show(ctx.getString(R.string.camera_save_failed)) } }
                 }
             }
         }
@@ -330,6 +337,7 @@ fun CameraScreen(
     fun onShutterTap() {
         when {
             recording != null -> recording?.stop()
+            onAddSlot -> onCreateCamera()
             camera?.kind == CameraKind.GIF -> startRecording(gifClip = true)
             else -> takePhoto()
         }
@@ -342,7 +350,7 @@ fun CameraScreen(
     }
 
     DarkCameraSurface(black = true) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().onSizeChanged { screenSize = it }) {
             val screenH = maxHeight
             val dialHeight = screenH * 0.12f + ArcCenterY
 
@@ -413,10 +421,19 @@ fun CameraScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.graphicsLayer { rotationZ = upright }) {
+                Box(
+                    Modifier
+                        .graphicsLayer {
+                            rotationZ = upright
+                            scaleX = genie.targetScale
+                            scaleY = genie.targetScale
+                        }
+                        .onGloballyPositioned { c -> c.boundsInRoot().let { b -> genie.target = GenieBox(b.left, b.top, b.width, b.height) } },
+                ) {
                     LumaIconButton(LumaIcon.Photo, stringResource(R.string.camera_gallery), onOpenGallery)
-                    if (badge.processing > 0 || badge.unseen > 0) {
-                        GalleryBadge(busy = badge.processing > 0, modifier = Modifier.align(Alignment.TopEnd).offset(4.dp, (-2).dp))
+                    when {
+                        badge.processing > 0 -> BusyBadge(Modifier.align(Alignment.TopEnd).offset(6.dp, (-4).dp), badgeSize = 18.dp)
+                        badge.unseen > 0 -> NewBadge(Modifier.align(Alignment.TopEnd).offset(10.dp, (-8).dp), badgeSize = 26.dp)
                     }
                 }
                 LumaIconButton(
@@ -435,10 +452,11 @@ fun CameraScreen(
 
             // Name + hint: under the top bar in portrait, centred over the preview in landscape.
             val labelAlpha by animateFloatAsState(if (labelVisible && !isRecording) 1f else 0f, tween(500), label = "camLabel")
-            cameras.getOrNull(if (dragging) focusIndex else selected)?.let { cam ->
+            val labelCamera = cameras.getOrNull(if (dragging) focusIndex else selected)
+            if (cameras.isNotEmpty()) {
                 CameraLabel(
-                    name = cam.localizedName(),
-                    description = cam.localizedDescription(),
+                    name = labelCamera?.localizedName() ?: stringResource(UiR.string.camera_add_name),
+                    description = if (labelCamera != null) labelCamera.localizedDescription() else stringResource(UiR.string.camera_add_desc),
                     rotation = upright,
                     modifier = Modifier
                         .align(if (landscape) Alignment.Center else Alignment.TopCenter)
@@ -469,21 +487,10 @@ fun CameraScreen(
                 onShutterDoubleTap = { flipLens() },
                 onShutterLongPress = { startRecording() },
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dialHeight),
+                showAddSlot = true,
             )
 
-            // A thumbnail flying toward the gallery button after a ready-made shot.
-            if (fly.value > 0f) {
-                val t = fly.value
-                Box(
-                    Modifier
-                        .offset { IntOffset(((1 - t) * 160.dp.toPx() + 16.dp.toPx()).toInt(), ((1 - t) * 420.dp.toPx() + 60.dp.toPx()).toInt()) }
-                        .size(80.dp)
-                        .scale(1f - 0.65f * t)
-                        .alpha(1f - 0.4f * t)
-                        .clip(LumaShapes.Tile)
-                        .background(Color.White),
-                )
-            }
+            GenieOverlay(genie)
         }
     }
 }

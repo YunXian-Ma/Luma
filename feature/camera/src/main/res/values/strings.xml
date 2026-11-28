@@ -8,7 +8,6 @@
     <string name="camera_save_failed">Couldn\'t save. Please try again.</string>
     <string name="camera_record_failed">Recording failed</string>
     <string name="camera_gif_failed">Couldn\'t capture the GIF. Please try again.</string>
-    <string name="camera_generating">Original saved. Making your %1$s…</string>
     <string name="camera_generate_failed">%1$s didn\'t work out. Retry it in the gallery.</string>
     <string name="camera_front">Front camera</string>
     <string name="camera_back">Back camera</string>

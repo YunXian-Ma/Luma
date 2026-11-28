@@ -1,4 +1,4 @@
-package com.luma.feature.camera
+package com.luma.core.ui.camera
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
@@ -50,6 +50,8 @@ import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaDims
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.model.camera.CameraProfile
+import androidx.compose.ui.res.stringResource
+import com.luma.core.ui.R
 import com.luma.core.ui.localizedName
 import kotlin.math.abs
 import kotlin.math.cos
@@ -91,6 +93,7 @@ fun ArcCameraSelector(
     onShutterDoubleTap: () -> Unit,
     onShutterLongPress: () -> Unit,
     modifier: Modifier = Modifier,
+    showAddSlot: Boolean = false,
 ) {
     var pos by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
     var dragging by remember { mutableStateOf(false) }
@@ -101,6 +104,7 @@ fun ArcCameraSelector(
     val currentTap by rememberUpdatedState(onShutterTap)
     val currentDoubleTap by rememberUpdatedState(onShutterDoubleTap)
     val currentLong by rememberUpdatedState(onShutterLongPress)
+    val slotCount = cameras.size + if (showAddSlot) 1 else 0
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
     LaunchedEffect(selectedIndex, dragging) {
@@ -110,16 +114,16 @@ fun ArcCameraSelector(
     }
 
     BoxWithConstraints(
-        modifier.pointerInput(cameras.size) {
+        modifier.pointerInput(slotCount) {
             val radius = RADIUS_DP.dp.toPx()
             val dragPx = DRAG_DP_PER_ITEM.dp.toPx()
             val centerY = ArcCenterY.toPx()
-            val maxOffset = cameras.size - MAX_OFFSET_MARGIN
+            val maxOffset = slotCount - MAX_OFFSET_MARGIN
 
             fun hitIndex(p: Offset): Int? {
                 var best: Int? = null
                 var bestDist = Float.MAX_VALUE
-                for (i in cameras.indices) {
+                for (i in 0 until slotCount) {
                     val d = i - pos
                     if (abs(d) > 4f) continue
                     val a = Math.toRadians((d * STEP_DEG).toDouble())
@@ -191,9 +195,9 @@ fun ArcCameraSelector(
                             change.consume()
                             val dx = change.position.x - down.position.x
                             pos = (startPos - dx / dragPx).coerceIn(MIN_OFFSET, maxOffset)
-                            currentOnFocus(pos.roundToInt().coerceIn(0, cameras.lastIndex), true)
+                            currentOnFocus(pos.roundToInt().coerceIn(0, slotCount - 1), true)
                         }
-                        val target = pos.roundToInt().coerceIn(0, (cameras.size - 1).coerceAtLeast(0))
+                        val target = pos.roundToInt().coerceIn(0, (slotCount - 1).coerceAtLeast(0))
                         dragging = false
                         currentOnSelect(target)
                         currentOnFocus(target, false)
@@ -205,10 +209,11 @@ fun ArcCameraSelector(
     ) {
         val radiusPx = with(LocalDensity.current) { RADIUS_DP.dp.toPx() }
         val originX = maxWidth / 2 - LumaDims.ArcActiveOuter / 2
-        cameras.forEachIndexed { i, cam ->
+        for (i in 0 until slotCount) {
             val d = i - pos
-            if (abs(d) > 4.5f) return@forEachIndexed
-            key(cam.id) {
+            if (abs(d) > 4.5f) continue
+            val cam = cameras.getOrNull(i)
+            key(cam?.id ?: Long.MIN_VALUE) {
                 ArcItem(
                     camera = cam,
                     d = d,
@@ -222,13 +227,13 @@ fun ArcCameraSelector(
 }
 
 @Composable
-private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording: Boolean, modifier: Modifier) {
+private fun ArcItem(camera: CameraProfile?, d: Float, radiusPx: Float, recording: Boolean, modifier: Modifier) {
     val ad = min(abs(d), 3f)
     val active = abs(d) < 0.5f
     val t by animateFloatAsState(if (active) 1f else 0f, tween(300), label = "arcActive")
     val a = Math.toRadians((d * STEP_DEG).toDouble())
     val outer = lerp(LumaDims.ArcItem, LumaDims.ArcActiveOuter, t)
-    val label = camera.localizedName()
+    val label = camera?.localizedName() ?: stringResource(R.string.camera_add_name)
 
     Box(
         modifier
@@ -254,9 +259,9 @@ private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording:
                 .background(lerp(LumaColors.CamItemBg, LumaColors.ActiveRingGlass, t))
                 .border(1.dp, lerp(LumaColors.CamBorder, Color.White.copy(alpha = 0.54f), t), LumaShapes.Circle),
         ) {
-            CameraCover(camera, Modifier.size(outer).alpha(1f - t))
+            if (camera != null) CameraCover(camera, Modifier.size(outer).alpha(1f - t)) else AddCover(Modifier.size(outer))
         }
-        if (t > 0.01f) ShutterFace(recording = recording, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
+        if (camera != null && t > 0.01f) ShutterFace(recording = recording, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
     }
 }
 
