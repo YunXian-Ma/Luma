@@ -6,13 +6,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -30,51 +28,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.luma.core.common.LumaResult
 import com.luma.core.data.di.LumaGraph
+import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalLumaToast
-import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconButton
-import com.luma.core.designsystem.LumaType
-import com.luma.core.designsystem.Sticker
-import com.luma.core.designsystem.StickerImage
-import com.luma.core.model.album.Album
-import com.luma.core.model.photoset.PhotoSetSummary
-import com.luma.core.ui.localizedName
+import com.luma.core.model.album.AlbumRef
 import com.luma.core.ui.localizedText
+import com.luma.feature.gallery.home.AlbumCard
 import com.luma.feature.gallery.home.AlbumNameDialog
-import com.luma.feature.gallery.home.AlbumRow
-import com.luma.feature.gallery.home.DeleteSetDialog
-import com.luma.feature.gallery.home.PhotoSetCard
-import com.luma.feature.gallery.home.SetActionsSheet
+import com.luma.feature.gallery.home.NewAlbumCard
 import com.luma.core.ui.R as UiR
 
 private sealed interface AlbumNameRequest {
-    data class Create(val addSetId: Long?) : AlbumNameRequest
-    data class Rename(val album: Album) : AlbumNameRequest
+    data object Create : AlbumNameRequest
+    data class Rename(val id: Long, val name: String) : AlbumNameRequest
 }
 
-/** Photo sets as stacked cards, filtered by the album row. Tap a card to open the set. */
+/** Album-first gallery: All, Recent and the user's albums as stacked cards. Tap an album to open it. */
 @Composable
-fun GalleryScreen(graph: LumaGraph, onBack: () -> Unit, onOpenSet: (Long) -> Unit) {
+fun GalleryScreen(graph: LumaGraph, onBack: () -> Unit, onOpenAlbum: (AlbumRef) -> Unit) {
     val vm: GalleryViewModel = viewModel(factory = GalleryViewModel.Factory(graph))
     val ctx = LocalContext.current
     val toast = LocalLumaToast.current
+    val palette = LocalLumaPalette.current
     val albums by vm.albums.collectAsState()
-    val albumId by vm.albumId.collectAsState()
-    val sets by vm.sets.collectAsState()
-    val cameras by vm.cameras.collectAsState()
-    var menuFor by remember { mutableStateOf<PhotoSetSummary?>(null) }
-    var confirmDelete by remember { mutableStateOf<Long?>(null) }
     var nameRequest by remember { mutableStateOf<AlbumNameRequest?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -91,10 +78,10 @@ fun GalleryScreen(graph: LumaGraph, onBack: () -> Unit, onOpenSet: (Long) -> Uni
     }
 
     Box(
-        Modifier.fillMaxSize().background(LumaColors.GalleryPaper).drawBehind {
+        Modifier.fillMaxSize().background(palette.background).drawBehind {
             drawRect(
                 Brush.radialGradient(
-                    LumaColors.PopGradient.map { it.copy(alpha = 0.35f) } + LumaColors.GalleryPaper.copy(alpha = 0f),
+                    listOf(palette.backgroundTint, Color.Transparent),
                     center = Offset(size.width * 0.3f, 0f),
                     radius = size.width * 0.9f,
                 ),
@@ -106,98 +93,43 @@ fun GalleryScreen(graph: LumaGraph, onBack: () -> Unit, onOpenSet: (Long) -> Uni
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(span = { GridItemSpan(2) }) {
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
+                    LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack, background = palette.card, tint = palette.ink)
                     Text(
                         stringResource(R.string.gallery_title),
-                        style = TextStyle(brush = Brush.linearGradient(listOf(LumaColors.PopViolet, LumaColors.PopMagenta, LumaColors.PopOrange)), fontSize = 28.sp, fontWeight = FontWeight.Black),
+                        style = TextStyle(color = palette.ink, fontSize = 28.sp, fontWeight = FontWeight.Black),
                         modifier = Modifier.weight(1f).padding(start = 12.dp),
                     )
                     LumaIconButton(
                         LumaIcon.Add, stringResource(R.string.gallery_import),
                         { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-                        background = LumaColors.SurfaceLight, tint = LumaColors.InkLight,
+                        background = palette.card, tint = palette.ink,
                     )
                 }
             }
-            item(span = { GridItemSpan(2) }) {
-                AlbumRow(
-                    albums = albums,
-                    selectedId = albumId,
-                    onSelect = vm::selectAlbum,
-                    onCreate = { nameRequest = AlbumNameRequest.Create(addSetId = null) },
-                    onEdit = { nameRequest = AlbumNameRequest.Rename(it) },
+            itemsIndexed(albums.orEmpty(), key = { _, a -> a.ref.routeArg() }) { i, a ->
+                val user = a.ref as? AlbumRef.User
+                AlbumCard(
+                    summary = a,
+                    resolve = graph.store::resolve,
+                    swayPhase = i,
+                    onClick = { onOpenAlbum(a.ref) },
+                    onLongClick = user?.let { u -> { nameRequest = AlbumNameRequest.Rename(u.id, a.name.orEmpty()) } },
                 )
             }
-            val list = sets
-            if (list != null && list.isEmpty()) {
-                item(span = { GridItemSpan(2) }) {
-                    Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        StickerImage(Sticker.BadgeNew, Modifier.size(140.dp))
-                        Text(stringResource(R.string.gallery_empty), style = LumaType.Body, color = LumaColors.MuteLight, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
-                    }
-                }
-            }
-            if (list != null) {
-                itemsIndexed(list, key = { _, s -> s.set.id }) { i, s ->
-                    PhotoSetCard(
-                        summary = s,
-                        cameras = cameras,
-                        resolve = graph.store::resolve,
-                        swayPhase = i,
-                        onClick = { onOpenSet(s.set.id) },
-                        onLongClick = { menuFor = s },
-                    )
-                }
-            }
+            item(key = "new") { NewAlbumCard { nameRequest = AlbumNameRequest.Create } }
         }
     }
 
-    menuFor?.let { s ->
-        val current = albums.firstOrNull { it.id == albumId }
-        SetActionsSheet(
-            userAlbums = albums.filter { !it.isOfficial },
-            currentAlbum = current,
-            onAddTo = { a ->
-                vm.addToAlbum(a.id, s.set.id)
-                menuFor = null
-                toast.show(ctx.getString(R.string.set_added_to_album, a.name.orEmpty()))
-            },
-            onNewAlbum = {
-                nameRequest = AlbumNameRequest.Create(addSetId = s.set.id)
-                menuFor = null
-            },
-            onRemoveFromCurrent = {
-                current?.let { vm.removeFromAlbum(it.id, s.set.id) }
-                menuFor = null
-            },
-            onDelete = {
-                confirmDelete = s.set.id
-                menuFor = null
-            },
-            onDismiss = { menuFor = null },
-        )
-    }
-
-    confirmDelete?.let { id ->
-        DeleteSetDialog(
-            onConfirm = {
-                vm.deleteSet(id)
-                confirmDelete = null
-            },
-            onDismiss = { confirmDelete = null },
-        )
-    }
-
     when (val req = nameRequest) {
-        is AlbumNameRequest.Create -> AlbumNameDialog(
+        AlbumNameRequest.Create -> AlbumNameDialog(
             title = stringResource(R.string.album_create_title),
             initial = "",
             onConfirm = { name ->
-                vm.createAlbum(name, req.addSetId) { r ->
+                vm.createAlbum(name) { r ->
                     when (r) {
                         is LumaResult.Ok -> nameRequest = null
                         is LumaResult.Err -> toast.show(r.error.localizedText(ctx))
@@ -208,9 +140,9 @@ fun GalleryScreen(graph: LumaGraph, onBack: () -> Unit, onOpenSet: (Long) -> Uni
         )
         is AlbumNameRequest.Rename -> AlbumNameDialog(
             title = stringResource(R.string.album_rename_title),
-            initial = req.album.localizedName(),
+            initial = req.name,
             onConfirm = { name ->
-                vm.renameAlbum(req.album.id, name) { r ->
+                vm.renameAlbum(req.id, name) { r ->
                     when (r) {
                         is LumaResult.Ok -> nameRequest = null
                         is LumaResult.Err -> toast.show(r.error.localizedText(ctx))
@@ -219,8 +151,12 @@ fun GalleryScreen(graph: LumaGraph, onBack: () -> Unit, onOpenSet: (Long) -> Uni
             },
             onDismiss = { nameRequest = null },
             onDelete = {
-                vm.deleteAlbum(req.album.id)
-                nameRequest = null
+                vm.deleteAlbum(req.id) { r ->
+                    when (r) {
+                        is LumaResult.Ok -> nameRequest = null
+                        is LumaResult.Err -> toast.show(r.error.localizedText(ctx))
+                    }
+                }
             },
         )
         null -> Unit

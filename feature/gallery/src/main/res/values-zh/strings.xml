@@ -6,13 +6,8 @@
     <string name="gallery_empty">这里还空空的，去拍点什么吧！</string>
     <string name="gallery_import_done">已导入</string>
     <string name="gallery_import_failed">导入失败：%1$s</string>
-    <string name="set_add_to_album">加入相册</string>
-    <string name="set_new_album">新建相册</string>
-    <string name="set_remove_from_album">从当前相册移除</string>
-    <string name="set_delete">删除整组</string>
-    <string name="set_delete_title">删除这一组？</string>
-    <string name="set_delete_body">原图和由它生成的所有照片都会被删除。</string>
-    <string name="set_added_to_album">已加入「%1$s」</string>
+    <string name="album_card_new">新建相册</string>
+    <string name="album_empty_user">从“全部”里把照片迁移到这里</string>
     <string name="set_share">分享</string>
     <string name="set_share_save">保存到相册</string>
     <string name="set_share_to">分享到…</string>

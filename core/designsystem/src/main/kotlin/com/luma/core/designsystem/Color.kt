@@ -43,8 +43,4 @@ object LumaColors {
     val PopOrange = Color(0xFFFB820F)
     val PopSunny = Color(0xFFFCB905)
     val PopGradient = listOf(PopViolet, PopPurple, PopMagenta, PopCoral, PopOrange, PopSunny)
-    val GalleryPaper = Color(0xFFF6F3FF)
-    val NightTop = Color(0xFF3B1A8F)
-    val NightMid = Color(0xFF14102A)
-    val NightBottom = Color(0xFF08070F)
 }

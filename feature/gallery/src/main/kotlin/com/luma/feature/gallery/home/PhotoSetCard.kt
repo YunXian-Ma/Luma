@@ -27,15 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luma.core.designsystem.BusyBadge
+import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalMedia
-import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.NewBadge
 import com.luma.core.designsystem.StickerImage
@@ -65,6 +64,7 @@ internal fun PhotoSetCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val palette = LocalLumaPalette.current
     val sway by rememberInfiniteTransition(label = "sway").animateFloat(
         -1.2f, 1.2f,
         infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset(swayPhase % 4 * 500)),
@@ -84,16 +84,16 @@ internal fun PhotoSetCard(
                 Modifier
                     .offset(x = Step * depth, y = Step * (2 - depth))
                     .size(tileWidth, TileHeight)
-                    .shadow(8.dp, TileShape, spotColor = LumaColors.PopViolet.copy(alpha = 0.3f))
+                    .shadow(6.dp, TileShape, spotColor = palette.spot)
                     .clip(TileShape)
-                    .background(Color.White)
+                    .background(palette.card)
                     .padding(4.dp)
                     .clip(RoundedCornerShape(14.dp)),
             ) {
                 if (asset != null) {
                     LocalMedia(resolve(asset.thumbnailPath ?: asset.storagePath), Modifier.fillMaxSize())
                 } else {
-                    Box(Modifier.fillMaxSize().background(LumaColors.GalleryPaper))
+                    Box(Modifier.fillMaxSize().background(palette.background))
                 }
                 if (depth == 0) {
                     val key = (summary.latest as? PhotoSetItem.Creation)?.work?.work?.cameraProfileId
@@ -116,13 +116,13 @@ internal fun PhotoSetCard(
                     .align(Alignment.BottomEnd)
                     .padding(bottom = 30.dp)
                     .border(2.dp, Color.White, LumaShapes.Pill)
-                    .background(Brush.horizontalGradient(listOf(LumaColors.PopMagenta, LumaColors.PopOrange)), LumaShapes.Pill)
+                    .background(palette.accent, LumaShapes.Pill)
                     .padding(horizontal = 9.dp, vertical = 2.dp),
             )
         }
         Text(
             timeAgoLabel(summary.set.lastActivityAt),
-            color = Color(0xFF7A6CA6),
+            color = palette.mute,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 12.sp,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 4.dp),

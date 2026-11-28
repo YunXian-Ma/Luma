@@ -41,16 +41,7 @@
     <string name="camera_add_name">新相机</string>
     <string name="camera_add_desc">做一台你的专属相机</string>
     <string name="album_all">全部</string>
-    <string name="album_new">新建</string>
-    <string name="album_stickers">贴纸</string>
-    <string name="album_grids">九宫格</string>
-    <string name="album_loops">动图</string>
-    <string name="album_toon">卡通</string>
-    <string name="album_anime">动漫</string>
-    <string name="album_y2k">Y2K</string>
-    <string name="album_cyber">赛博</string>
-    <string name="album_film">胶片</string>
-    <string name="album_pixel">像素</string>
+    <string name="album_recent">最近</string>
     <string name="time_now">刚刚</string>
     <string name="time_minutes">%1$d分钟前</string>
     <string name="time_hours">%1$d小时前</string>

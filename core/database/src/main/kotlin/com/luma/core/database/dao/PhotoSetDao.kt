@@ -17,21 +17,6 @@ import com.luma.core.model.photoset.PhotoSetSummary
 import kotlinx.coroutines.flow.Flow
 
 class PhotoSetDao(private val db: LumaDatabase) {
-    /** Sets newest-activity first; [albumId] null means every set. */
-    fun observeSummaries(albumId: Long?): Flow<List<PhotoSetSummary>> = db.observe { c ->
-        val sets = if (albumId == null) {
-            c.query("SELECT $PHOTO_SET_COLS FROM photo_set ORDER BY last_activity_at DESC, photo_set_id DESC") { it.toPhotoSet() }
-        } else {
-            val cols = PHOTO_SET_COLS.split(", ").joinToString(", ") { "s.$it" }
-            c.query(
-                """SELECT $cols FROM photo_set s JOIN album_photo_set m ON m.photo_set_id = s.photo_set_id
-                   WHERE m.album_id = ? ORDER BY s.last_activity_at DESC, s.photo_set_id DESC""",
-                listOf(albumId),
-            ) { it.toPhotoSet() }
-        }
-        sets.map { PhotoSetItems.summarize(it, c.setItems(it.id)) }
-    }
-
     fun observeItems(setId: Long): Flow<List<PhotoSetItem>> = db.observe { it.setItems(setId) }
 
     /** Sets of [ref], newest activity first, each marked with the album it is filed in. */

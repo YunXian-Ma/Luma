@@ -18,7 +18,6 @@ class PhotoSetRepository(
     private val works: CreativeWorkDao,
     private val store: LumaFileStore,
 ) {
-    fun observeSummaries(albumId: Long?): Flow<List<PhotoSetSummary>> = sets.observeSummaries(albumId)
     fun observeSummaries(ref: AlbumRef): Flow<List<PhotoSetSummary>> = sets.observeSummaries(ref)
     fun observeItems(setId: Long): Flow<List<PhotoSetItem>> = sets.observeItems(setId)
 
