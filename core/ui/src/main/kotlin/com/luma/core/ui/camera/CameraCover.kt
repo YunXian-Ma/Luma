@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -17,8 +16,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import com.luma.core.designsystem.Sticker
-import com.luma.core.designsystem.StickerImage
+import com.luma.core.designsystem.CameraCoverArt
+import com.luma.core.designsystem.CameraCoverImage
 import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
@@ -42,9 +41,22 @@ private fun styleOf(cam: CameraProfile): CoverStyle = when (cam.key) {
     }
 }
 
-/** Image-free dial cover: each camera gets its own gradient and a small line glyph, no text. */
+private fun artOf(cam: CameraProfile): CameraCoverArt? = when (cam.key) {
+    BuiltInCameraKey.NATIVE -> CameraCoverArt.Native
+    BuiltInCameraKey.CUTOUT -> CameraCoverArt.Cutout
+    BuiltInCameraKey.NINE_GRID -> CameraCoverArt.NineGrid
+    BuiltInCameraKey.GIF -> CameraCoverArt.Gif
+    else -> null
+}
+
+/** Dial cover: built-in cameras use cover art; custom cameras get a gradient and a small line glyph. */
 @Composable
 internal fun CameraCover(camera: CameraProfile, modifier: Modifier = Modifier) {
+    val art = artOf(camera)
+    if (art != null) {
+        CameraCoverImage(art, modifier.fillMaxSize())
+        return
+    }
     val style = styleOf(camera)
     Box(modifier.background(Brush.linearGradient(listOf(style.top, style.bottom), Offset.Zero, Offset(120f, 160f)))) {
         Canvas(Modifier.matchParentSize()) { drawGlyph(style.glyph) }
@@ -135,10 +147,5 @@ private fun DrawScope.drawGlyph(glyph: Glyph) {
 /** Dial slot that opens the custom-camera flow. */
 @Composable
 internal fun AddCover(modifier: Modifier = Modifier) {
-    Box(
-        modifier.background(Brush.linearGradient(listOf(Color(0xFFFFE3F4), Color(0xFFE9DDFF)))),
-        contentAlignment = Alignment.Center,
-    ) {
-        StickerImage(Sticker.AlbumNew, Modifier.fillMaxSize(0.72f))
-    }
+    CameraCoverImage(CameraCoverArt.Add, modifier.fillMaxSize())
 }
