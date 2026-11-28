@@ -40,11 +40,17 @@ import com.luma.core.designsystem.SectionTitle
 import com.luma.core.model.Limits
 import com.luma.core.model.camera.CameraKind
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.luma.core.ui.localizedName
+import com.luma.core.ui.localizedText
+import com.luma.core.ui.R as UiR
 
 /** Custom camera: pick a built-in base, name it. The AI prompt is stored but AI cameras stay disabled in V1.0. */
 @Composable
 fun CreateCameraScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: () -> Unit) {
     val toast = LocalLumaToast.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val cameras by graph.cameras.observeEnabled().collectAsState(initial = emptyList())
     val bases = cameras.filter { !it.isUserCreated && (it.kind == CameraKind.EFFECT || it.kind == CameraKind.STANDARD) }
@@ -55,10 +61,10 @@ fun CreateCameraScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: () -> Un
     LightGallerySurface {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LumaIconButton(LumaIcon.Back, "返回", onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
-                Text("  新建相机", style = LumaType.PageTitle, color = LumaColors.InkLight)
+                LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
+                Text("  " + stringResource(R.string.create_camera_title), style = LumaType.PageTitle, color = LumaColors.InkLight)
             }
-            SectionTitle("基础相机")
+            SectionTitle(stringResource(R.string.create_camera_base))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 bases.forEach { b ->
                     val sel = (baseId ?: bases.firstOrNull()?.id) == b.id
@@ -66,19 +72,19 @@ fun CreateCameraScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: () -> Un
                         Modifier.fillMaxWidth().clip(LumaShapes.Make).background(LumaColors.SurfaceLight)
                             .border(if (sel) 2.dp else 0.dp, if (sel) LumaColors.AccentBlue else LumaColors.SurfaceLight, LumaShapes.Make)
                             .clickable { baseId = b.id }.padding(14.dp),
-                    ) { Text(b.name, style = LumaType.Button, color = LumaColors.InkLight) }
+                    ) { Text(b.localizedName(), style = LumaType.Button, color = LumaColors.InkLight) }
                 }
             }
-            SectionTitle("名称")
-            Field(name, { if (it.length <= Limits.CAMERA_NAME_MAX) name = it }, "最多 ${Limits.CAMERA_NAME_MAX} 个字")
-            SectionTitle("描述（可选）")
-            Field(desc, { if (it.length <= Limits.PROMPT_MAX) desc = it }, "一句话说明风格")
-            PrimaryPillButton("创建", modifier = Modifier.fillMaxWidth().padding(top = 24.dp), onClick = {
+            SectionTitle(stringResource(R.string.create_camera_name))
+            Field(name, { if (it.length <= Limits.CAMERA_NAME_MAX) name = it }, stringResource(R.string.create_camera_name_hint, Limits.CAMERA_NAME_MAX))
+            SectionTitle(stringResource(R.string.create_camera_desc))
+            Field(desc, { if (it.length <= Limits.PROMPT_MAX) desc = it }, stringResource(R.string.create_camera_desc_hint))
+            PrimaryPillButton(stringResource(R.string.create_camera_action), modifier = Modifier.fillMaxWidth().padding(top = 24.dp), onClick = {
                 val base = bases.firstOrNull { it.id == (baseId ?: bases.firstOrNull()?.id) } ?: return@PrimaryPillButton
                 scope.launch {
                     when (val r = graph.cameras.createCustom(name, desc.ifBlank { null }, base, null)) {
-                        is LumaResult.Ok -> { toast.show("相机已创建"); onCreated() }
-                        is LumaResult.Err -> toast.show(r.message)
+                        is LumaResult.Ok -> { toast.show(ctx.getString(R.string.create_camera_done)); onCreated() }
+                        is LumaResult.Err -> toast.show(r.error.localizedText(ctx))
                     }
                 }
             })

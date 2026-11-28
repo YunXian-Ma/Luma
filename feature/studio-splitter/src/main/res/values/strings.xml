@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="splitter_title">Split</string>
+    <string name="splitter_pick">Pick a photo</string>
+    <string name="splitter_rows">Rows</string>
+    <string name="splitter_columns">Columns</string>
+    <string name="splitter_decrease">Fewer %1$s</string>
+    <string name="splitter_increase">More %1$s</string>
+    <string name="splitter_create">Make %1$d tiles</string>
+    <string name="studio_create_failed">Couldn\'t create: %1$s</string>
+</resources>

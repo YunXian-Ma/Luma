@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_info_title">About Luma</string>
+    <string name="app_info_version">Version %1$s</string>
+    <string name="app_info_privacy">Everything you shoot stays on this phone. No account, no uploads.</string>
+    <string name="app_info_language">Language</string>
+    <string name="app_info_language_system">Follow system</string>
+</resources>

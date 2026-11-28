@@ -6,4 +6,6 @@ object BuiltInCameraKey {
     const val CUTOUT = "cutout"
     const val NINE_GRID = "nine-grid"
     const val GIF = "gif"
+
+    val all = setOf(NATIVE, CUTOUT, NINE_GRID, GIF)
 }

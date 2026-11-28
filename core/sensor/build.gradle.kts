@@ -1,5 +1,6 @@
 plugins {
     id("luma.android.library")
+    id("luma.android.compose")
 }
 
 android {

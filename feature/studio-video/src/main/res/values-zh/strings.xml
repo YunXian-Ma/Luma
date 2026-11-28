@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frames_title">视频抽帧</string>
+    <string name="frames_pick">选择视频</string>
+    <string name="frames_create">开始抽帧</string>
+    <string name="studio_create_failed">创建失败：%1$s</string>
+</resources>

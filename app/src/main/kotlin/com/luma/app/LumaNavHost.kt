@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.luma.core.model.work.WorkKind
@@ -12,6 +13,7 @@ import com.luma.feature.gallery.CreateCameraScreen
 import com.luma.feature.gallery.GalleryScreen
 import com.luma.feature.gallery.OriginalDetailScreen
 import com.luma.feature.reveal.RevealScreen
+import com.luma.feature.settings.AppInfoSheet
 import com.luma.feature.studio.gif.GifStudioScreen
 import com.luma.feature.studio.splitter.SplitterScreen
 import com.luma.feature.studio.video.VideoExtractScreen
@@ -25,6 +27,7 @@ private object Routes {
     const val GIF = "gif"
     const val VIDEO = "video"
     const val CREATE_CAMERA = "create-camera"
+    const val APP_INFO = "app-info"
 
     fun original(id: Long) = "original/$id"
     fun reveal(id: Long) = "reveal/$id"
@@ -42,8 +45,11 @@ fun LumaNavHost(app: LumaApplication) {
                 graph = app,
                 onOpenGallery = { nav.navigate(Routes.GALLERY) },
                 onWorkReady = { nav.navigate(Routes.reveal(it)) },
-                onCreateCamera = { nav.navigate(Routes.CREATE_CAMERA) },
+                onOpenAppInfo = { nav.navigate(Routes.APP_INFO) },
             )
+        }
+        dialog(Routes.APP_INFO) {
+            AppInfoSheet(onClose = { nav.popBackStack() })
         }
         composable(Routes.GALLERY) {
             GalleryScreen(

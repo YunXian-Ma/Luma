@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reveal_saved">Saved %1$d files to your photos</string>
+    <string name="reveal_save_failed">Couldn\'t save: %1$s</string>
+    <string name="reveal_reedit">Edit</string>
+    <string name="reveal_gif_info">Looping · %1$d KB</string>
+    <string name="reveal_save">Save to photos</string>
+    <string name="reveal_share">Share</string>
+    <string name="reveal_keep">Keep in gallery</string>
+</resources>

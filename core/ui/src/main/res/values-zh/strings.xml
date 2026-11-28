@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_native_name">原生</string>
+    <string name="camera_native_desc">拍下原汁原味的照片</string>
+    <string name="camera_cutout_name">抠图</string>
+    <string name="camera_cutout_desc">抠出人像，透明背景</string>
+    <string name="camera_nine_grid_name">九宫格</string>
+    <string name="camera_nine_grid_desc">切成九张，直接发布</string>
+    <string name="camera_gif_name">GIF</string>
+    <string name="camera_gif_desc">点一下，录成循环动图</string>
+
+    <string name="work_kind_photo">照片</string>
+    <string name="work_kind_ai_still">AI 作品</string>
+    <string name="work_kind_ai_motion">AI 动态</string>
+    <string name="work_kind_gif">GIF 动图</string>
+    <string name="work_kind_split">图片切块</string>
+    <string name="work_kind_video">视频</string>
+    <string name="work_kind_frames">视频抽帧</string>
+    <string name="work_kind_sequence">动作序列</string>
+
+    <string name="error_unknown">出了点问题，请重试</string>
+    <string name="error_unsupported_work">暂不支持该作品类型</string>
+    <string name="error_no_source">请先选择素材</string>
+    <string name="error_no_frames">未能从视频中取到画面</string>
+    <string name="error_no_person">未识别到人像，请对准人物重拍</string>
+    <string name="error_decode_failed">无法打开这张图片</string>
+    <string name="error_read_failed">无法读取所选文件</string>
+    <string name="error_export_failed">无法保存到相册</string>
+    <string name="error_name_empty">请输入相机名称</string>
+    <string name="error_name_too_long">名称最多 %1$d 个字</string>
+    <string name="error_prompt_too_long">描述最多 %1$d 个字</string>
+    <string name="error_camera_limit">最多创建 %1$d 个自定义相机</string>
+    <string name="error_asset_in_use">该素材仍被作品引用，请先删除相关作品</string>
+
+    <string name="action_back">返回</string>
+    <string name="action_close">关闭</string>
+    <string name="action_retry">重试</string>
+    <string name="action_delete">删除</string>
+    <string name="label_video">视频</string>
+    <string name="status_processing">处理中…</string>
+    <string name="status_failed">处理失败</string>
+</resources>

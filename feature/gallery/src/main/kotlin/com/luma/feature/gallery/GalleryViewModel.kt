@@ -22,13 +22,8 @@ class GalleryViewModel(private val graph: LumaGraph) : ViewModel() {
     val cameras: StateFlow<List<CameraProfile>> =
         graph.cameras.observeEnabled().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun import(uri: Uri, message: (String) -> Unit) {
-        viewModelScope.launch {
-            when (val r = graph.media.importFromPicker(uri)) {
-                is LumaResult.Ok -> message("已导入")
-                is LumaResult.Err -> message("导入失败：${r.message}")
-            }
-        }
+    fun import(uri: Uri, onResult: (LumaResult<*>) -> Unit) {
+        viewModelScope.launch { onResult(graph.media.importFromPicker(uri)) }
     }
 
     fun retry(workId: Long) = viewModelScope.launch { graph.works.retry(workId) }

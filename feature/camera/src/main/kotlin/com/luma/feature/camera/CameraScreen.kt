@@ -1,6 +1,9 @@
 package com.luma.feature.camera
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ColorMatrix
@@ -12,25 +15,22 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ZoomState
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.Recording
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,15 +39,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,27 +61,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Observer
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.luma.core.common.formatDuration
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.DarkCameraSurface
 import com.luma.core.designsystem.LocalLumaToast
 import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconButton
-import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.image.EffectRenderer
@@ -92,13 +88,17 @@ import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.camera.EffectConfig
 import com.luma.core.model.work.WorkStatus
+import com.luma.core.sensor.rememberAmbientLux
+import com.luma.core.sensor.rememberDeviceRotation
+import com.luma.core.sensor.rememberUprightRotation
+import com.luma.core.ui.localizedDescription
+import com.luma.core.ui.localizedName
 import java.util.concurrent.Executor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Prototype offsets (dp below the status bar) for the floating camera-page elements. */
 private val TopBarTop = 10.dp
-private val SheetTop = 57.dp
 private val RecBadgeTop = 102.dp
 private val CamLabelTop = 158.dp
 
@@ -106,6 +106,11 @@ private val CamLabelTop = 158.dp
 private const val GIF_CLIP_MS = 2500L
 private const val GIF_FRAME_MS = 100L
 private const val GIF_MAX_SIDE = 480
+
+/** Front-camera screen flash kicks in below DARK_LUX and turns off again above BRIGHT_LUX. */
+private const val DARK_LUX = 10f
+private const val BRIGHT_LUX = 25f
+private const val ZOOM_BAR_HIDE_MS = 1500L
 
 private fun Bitmap.scaledToMaxSide(maxSide: Int): Bitmap {
     val scale = maxSide.toFloat() / maxOf(width, height)
@@ -115,20 +120,26 @@ private fun Bitmap.scaledToMaxSide(maxSide: Int): Bitmap {
     return scaled
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 /** Cameras whose result is produced by a background work instead of being ready immediately. */
 private fun CameraProfile.producesBackgroundWork(): Boolean =
     kind == CameraKind.SPLIT || kind == CameraKind.GIF || key == BuiltInCameraKey.CUTOUT
 
 /**
- * Home screen. [onWorkReady] is called with a finished work id after a photo or video;
- * [onCreateCamera] opens the custom-camera flow owned by the gallery feature.
+ * Home screen. The UI stays portrait while labels and icons turn with the phone. Shutter: tap to
+ * shoot, double-tap to flip the lens, hold to record. [onWorkReady] receives a finished work id.
  */
 @Composable
 fun CameraScreen(
     graph: LumaGraph,
     onOpenGallery: () -> Unit,
     onWorkReady: (Long) -> Unit,
-    onCreateCamera: () -> Unit,
+    onOpenAppInfo: () -> Unit,
 ) {
     val vm: CameraViewModel = viewModel(factory = CameraViewModel.Factory(graph))
     val ctx = LocalContext.current
@@ -159,19 +170,60 @@ fun CameraScreen(
     }
 
     val camera = cameras.getOrNull(selected)
-    var zoom by remember { mutableFloatStateOf(1f) }
-    var flashOn by remember { mutableStateOf(false) }
+    val deviceRotation by rememberDeviceRotation()
+    val upright = rememberUprightRotation()
+    val landscape = deviceRotation == 90 || deviceRotation == 270
+
     var frontCamera by remember { mutableStateOf(false) }
-    var showSheet by remember { mutableStateOf(false) }
     var recordingMs by remember { mutableLongStateOf(-1L) }
     var recording by remember { mutableStateOf<Recording?>(null) }
     var focusIndex by remember { mutableIntStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
     var labelVisible by remember { mutableStateOf(true) }
-    val flash = remember { Animatable(0f) }
     val fly = remember { Animatable(0f) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val isRecording = recordingMs >= 0
+
+    // Zoom follows the lens limits reported by CameraX; the bar shows while pinching.
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var minZoom by remember { mutableFloatStateOf(1f) }
+    var maxZoom by remember { mutableFloatStateOf(1f) }
+    var zoomTouchedAt by remember { mutableLongStateOf(0L) }
+    var zoomBarVisible by remember { mutableStateOf(false) }
+    DisposableEffect(controller, lifecycleOwner) {
+        val observer = Observer<ZoomState> { state ->
+            minZoom = state.minZoomRatio
+            maxZoom = state.maxZoomRatio
+            zoom = state.zoomRatio
+        }
+        controller.zoomState.observe(lifecycleOwner, observer)
+        onDispose { controller.zoomState.removeObserver(observer) }
+    }
+    LaunchedEffect(zoomTouchedAt) {
+        if (zoomTouchedAt == 0L) return@LaunchedEffect
+        zoomBarVisible = true
+        delay(ZOOM_BAR_HIDE_MS)
+        zoomBarVisible = false
+    }
+
+    // Flash is automatic: the back lens uses its LED on auto, the front lens lights the screen in the dark.
+    val lux = rememberAmbientLux()
+    var dark by remember { mutableStateOf(false) }
+    LaunchedEffect(lux) {
+        lux?.let { dark = if (dark) it < BRIGHT_LUX else it < DARK_LUX }
+    }
+    LaunchedEffect(frontCamera, dark) {
+        val mode = when {
+            !frontCamera -> ImageCapture.FLASH_MODE_AUTO
+            dark -> ImageCapture.FLASH_MODE_SCREEN
+            else -> ImageCapture.FLASH_MODE_OFF
+        }
+        runCatching { controller.imageCaptureFlashMode = mode }
+            .onFailure { controller.imageCaptureFlashMode = ImageCapture.FLASH_MODE_OFF }
+    }
+    LaunchedEffect(frontCamera) {
+        controller.cameraSelector = if (frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+    }
 
     // The label follows the dial while dragging, then fades 1.4s after the dial settles.
     LaunchedEffect(selected, cameras.size, dragging) {
@@ -180,13 +232,6 @@ fun CameraScreen(
             delay(1400)
             labelVisible = false
         }
-    }
-    LaunchedEffect(zoom) { controller.setZoomRatio(zoom.coerceIn(1f, 3f)) }
-    LaunchedEffect(flashOn) {
-        controller.imageCaptureFlashMode = if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-    }
-    LaunchedEffect(frontCamera) {
-        controller.cameraSelector = if (frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
     }
     LaunchedEffect(isRecording) {
         while (recordingMs >= 0) {
@@ -203,7 +248,7 @@ fun CameraScreen(
         val (id, name) = pendingWork ?: return@LaunchedEffect
         when (vm.awaitFinished(id)) {
             WorkStatus.COMPLETED -> onWorkReady(id)
-            WorkStatus.FAILED -> toast.show("「$name」生成失败，可在图库重试")
+            WorkStatus.FAILED -> toast.show(ctx.getString(R.string.camera_generate_failed, name))
             else -> Unit
         }
         pendingWork = null
@@ -211,10 +256,11 @@ fun CameraScreen(
 
     fun onCaptured(id: Long?, cam: CameraProfile) {
         when {
-            id == null -> toast.show("保存失败，请重试")
+            id == null -> toast.show(ctx.getString(R.string.camera_save_failed))
             cam.producesBackgroundWork() -> {
-                toast.show("原图已保存，正在生成「${cam.name}」")
-                pendingWork = id to cam.name
+                val name = cam.localizedName(ctx)
+                toast.show(ctx.getString(R.string.camera_generating, name))
+                pendingWork = id to name
             }
             else -> scope.launch {
                 fly.snapTo(0f)
@@ -228,12 +274,6 @@ fun CameraScreen(
     fun takePhoto() {
         val cam = camera ?: return
         val temp = vm.newTempFile("jpg")
-        if (flashOn) {
-            scope.launch {
-                flash.snapTo(0.85f)
-                flash.animateTo(0f, tween(320))
-            }
-        }
         controller.takePicture(
             ImageCapture.OutputFileOptions.Builder(temp).build(),
             mainExecutor,
@@ -243,7 +283,7 @@ fun CameraScreen(
                 }
 
                 override fun onError(exception: ImageCaptureException) {
-                    toast.show("拍摄失败：${exception.message ?: "未知错误"}")
+                    toast.show(ctx.getString(R.string.camera_capture_failed))
                 }
             },
         )
@@ -269,10 +309,12 @@ fun CameraScreen(
                 when {
                     event.hasError() -> {
                         frames.forEach { it.recycle() }
-                        toast.show(if (gifClip) "GIF 拍摄失败，请重试" else "录制失败")
+                        toast.show(ctx.getString(if (gifClip) R.string.camera_gif_failed else R.string.camera_record_failed))
                     }
                     gifClip -> vm.onGifClip(temp, cam, frames.toList(), GIF_FRAME_MS.toInt()) { id -> onCaptured(id, cam) }
-                    else -> vm.onVideo(temp, cam) { id -> if (id != null) onWorkReady(id) else toast.show("保存失败，请重试") }
+                    else -> vm.onVideo(temp, cam) { id ->
+                        if (id != null) onWorkReady(id) else toast.show(ctx.getString(R.string.camera_save_failed))
+                    }
                 }
             }
         }
@@ -282,9 +324,7 @@ fun CameraScreen(
             scope.launch {
                 val end = System.currentTimeMillis() + GIF_CLIP_MS
                 while (System.currentTimeMillis() < end && recording === active) {
-                    previewView?.bitmap?.let { raw ->
-                        frames += raw.scaledToMaxSide(GIF_MAX_SIDE)
-                    }
+                    previewView?.bitmap?.let { raw -> frames += raw.scaledToMaxSide(GIF_MAX_SIDE) }
                     delay(GIF_FRAME_MS)
                 }
                 active.stop()
@@ -300,9 +340,16 @@ fun CameraScreen(
         }
     }
 
+    fun flipLens() {
+        if (recording != null) return
+        frontCamera = !frontCamera
+        toast.show(ctx.getString(if (frontCamera) R.string.camera_front else R.string.camera_back))
+    }
+
     DarkCameraSurface(black = true) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val screenH = maxHeight
+            val dialHeight = screenH * 0.12f + ArcCenterY
 
             if (granted) {
                 val config = remember(camera) { camera?.takeIf { it.kind == CameraKind.EFFECT }?.let { EffectConfig.parse(it.configJson) } }
@@ -310,13 +357,21 @@ fun CameraScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) {
-                            detectTransformGestures { _, _, z, _ -> zoom = (zoom * z).coerceIn(1f, 3f) }
+                            detectTransformGestures { _, _, z, _ ->
+                                if (z != 1f) {
+                                    val next = (zoom * z).coerceIn(minZoom, maxZoom.coerceAtLeast(minZoom))
+                                    zoom = next
+                                    controller.setZoomRatio(next)
+                                    zoomTouchedAt = System.nanoTime()
+                                }
+                            }
                         },
                     factory = { c ->
                         PreviewView(c).apply {
                             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                             scaleType = PreviewView.ScaleType.FILL_CENTER
                             this.controller = controller
+                            c.findActivity()?.window?.let(::setScreenFlashWindow)
                             previewView = this
                         }
                     },
@@ -329,17 +384,20 @@ fun CameraScreen(
                     },
                 )
             } else {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("需要相机权限才能拍摄", style = LumaType.Body, color = Color.White)
+                Column(
+                    Modifier.fillMaxSize().graphicsLayer { rotationZ = upright },
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(stringResource(R.string.camera_permission_needed), style = LumaType.Body, color = Color.White)
                     Box(
                         Modifier.padding(top = 14.dp).clip(LumaShapes.Pill).background(LumaColors.AccentBlue)
                             .clickable { permLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }
                             .padding(horizontal = 22.dp, vertical = 11.dp),
-                    ) { Text("授权相机", style = LumaType.Button, color = Color.White) }
+                    ) { Text(stringResource(R.string.camera_permission_grant), style = LumaType.Button, color = Color.White) }
                 }
             }
 
-            // Rule-of-thirds grid is always on, inside the 14%..84% band (prototype #grid).
             GridOverlay(Modifier.fillMaxSize())
 
             // One full-screen scrim: darker at the top and bottom, clear through the middle.
@@ -354,58 +412,55 @@ fun CameraScreen(
                 ),
             )
 
-            // Top bar: gallery · settings
+            // Top bar: gallery · app info. Icons turn in place with the phone.
             Row(
                 Modifier.statusBarsPadding().padding(top = TopBarTop).fillMaxWidth().height(40.dp).padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box {
-                    LumaIconButton(LumaIcon.Photo, "图库", {
-                        showSheet = false
-                        onOpenGallery()
-                    })
+                Box(Modifier.graphicsLayer { rotationZ = upright }) {
+                    LumaIconButton(LumaIcon.Photo, stringResource(R.string.camera_gallery), onOpenGallery)
                     if (badge.processing > 0 || badge.unseen > 0) {
                         GalleryBadge(busy = badge.processing > 0, modifier = Modifier.align(Alignment.TopEnd).offset(4.dp, (-2).dp))
                     }
                 }
-                LumaIconButton(LumaIcon.More, "相机设置", { showSheet = !showSheet })
+                LumaIconButton(
+                    LumaIcon.More, stringResource(R.string.camera_app_info), onOpenAppInfo,
+                    modifier = Modifier.graphicsLayer { rotationZ = upright },
+                )
             }
 
             if (isRecording) {
-                Row(
-                    Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = RecBadgeTop)
-                        .clip(LumaShapes.Pill).background(Color.Black.copy(alpha = 0.5f))
-                        .padding(horizontal = 11.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    val blink by rememberInfiniteTransition(label = "recDot")
-                        .animateFloat(1f, 0.35f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "recDotAlpha")
-                    Box(Modifier.size(8.dp).alpha(blink).background(LumaColors.RecordRed, LumaShapes.Circle))
-                    Text(formatDuration(recordingMs), style = LumaType.Caption.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"), color = Color.White)
-                }
+                RecordingBadge(
+                    recordingMs, upright,
+                    Modifier.align(if (landscape) Alignment.Center else Alignment.TopCenter)
+                        .then(if (landscape) Modifier else Modifier.statusBarsPadding().padding(top = RecBadgeTop)),
+                )
             }
 
-            // Camera name / description, fades with the dial
+            // Name + hint: under the top bar in portrait, centred over the preview in landscape.
             val labelAlpha by animateFloatAsState(if (labelVisible && !isRecording) 1f else 0f, tween(500), label = "camLabel")
             cameras.getOrNull(if (dragging) focusIndex else selected)?.let { cam ->
-                Column(
-                    Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = CamLabelTop).alpha(labelAlpha),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(cam.name, style = LumaType.CamName, color = Color.White)
-                    cam.description?.let {
-                        Text(
-                            it, style = LumaType.Body, color = Color.White.copy(alpha = 0.85f),
-                            textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 280.dp),
-                        )
-                    }
-                }
+                CameraLabel(
+                    name = cam.localizedName(),
+                    description = cam.localizedDescription(),
+                    rotation = upright,
+                    modifier = Modifier
+                        .align(if (landscape) Alignment.Center else Alignment.TopCenter)
+                        .then(if (landscape) Modifier else Modifier.statusBarsPadding().padding(top = CamLabelTop))
+                        .alpha(labelAlpha),
+                )
             }
 
-            // The dial's centre item is the shutter: tap = photo (or stop), hold = record.
+            AnimatedVisibility(
+                visible = zoomBarVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = dialHeight + 18.dp),
+            ) {
+                ZoomBar(zoom, minZoom, maxZoom.coerceAtLeast(minZoom + 0.01f), upright)
+            }
+
             ArcCameraSelector(
                 cameras = cameras,
                 selectedIndex = selected,
@@ -416,36 +471,12 @@ fun CameraScreen(
                     dragging = isDragging
                 },
                 onShutterTap = { onShutterTap() },
+                onShutterDoubleTap = { flipLens() },
                 onShutterLongPress = { startRecording() },
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.12f + ArcCenterY),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dialHeight),
             )
 
-            if (showSheet) {
-                Box(
-                    Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showSheet = false },
-                )
-                QuickSheet(
-                    flashOn = flashOn,
-                    modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = SheetTop, end = 14.dp),
-                    onFlip = {
-                        frontCamera = !frontCamera
-                        toast.show(if (frontCamera) "已切换前置镜头" else "已切换后置镜头")
-                    },
-                    onFlash = {
-                        flashOn = !flashOn
-                        toast.show(if (flashOn) "闪光灯已开启" else "闪光灯已关闭")
-                    },
-                    onZoomOut = { zoom = (zoom - 0.5f).coerceAtLeast(1f) },
-                    onZoomIn = { zoom = (zoom + 0.5f).coerceAtMost(3f) },
-                    onCustom = {
-                        showSheet = false
-                        onCreateCamera()
-                    },
-                )
-            }
-
-            // Shutter flash, then a thumbnail flying toward the gallery button
-            if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
+            // A thumbnail flying toward the gallery button after a ready-made shot.
             if (fly.value > 0f) {
                 val t = fly.value
                 Box(
@@ -458,96 +489,6 @@ fun CameraScreen(
                         .background(Color.White),
                 )
             }
-        }
-    }
-}
-
-/** 9dp accent dot with a dark 2dp halo; pulses while a work is still processing. */
-@Composable
-private fun GalleryBadge(busy: Boolean, modifier: Modifier = Modifier) {
-    val pulse by rememberInfiniteTransition(label = "galBadge")
-        .animateFloat(1f, 0.4f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "galBadgeAlpha")
-    Box(
-        modifier.size(13.dp).alpha(if (busy) pulse else 1f).background(Color.Black.copy(alpha = 0.35f), LumaShapes.Circle),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(9.dp).background(LumaColors.AccentBlue, LumaShapes.Circle))
-    }
-}
-
-/** Prototype `.sheetbox`: flip · flash · zoom · custom camera in one translucent row. */
-@Composable
-private fun QuickSheet(
-    flashOn: Boolean,
-    onFlip: () -> Unit,
-    onFlash: () -> Unit,
-    onZoomOut: () -> Unit,
-    onZoomIn: () -> Unit,
-    onCustom: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        modifier
-            .clip(shape)
-            .background(LumaColors.GlassDark)
-            .border(1.dp, Color.White.copy(alpha = 0.15f), shape)
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        QuickButton(LumaIcon.Flip, "切换镜头", pressed = false, onClick = onFlip)
-        QuickButton(LumaIcon.Flash, "闪光灯", pressed = flashOn, onClick = onFlash)
-        Row(
-            Modifier.height(42.dp).widthIn(min = 84.dp).padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ZoomStep("−", onZoomOut)
-            Text("变焦", fontSize = 11.sp, color = Color.White.copy(alpha = 0.72f))
-            ZoomStep("+", onZoomIn)
-        }
-        QuickButton(LumaIcon.Add, "自定义", pressed = false, onClick = onCustom)
-    }
-}
-
-@Composable
-private fun QuickButton(icon: LumaIcon, text: String, pressed: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(9.dp)
-    Row(
-        Modifier.height(42.dp).widthIn(min = 62.dp).clip(shape)
-            .background(if (pressed) Color.White.copy(alpha = 0.14f) else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LumaIconGlyph(icon, Color.White.copy(alpha = if (pressed) 1f else 0.84f), size = 17.dp)
-        Text(text, fontSize = 11.sp, color = Color.White.copy(alpha = if (pressed) 1f else 0.84f))
-    }
-}
-
-@Composable
-private fun ZoomStep(symbol: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(width = 25.dp, height = 28.dp).clip(RoundedCornerShape(7.dp)).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(symbol, fontSize = 18.sp, color = Color.White.copy(alpha = 0.78f))
-    }
-}
-
-@Composable
-private fun GridOverlay(modifier: Modifier) {
-    Canvas(modifier) {
-        val top = size.height * 0.14f
-        val bottom = size.height * 0.84f
-        val h = bottom - top
-        val stroke = 1.dp.toPx()
-        for (i in 1..2) {
-            val x = size.width * i / 3f
-            drawLine(LumaColors.GridLine, Offset(x, top), Offset(x, bottom), stroke)
-            val y = top + h * i / 3f
-            drawLine(LumaColors.GridLine, Offset(0f, y), Offset(size.width, y), stroke)
         }
     }
 }

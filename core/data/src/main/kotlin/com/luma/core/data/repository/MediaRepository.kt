@@ -17,6 +17,8 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import com.luma.core.common.LumaError
+import com.luma.core.common.ensure
 
 class MediaRepository(
     private val dao: MediaAssetDao,
@@ -78,7 +80,7 @@ class MediaRepository(
 
     /** Deletion is refused while any creative work still references the asset. */
     suspend fun delete(asset: MediaAsset): LumaResult<Unit> = runLuma {
-        if (dao.referenceCount(asset.id) > 0) error("该素材仍被作品引用，请先删除相关作品")
+        ensure(dao.referenceCount(asset.id) == 0, LumaError.ASSET_IN_USE)
         dao.delete(asset.id)
         store.delete(asset.storagePath)
         store.delete(asset.thumbnailPath)

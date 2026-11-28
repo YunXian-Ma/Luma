@@ -11,6 +11,8 @@ import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.luma.core.common.LumaError
+import com.luma.core.common.fail
 
 /** Exports finished works into the public gallery (Pictures/Luma, Movies/Luma) or shares them. */
 class MediaExporter(private val context: Context) {
@@ -29,10 +31,10 @@ class MediaExporter(private val context: Context) {
             }
         }
         val resolver = context.contentResolver
-        val uri = resolver.insert(collection, values) ?: error("无法创建导出文件")
+        val uri = resolver.insert(collection, values) ?: fail(LumaError.EXPORT_FAILED)
         try {
             resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
-                ?: error("无法写入导出文件")
+                ?: fail(LumaError.EXPORT_FAILED)
             if (Build.VERSION.SDK_INT >= 29) {
                 resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             }
@@ -55,6 +57,6 @@ class MediaExporter(private val context: Context) {
         }
         intent.type = mimeType
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return Intent.createChooser(intent, "分享").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }

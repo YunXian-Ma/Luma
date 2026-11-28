@@ -32,6 +32,11 @@ import com.luma.core.designsystem.SectionTitle
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.work.GifParams
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.luma.core.common.lumaError
+import com.luma.core.ui.localizedText
+import com.luma.core.ui.R as UiR
 
 private val SPEEDS = listOf(0.5f, 1f, 2f)
 
@@ -39,6 +44,7 @@ private val SPEEDS = listOf(0.5f, 1f, 2f)
 @Composable
 fun GifStudioScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: (Long) -> Unit) {
     val toast = LocalLumaToast.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val assets by graph.media.observeByKinds(MediaKind.IMAGE, MediaKind.VIDEO).collectAsState(initial = emptyList())
     var picked by remember { mutableStateOf(listOf<Long>()) }
@@ -48,10 +54,10 @@ fun GifStudioScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: (Long) -> U
     LightGallerySurface {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LumaIconButton(LumaIcon.Back, "返回", onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
-                Text("  GIF 工作室", style = LumaType.PageTitle, color = LumaColors.InkLight)
+                LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
+                Text("  " + stringResource(R.string.gif_studio_title), style = LumaType.PageTitle, color = LumaColors.InkLight)
             }
-            SectionTitle("选择素材（多张图片或单个视频）")
+            SectionTitle(stringResource(R.string.gif_studio_pick))
             AssetPickerGrid(assets, { graph.store.resolve(it) }, picked.toSet(), { a ->
                 picked = if (a.id in picked) picked - a.id else picked + a.id
             }, Modifier.weight(1f))
@@ -59,13 +65,13 @@ fun GifStudioScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: (Long) -> U
                 SPEEDS.forEach { s ->
                     PrimaryPillButton("${s}x", { speed = s }, Modifier.weight(1f), accent = speed == s)
                 }
-                PrimaryPillButton(if (loop) "循环" else "单次", { loop = !loop }, Modifier.weight(1f), accent = loop)
+                PrimaryPillButton(stringResource(if (loop) R.string.gif_studio_loop else R.string.gif_studio_once), { loop = !loop }, Modifier.weight(1f), accent = loop)
             }
-            PrimaryPillButton("生成 GIF", modifier = Modifier.fillMaxWidth(), enabled = picked.isNotEmpty(), onClick = {
+            PrimaryPillButton(stringResource(R.string.gif_studio_create), modifier = Modifier.fillMaxWidth(), enabled = picked.isNotEmpty(), onClick = {
                 scope.launch {
                     runCatching { graph.works.createGif(GifParams(sourceAssetIds = picked, speed = speed, loop = loop)) }
                         .onSuccess(onCreated)
-                        .onFailure { toast.show("创建失败：${it.message}") }
+                        .onFailure { toast.show(ctx.getString(R.string.studio_create_failed, it.lumaError.localizedText(ctx))) }
                 }
             })
         }

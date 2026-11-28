@@ -46,6 +46,13 @@ import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.work.WorkKind
 import com.luma.core.model.work.WorkStatus
 import com.luma.core.model.work.WorkWithAssets
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.luma.core.common.LumaResult
+import com.luma.core.ui.localizedText
+import com.luma.core.ui.localizedTitle
+import com.luma.core.ui.storedErrorText
+import com.luma.core.ui.R as UiR
 
 /** Gallery home: recent originals, works, make entries. All navigation is delegated to :app. */
 @Composable
@@ -61,11 +68,22 @@ fun GalleryScreen(
 ) {
     val vm: GalleryViewModel = viewModel(factory = GalleryViewModel.Factory(graph))
     val toast = LocalLumaToast.current
+    val ctx = LocalContext.current
     val originals by vm.originals.collectAsState()
     val works by vm.works.collectAsState()
+    val cameras by vm.cameras.collectAsState()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) vm.import(uri) { toast.show(it) }
+        if (uri != null) {
+            vm.import(uri) { r ->
+                toast.show(
+                    when (r) {
+                        is LumaResult.Ok -> ctx.getString(R.string.gallery_import_done)
+                        is LumaResult.Err -> ctx.getString(R.string.gallery_import_failed, r.error.localizedText(ctx))
+                    },
+                )
+            }
+        }
     }
 
     LightGallerySurface {
@@ -77,25 +95,25 @@ fun GalleryScreen(
         ) {
             item(span = { GridItemSpan(6) }) {
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LumaIconButton(LumaIcon.Back, "返回", onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
-                    Text("  图库", style = LumaType.PageTitle, color = LumaColors.InkLight, modifier = Modifier.weight(1f))
-                    LumaIconButton(LumaIcon.Add, "导入", {
+                    LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
+                    Text("  " + stringResource(R.string.gallery_title), style = LumaType.PageTitle, color = LumaColors.InkLight, modifier = Modifier.weight(1f))
+                    LumaIconButton(LumaIcon.Add, stringResource(R.string.gallery_import), {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                     }, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
                 }
             }
-            item(span = { GridItemSpan(6) }) { SectionTitle("制作") }
+            item(span = { GridItemSpan(6) }) { SectionTitle(stringResource(R.string.gallery_section_make)) }
             item(span = { GridItemSpan(6) }) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MakeEntry("切图", onOpenSplitter, Modifier.weight(1f))
-                    MakeEntry("GIF", onOpenGif, Modifier.weight(1f))
-                    MakeEntry("抽帧", onOpenVideo, Modifier.weight(1f))
-                    MakeEntry("相机", onCreateCamera, Modifier.weight(1f))
+                    MakeEntry(stringResource(R.string.gallery_make_split), onOpenSplitter, Modifier.weight(1f))
+                    MakeEntry(stringResource(R.string.gallery_make_gif), onOpenGif, Modifier.weight(1f))
+                    MakeEntry(stringResource(R.string.gallery_make_frames), onOpenVideo, Modifier.weight(1f))
+                    MakeEntry(stringResource(R.string.gallery_make_camera), onCreateCamera, Modifier.weight(1f))
                 }
             }
-            item(span = { GridItemSpan(6) }) { SectionTitle("最近原图") }
+            item(span = { GridItemSpan(6) }) { SectionTitle(stringResource(R.string.gallery_section_recent)) }
             if (originals.isEmpty()) {
-                item(span = { GridItemSpan(6) }) { EmptyHint("还没有照片，去拍一张或导入") }
+                item(span = { GridItemSpan(6) }) { EmptyHint(stringResource(R.string.gallery_empty_recent)) }
             }
             items(originals, key = { "o${it.asset.id}" }, span = { GridItemSpan(2) }) { o ->
                 Box(
@@ -110,12 +128,12 @@ fun GalleryScreen(
                     }
                 }
             }
-            item(span = { GridItemSpan(6) }) { SectionTitle("作品") }
+            item(span = { GridItemSpan(6) }) { SectionTitle(stringResource(R.string.gallery_section_works)) }
             if (works.isEmpty()) {
-                item(span = { GridItemSpan(6) }) { EmptyHint("作品会出现在这里") }
+                item(span = { GridItemSpan(6) }) { EmptyHint(stringResource(R.string.gallery_empty_works)) }
             }
             items(works, key = { "w${it.work.id}" }, span = { GridItemSpan(3) }) { w ->
-                WorkCard(graph, w, onClick = { onOpenWork(w.work.id) }, onRetry = { vm.retry(w.work.id) }, onDelete = { vm.deleteWork(w.work.id) })
+                WorkCard(graph, w, w.localizedTitle(cameras), onClick = { onOpenWork(w.work.id) }, onRetry = { vm.retry(w.work.id) }, onDelete = { vm.deleteWork(w.work.id) })
             }
             item(span = { GridItemSpan(6) }) { Box(Modifier.height(32.dp)) }
         }
@@ -131,7 +149,7 @@ private fun MakeEntry(label: String, onClick: () -> Unit, modifier: Modifier) {
 }
 
 @Composable
-private fun WorkCard(graph: LumaGraph, w: WorkWithAssets, onClick: () -> Unit, onRetry: () -> Unit, onDelete: () -> Unit) {
+private fun WorkCard(graph: LumaGraph, w: WorkWithAssets, title: String, onClick: () -> Unit, onRetry: () -> Unit, onDelete: () -> Unit) {
     val cover: MediaAsset? = w.outputs.firstOrNull() ?: w.inputs.firstOrNull()
     Column(
         Modifier.clip(LumaShapes.WorkCard).background(LumaColors.SurfaceLight).clickable(enabled = w.work.status != WorkStatus.PROCESSING, onClick = onClick).padding(8.dp),
@@ -140,14 +158,14 @@ private fun WorkCard(graph: LumaGraph, w: WorkWithAssets, onClick: () -> Unit, o
             if (cover != null) LocalMedia(graph.store.resolve(if (w.work.kind == WorkKind.VIDEO) cover.thumbnailPath ?: cover.storagePath else cover.storagePath), Modifier.fillMaxSize())
             when (w.work.status) {
                 WorkStatus.PROCESSING, WorkStatus.DRAFT -> Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) {
-                    Text("处理中…", style = LumaType.Button, color = Color.White)
+                    Text(stringResource(UiR.string.status_processing), style = LumaType.Button, color = Color.White)
                 }
                 WorkStatus.FAILED -> Column(
                     Modifier.fillMaxSize().background(Color(0x99000000)).padding(8.dp),
                     verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(w.work.errorMessage ?: "处理失败", style = LumaType.Caption, color = Color.White, textAlign = TextAlign.Center)
-                    Text("重试", style = LumaType.Button, color = Color.White,
+                    Text(storedErrorText(w.work.errorMessage), style = LumaType.Caption, color = Color.White, textAlign = TextAlign.Center)
+                    Text(stringResource(UiR.string.action_retry), style = LumaType.Button, color = Color.White,
                         modifier = Modifier.padding(top = 8.dp).background(LumaColors.AccentBlue, LumaShapes.Pill).clickable(onClick = onRetry).padding(horizontal = 16.dp, vertical = 6.dp))
                 }
                 WorkStatus.COMPLETED -> Unit
@@ -155,8 +173,8 @@ private fun WorkCard(graph: LumaGraph, w: WorkWithAssets, onClick: () -> Unit, o
             if (w.isUnseen) StatusDot(false, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(w.displayName, style = LumaType.Caption, color = LumaColors.InkLight, modifier = Modifier.weight(1f), maxLines = 1)
-            Text("删除", style = LumaType.Tiny, color = LumaColors.MuteLight, modifier = Modifier.clickable(onClick = onDelete).padding(4.dp))
+            Text(title, style = LumaType.Caption, color = LumaColors.InkLight, modifier = Modifier.weight(1f), maxLines = 1)
+            Text(stringResource(UiR.string.action_delete), style = LumaType.Tiny, color = LumaColors.MuteLight, modifier = Modifier.clickable(onClick = onDelete).padding(4.dp))
         }
     }
 }

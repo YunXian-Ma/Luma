@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frames_title">Video frames</string>
+    <string name="frames_pick">Pick a video</string>
+    <string name="frames_create">Extract frames</string>
+    <string name="studio_create_failed">Couldn\'t create: %1$s</string>
+</resources>

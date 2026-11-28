@@ -33,11 +33,17 @@ import com.luma.core.designsystem.SectionTitle
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.work.SplitParams
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.luma.core.common.lumaError
+import com.luma.core.ui.localizedText
+import com.luma.core.ui.R as UiR
 
 /** Choose an image and a rows x columns grid (1..9 each); the work is enqueued and the reveal opens for it. */
 @Composable
 fun SplitterScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: (Long) -> Unit) {
     val toast = LocalLumaToast.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val images by graph.media.observeByKinds(MediaKind.IMAGE).collectAsState(initial = emptyList())
     var selected by remember { mutableStateOf<Long?>(null) }
@@ -47,19 +53,19 @@ fun SplitterScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: (Long) -> Un
     LightGallerySurface {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LumaIconButton(LumaIcon.Back, "返回", onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
-                Text("  切图", style = LumaType.PageTitle, color = LumaColors.InkLight)
+                LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
+                Text("  " + stringResource(R.string.splitter_title), style = LumaType.PageTitle, color = LumaColors.InkLight)
             }
-            SectionTitle("选择图片")
+            SectionTitle(stringResource(R.string.splitter_pick))
             AssetPickerGrid(images, { graph.store.resolve(it) }, setOfNotNull(selected), { selected = it.id }, Modifier.weight(1f))
-            Stepper("行数", rows) { rows = it }
-            Stepper("列数", cols) { cols = it }
-            PrimaryPillButton("生成 ${rows * cols} 张", modifier = Modifier.fillMaxWidth().padding(top = 12.dp), enabled = selected != null, onClick = {
+            Stepper(stringResource(R.string.splitter_rows), rows) { rows = it }
+            Stepper(stringResource(R.string.splitter_columns), cols) { cols = it }
+            PrimaryPillButton(stringResource(R.string.splitter_create, rows * cols), modifier = Modifier.fillMaxWidth().padding(top = 12.dp), enabled = selected != null, onClick = {
                 val id = selected ?: return@PrimaryPillButton
                 scope.launch {
                     runCatching { graph.works.createSplit(SplitParams(id, rows, cols)) }
                         .onSuccess(onCreated)
-                        .onFailure { toast.show("创建失败：${it.message}") }
+                        .onFailure { toast.show(ctx.getString(R.string.studio_create_failed, it.lumaError.localizedText(ctx))) }
                 }
             })
         }
@@ -71,9 +77,9 @@ private fun Stepper(label: String, value: Int, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = LumaType.Button, color = LumaColors.InkLight)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LumaIconButton(LumaIcon.Minus, "减少$label", { onChange((value - 1).coerceAtLeast(1)) }, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
+            LumaIconButton(LumaIcon.Minus, stringResource(R.string.splitter_decrease, label), { onChange((value - 1).coerceAtLeast(1)) }, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
             Text("  $value  ", style = LumaType.Button, color = LumaColors.InkLight)
-            LumaIconButton(LumaIcon.Plus, "增加$label", { onChange((value + 1).coerceAtMost(9)) }, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
+            LumaIconButton(LumaIcon.Plus, stringResource(R.string.splitter_increase, label), { onChange((value + 1).coerceAtMost(9)) }, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
         }
     }
 }

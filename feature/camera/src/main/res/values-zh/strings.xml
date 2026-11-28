@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_permission_needed">需要相机权限才能拍摄</string>
+    <string name="camera_permission_grant">授权相机</string>
+    <string name="camera_gallery">图库</string>
+    <string name="camera_app_info">应用信息</string>
+    <string name="camera_capture_failed">拍摄失败，请重试</string>
+    <string name="camera_save_failed">保存失败，请重试</string>
+    <string name="camera_record_failed">录制失败</string>
+    <string name="camera_gif_failed">GIF 拍摄失败，请重试</string>
+    <string name="camera_generating">原图已保存，正在生成「%1$s」</string>
+    <string name="camera_generate_failed">「%1$s」生成失败，可在图库重试</string>
+    <string name="camera_front">前置镜头</string>
+    <string name="camera_back">后置镜头</string>
+</resources>

@@ -20,7 +20,8 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="Luma"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Luma">
         <activity
@@ -33,6 +34,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Persists the in-app language choice on Android 12 and below (API 33+ stores it natively). -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
         <!-- Disable ML Kit / Firebase usage telemetry uploads (no backend may receive data). -->
         <service
             android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"

@@ -7,6 +7,8 @@ import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
+import com.luma.core.common.LumaError
+import com.luma.core.common.ensure
 
 /**
  * On-device portrait cutout using ML Kit's bundled selfie segmenter (no Google Play services
@@ -32,7 +34,7 @@ object PortraitCutout {
 
         val w = input.width
         val h = input.height
-        require(mask.width == w && mask.height == h) { "抠图结果尺寸异常" }
+        ensure(mask.width == w && mask.height == h, LumaError.UNKNOWN)
         val buffer = mask.buffer.order(ByteOrder.nativeOrder()).asFloatBuffer()
         val pixels = IntArray(w * h)
         input.getPixels(pixels, 0, w, 0, 0, w, h)
@@ -58,7 +60,7 @@ object PortraitCutout {
                 }
             }
         }
-        require(solid >= w * h * MIN_SUBJECT_RATIO) { "未识别到人像，请对准人物重拍" }
+        ensure(solid >= w * h * MIN_SUBJECT_RATIO, LumaError.NO_PERSON)
 
         val pad = (maxOf(w, h) * PADDING_RATIO).roundToInt()
         val left = (minX - pad).coerceAtLeast(0)

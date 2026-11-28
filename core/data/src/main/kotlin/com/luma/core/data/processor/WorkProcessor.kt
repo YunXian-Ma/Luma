@@ -22,6 +22,10 @@ import com.luma.core.storage.StoreDir
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.luma.core.common.LumaError
+import com.luma.core.common.ensure
+import com.luma.core.common.fail
+import com.luma.core.common.lumaError
 
 /** Runs GIF / split / frame-extraction works and writes their status through the DAO. */
 class WorkProcessor(
@@ -40,7 +44,7 @@ class WorkProcessor(
                 WorkKind.IMAGE_SPLIT -> split(w.work.parametersJson, w.inputs)
                 WorkKind.VIDEO_FRAMES -> frames(w.work.parametersJson, w.inputs)
                 WorkKind.AI_STILL -> listOf(cutout(w.work.parametersJson, w.inputs))
-                else -> error("暂不支持该作品类型")
+                else -> fail(LumaError.UNSUPPORTED_WORK)
             }
             created += outputs
             dao.complete(workId, outputs.map { it.id })
@@ -49,7 +53,7 @@ class WorkProcessor(
             throw e
         } catch (e: Throwable) {
             created.forEach { media.delete(it) }
-            dao.markFailed(workId, e.message ?: "处理失败")
+            dao.markFailed(workId, e.lumaError.name)
         }
         true
     }
@@ -59,7 +63,7 @@ class WorkProcessor(
 
     private suspend fun buildGif(json: String, inputs: List<MediaAsset>): MediaAsset {
         val p = LumaJson.decodeFromString(GifParams.serializer(), json)
-        require(inputs.isNotEmpty()) { "请选择素材" }
+        ensure(inputs.isNotEmpty(), LumaError.NO_SOURCE)
         val frames = mutableListOf<android.graphics.Bitmap>()
         val fps = p.fps.coerceIn(1, 20)
         val delay = (1000f / fps / p.speed.coerceIn(0.25f, 4f)).toInt()
@@ -72,7 +76,7 @@ class WorkProcessor(
         } else {
             inputs.take(40).forEach { frames += BitmapLoader.load(media.file(it), p.maxSide) }
         }
-        require(frames.isNotEmpty()) { "没有可用的帧" }
+        ensure(frames.isNotEmpty(), LumaError.NO_FRAMES)
         val w = frames[0].width
         val h = frames[0].height
         val (rel, file) = store.newFile(StoreDir.OUTPUTS, "gif", "gif_")
@@ -105,7 +109,7 @@ class WorkProcessor(
             else -> VideoFrames.intervalTimes(p.startMs, end, p.intervalMs)
         }
         val bitmaps = VideoFrames.extract(video, times)
-        require(bitmaps.isNotEmpty()) { "未能抽取到画面" }
+        ensure(bitmaps.isNotEmpty(), LumaError.NO_FRAMES)
         return bitmaps.map { saveJpeg(it, "frame_") }
     }
 

@@ -33,8 +33,10 @@ dependencies {
     implementation(project(":feature:studio-splitter"))
     implementation(project(":feature:studio-gif"))
     implementation(project(":feature:studio-video"))
+    implementation(project(":feature:settings"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.work.runtime.ktx)

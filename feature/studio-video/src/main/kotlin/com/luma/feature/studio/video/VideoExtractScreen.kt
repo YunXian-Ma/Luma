@@ -31,6 +31,11 @@ import com.luma.core.designsystem.SectionTitle
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.work.FrameParams
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.luma.core.common.lumaError
+import com.luma.core.ui.localizedText
+import com.luma.core.ui.R as UiR
 
 private val INTERVALS = listOf(500L, 1000L, 2000L)
 
@@ -38,6 +43,7 @@ private val INTERVALS = listOf(500L, 1000L, 2000L)
 @Composable
 fun VideoExtractScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: (Long) -> Unit) {
     val toast = LocalLumaToast.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val videos by graph.media.observeByKinds(MediaKind.VIDEO).collectAsState(initial = emptyList())
     var selected by remember { mutableStateOf<Long?>(null) }
@@ -46,22 +52,22 @@ fun VideoExtractScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: (Long) -
     LightGallerySurface {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LumaIconButton(LumaIcon.Back, "返回", onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
-                Text("  视频抽帧", style = LumaType.PageTitle, color = LumaColors.InkLight)
+                LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack, background = LumaColors.SurfaceLight, tint = LumaColors.InkLight)
+                Text("  " + stringResource(R.string.frames_title), style = LumaType.PageTitle, color = LumaColors.InkLight)
             }
-            SectionTitle("选择视频")
+            SectionTitle(stringResource(R.string.frames_pick))
             AssetPickerGrid(videos, { graph.store.resolve(it.let { p -> p }) }, setOfNotNull(selected), { selected = it.id }, Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 INTERVALS.forEach { ms ->
                     PrimaryPillButton("${ms / 1000f}s", { interval = ms }, Modifier.weight(1f), accent = interval == ms)
                 }
             }
-            PrimaryPillButton("开始抽帧", modifier = Modifier.fillMaxWidth(), enabled = selected != null, onClick = {
+            PrimaryPillButton(stringResource(R.string.frames_create), modifier = Modifier.fillMaxWidth(), enabled = selected != null, onClick = {
                 val id = selected ?: return@PrimaryPillButton
                 scope.launch {
                     runCatching { graph.works.createFrames(FrameParams(sourceAssetId = id, intervalMs = interval)) }
                         .onSuccess(onCreated)
-                        .onFailure { toast.show("创建失败：${it.message}") }
+                        .onFailure { toast.show(ctx.getString(R.string.studio_create_failed, it.lumaError.localizedText(ctx))) }
                 }
             })
         }

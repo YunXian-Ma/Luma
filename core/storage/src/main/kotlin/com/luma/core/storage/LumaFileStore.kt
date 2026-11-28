@@ -7,6 +7,8 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.luma.core.common.LumaError
+import com.luma.core.common.fail
 
 /** Where a stored file lives; paths persisted in SQLite are always relative to filesDir. */
 enum class StoreDir(val dir: String) {
@@ -43,7 +45,7 @@ class LumaFileStore(private val context: Context) {
         val (rel, file) = newFile(dir, ext, "import_")
         resolver.openInputStream(uri)?.use { input ->
             file.outputStream().use { input.copyTo(it) }
-        } ?: error("无法读取所选文件")
+        } ?: fail(LumaError.READ_FAILED)
         ImportedFile(rel, mime, file.length())
     }
 

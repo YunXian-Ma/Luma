@@ -16,7 +16,7 @@ object DefaultDispatchers : DispatcherProvider {
 
 sealed interface LumaResult<out T> {
     data class Ok<T>(val value: T) : LumaResult<T>
-    data class Err(val message: String, val cause: Throwable? = null) : LumaResult<Nothing>
+    data class Err(val error: LumaError, val cause: Throwable? = null) : LumaResult<Nothing>
 }
 
 inline fun <T> runLuma(block: () -> T): LumaResult<T> = try {
@@ -24,7 +24,7 @@ inline fun <T> runLuma(block: () -> T): LumaResult<T> = try {
 } catch (e: kotlin.coroutines.cancellation.CancellationException) {
     throw e
 } catch (e: Exception) {
-    LumaResult.Err(e.message ?: e::class.java.simpleName, e)
+    LumaResult.Err(e.lumaError, e)
 }
 
 fun nowMillis(): Long = System.currentTimeMillis()

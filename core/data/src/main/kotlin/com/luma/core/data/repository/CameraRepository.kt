@@ -10,6 +10,8 @@ import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.camera.EffectConfig
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import com.luma.core.common.LumaError
+import com.luma.core.common.ensure
 
 class CameraRepository(private val dao: CameraProfileDao) {
     fun observeEnabled(): Flow<List<CameraProfile>> = dao.observeEnabled()
@@ -21,10 +23,10 @@ class CameraRepository(private val dao: CameraProfileDao) {
      */
     suspend fun createCustom(name: String, description: String?, base: CameraProfile, prompt: String?): LumaResult<Long> = runLuma {
         val trimmed = name.trim()
-        require(trimmed.isNotEmpty()) { "请输入相机名称" }
-        require(trimmed.length <= Limits.CAMERA_NAME_MAX) { "名称最多 ${Limits.CAMERA_NAME_MAX} 个字" }
-        require((prompt?.length ?: 0) <= Limits.PROMPT_MAX) { "描述最多 ${Limits.PROMPT_MAX} 个字" }
-        check(dao.customCount() < Limits.MAX_CUSTOM_CAMERAS) { "最多创建 ${Limits.MAX_CUSTOM_CAMERAS} 个自定义相机" }
+        ensure(trimmed.isNotEmpty(), LumaError.NAME_EMPTY)
+        ensure(trimmed.length <= Limits.CAMERA_NAME_MAX, LumaError.NAME_TOO_LONG)
+        ensure((prompt?.length ?: 0) <= Limits.PROMPT_MAX, LumaError.PROMPT_TOO_LONG)
+        ensure(dao.customCount() < Limits.MAX_CUSTOM_CAMERAS, LumaError.CAMERA_LIMIT)
         val config = if (base.kind == CameraKind.EFFECT) {
             LumaJson.encodeToString(EffectConfig.serializer(), EffectConfig.parse(base.configJson))
         } else {

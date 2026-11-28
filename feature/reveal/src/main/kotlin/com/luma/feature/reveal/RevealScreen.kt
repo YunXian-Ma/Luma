@@ -54,6 +54,10 @@ import com.luma.core.designsystem.PrimaryPillButton
 import com.luma.core.model.work.WorkKind
 import com.luma.core.model.work.WorkWithAssets
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.luma.core.ui.localizedText
+import com.luma.core.ui.localizedTitle
+import com.luma.core.ui.R as UiR
 
 private const val SCAN_MS = 1500
 
@@ -67,6 +71,7 @@ fun RevealScreen(graph: LumaGraph, workId: Long, onClose: () -> Unit, onReedit: 
     val toast = LocalLumaToast.current
     val scope = rememberCoroutineScope()
     val work by graph.works.observe(workId).collectAsState(initial = null)
+    val cameras by graph.cameras.observeEnabled().collectAsState(initial = emptyList())
     val progress = remember { Animatable(0f) }
     var index by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
@@ -90,8 +95,8 @@ fun RevealScreen(graph: LumaGraph, workId: Long, onClose: () -> Unit, onReedit: 
         scope.launch {
             busy = true
             when (val r = graph.works.saveAllToGallery(outputs)) {
-                is LumaResult.Ok -> toast.show("已保存 ${r.value} 个文件到相册")
-                is LumaResult.Err -> toast.show("保存失败：${r.message}")
+                is LumaResult.Ok -> toast.show(ctx.getString(R.string.reveal_saved, r.value))
+                is LumaResult.Err -> toast.show(ctx.getString(R.string.reveal_save_failed, r.error.localizedText(ctx)))
             }
             busy = false
         }
@@ -100,10 +105,10 @@ fun RevealScreen(graph: LumaGraph, workId: Long, onClose: () -> Unit, onReedit: 
     DarkCameraSurface(black = true) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                LumaIconButton(LumaIcon.Close, "关闭", onClose)
-                Text("  ${w?.displayName ?: ""}", style = LumaType.TopBar, color = Color.White, modifier = Modifier.weight(1f))
+                LumaIconButton(LumaIcon.Close, stringResource(UiR.string.action_close), onClose)
+                Text("  " + (w?.localizedTitle(cameras) ?: ""), style = LumaType.TopBar, color = Color.White, modifier = Modifier.weight(1f))
                 if (w != null && w.work.kind != WorkKind.CAMERA_PHOTO) {
-                    Text("再编辑", style = LumaType.Button, color = Color.White, modifier = Modifier.clickable { onReedit(w) }.padding(8.dp))
+                    Text(stringResource(R.string.reveal_reedit), style = LumaType.Button, color = Color.White, modifier = Modifier.clickable { onReedit(w) }.padding(8.dp))
                 }
             }
 
@@ -141,7 +146,7 @@ fun RevealScreen(graph: LumaGraph, workId: Long, onClose: () -> Unit, onReedit: 
                         }
                     }
                     WorkKind.GIF -> Text(
-                        "循环播放 · ${current?.fileSizeBytes?.div(1024) ?: 0} KB", style = LumaType.Caption, color = Color(0xCCFFFFFF),
+                        stringResource(R.string.reveal_gif_info, (current?.fileSizeBytes?.div(1024) ?: 0L).toInt()), style = LumaType.Caption, color = Color(0xCCFFFFFF),
                         modifier = Modifier.fillMaxWidth().padding(10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                     else -> Unit
@@ -149,9 +154,9 @@ fun RevealScreen(graph: LumaGraph, workId: Long, onClose: () -> Unit, onReedit: 
             }
 
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryPillButton("保存到相册", { exportAll(share = false) }, Modifier.weight(1.6f), enabled = !busy && outputs.isNotEmpty())
-                PrimaryPillButton("分享", { exportAll(share = true) }, Modifier.weight(1f), enabled = !busy && outputs.isNotEmpty(), accent = false)
-                PrimaryPillButton("收入图库", onClose, Modifier.weight(1f), accent = false)
+                PrimaryPillButton(stringResource(R.string.reveal_save), { exportAll(share = false) }, Modifier.weight(1.6f), enabled = !busy && outputs.isNotEmpty())
+                PrimaryPillButton(stringResource(R.string.reveal_share), { exportAll(share = true) }, Modifier.weight(1f), enabled = !busy && outputs.isNotEmpty(), accent = false)
+                PrimaryPillButton(stringResource(R.string.reveal_keep), onClose, Modifier.weight(1f), accent = false)
             }
         }
     }

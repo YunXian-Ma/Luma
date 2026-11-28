@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gif_studio_title">GIF studio</string>
+    <string name="gif_studio_pick">Pick photos or one video</string>
+    <string name="gif_studio_loop">Loop</string>
+    <string name="gif_studio_once">Once</string>
+    <string name="gif_studio_create">Make GIF</string>
+    <string name="studio_create_failed">Couldn\'t create: %1$s</string>
+</resources>

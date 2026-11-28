@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
+import com.luma.core.common.LumaError
+import com.luma.core.common.fail
 import java.io.File
 
 object BitmapLoader {
@@ -15,7 +17,7 @@ object BitmapLoader {
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         while (longest / (sample * 2) >= maxSide) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: error("无法解码图片")
+        val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: fail(LumaError.DECODE_FAILED)
         val orientation = runCatching {
             ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
         }.getOrDefault(1)

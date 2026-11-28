@@ -50,6 +50,7 @@ import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaDims
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.model.camera.CameraProfile
+import com.luma.core.ui.localizedName
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -63,6 +64,7 @@ private const val RADIUS_DP = 300f
 private const val DROP = 0.95f
 private const val DRAG_DP_PER_ITEM = 80f
 private const val LONG_PRESS_MS = 450L
+private const val DOUBLE_TAP_MS = 250L
 private const val MIN_OFFSET = -0.35f
 private const val MAX_OFFSET_MARGIN = 0.65f
 
@@ -74,7 +76,8 @@ private enum class Outcome { Up, Drag, Cancel }
 /**
  * Prototype camera dial (`#arc`): items sit on a 300dp circle at 15 degree steps and the centred
  * item grows into the shutter. Drag moves a fractional offset that eases to the nearest item on
- * release; tap a side item to centre it, tap the shutter to shoot, hold it to record.
+ * release; tap a side item to centre it. On the shutter: tap to shoot, double-tap to flip the
+ * lens, hold to record.
  * The area's top edge must sit [ArcCenterY] above the arc centre line.
  */
 @Composable
@@ -85,6 +88,7 @@ fun ArcCameraSelector(
     onSelect: (Int) -> Unit,
     onFocusChange: (index: Int, dragging: Boolean) -> Unit,
     onShutterTap: () -> Unit,
+    onShutterDoubleTap: () -> Unit,
     onShutterLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -95,6 +99,7 @@ fun ArcCameraSelector(
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentOnFocus by rememberUpdatedState(onFocusChange)
     val currentTap by rememberUpdatedState(onShutterTap)
+    val currentDoubleTap by rememberUpdatedState(onShutterDoubleTap)
     val currentLong by rememberUpdatedState(onShutterLongPress)
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
@@ -161,7 +166,23 @@ fun ArcCameraSelector(
                             if (change == null || !change.pressed) break
                         }
                     }
-                    Outcome.Up -> if (onShutter) currentTap() else hit?.let { currentOnSelect(it) }
+                    Outcome.Up -> when {
+                        !onShutter -> hit?.let { currentOnSelect(it) }
+                        // Stopping a recording must not wait for the double-tap window.
+                        currentRecording -> currentTap()
+                        else -> {
+                            val second = withTimeoutOrNull(DOUBLE_TAP_MS) { awaitFirstDown(requireUnconsumed = false) }
+                            if (second != null && hitIndex(second.position) == currentSelected) {
+                                while (true) {
+                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == second.id }
+                                    if (change == null || !change.pressed) break
+                                }
+                                currentDoubleTap()
+                            } else {
+                                currentTap()
+                            }
+                        }
+                    }
                     Outcome.Drag -> {
                         dragging = true
                         while (true) {
@@ -207,6 +228,7 @@ private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording:
     val t by animateFloatAsState(if (active) 1f else 0f, tween(300), label = "arcActive")
     val a = Math.toRadians((d * STEP_DEG).toDouble())
     val outer = lerp(LumaDims.ArcItem, LumaDims.ArcActiveOuter, t)
+    val label = camera.localizedName()
 
     Box(
         modifier
@@ -221,7 +243,7 @@ private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording:
                 scaleY = s
                 this.alpha = 1f - ad * 0.28f
             }
-            .semantics { contentDescription = camera.name },
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Box(

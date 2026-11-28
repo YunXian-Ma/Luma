@@ -137,16 +137,17 @@ class WorkRepository(
         }
     }
 
-    suspend fun createGif(params: GifParams): Long = enqueue(WorkKind.GIF, "GIF 动图", LumaJson.encodeToString(GifParams.serializer(), params), params.sourceAssetIds)
+    suspend fun createGif(params: GifParams): Long = enqueue(WorkKind.GIF, LumaJson.encodeToString(GifParams.serializer(), params), params.sourceAssetIds)
 
     suspend fun createSplit(params: SplitParams): Long =
-        enqueue(WorkKind.IMAGE_SPLIT, "图片切块", LumaJson.encodeToString(SplitParams.serializer(), params), listOf(params.sourceAssetId))
+        enqueue(WorkKind.IMAGE_SPLIT, LumaJson.encodeToString(SplitParams.serializer(), params), listOf(params.sourceAssetId))
 
     suspend fun createFrames(params: FrameParams): Long =
-        enqueue(WorkKind.VIDEO_FRAMES, "视频抽帧", LumaJson.encodeToString(FrameParams.serializer(), params), listOf(params.sourceAssetId))
+        enqueue(WorkKind.VIDEO_FRAMES, LumaJson.encodeToString(FrameParams.serializer(), params), listOf(params.sourceAssetId))
 
-    private suspend fun enqueue(kind: WorkKind, name: String, json: String, inputs: List<Long>): Long {
-        val id = dao.insert(NewWork(kind, WorkStatus.PROCESSING, null, name, "{}", json), inputs)
+    /** Studio works have no camera; their title is localized from the work kind at display time. */
+    private suspend fun enqueue(kind: WorkKind, json: String, inputs: List<Long>): Long {
+        val id = dao.insert(NewWork(kind, WorkStatus.PROCESSING, null, null, "{}", json), inputs)
         scheduler.enqueue(id)
         return id
     }

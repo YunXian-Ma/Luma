@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -93,7 +94,7 @@ fun AssetPickerGrid(
     modifier: Modifier = Modifier,
 ) {
     if (assets.isEmpty()) {
-        EmptyHint("素材库为空，可先导入", modifier)
+        EmptyHint(stringResource(R.string.picker_empty), modifier)
         return
     }
     LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
@@ -106,7 +107,7 @@ fun AssetPickerGrid(
             ) {
                 LocalMedia(resolve(a.storagePath), Modifier.fillMaxSize())
                 if (a.kind == MediaKind.VIDEO) {
-                    Text("视频", style = LumaType.Tiny, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).background(Color(0x99000000), LumaShapes.Tile).padding(horizontal = 4.dp))
+                    Text(stringResource(R.string.picker_video_badge), style = LumaType.Tiny, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).background(Color(0x99000000), LumaShapes.Tile).padding(horizontal = 4.dp))
                 }
             }
         }

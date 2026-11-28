@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reveal_saved">已保存 %1$d 个文件到相册</string>
+    <string name="reveal_save_failed">保存失败：%1$s</string>
+    <string name="reveal_reedit">再编辑</string>
+    <string name="reveal_gif_info">循环播放 · %1$d KB</string>
+    <string name="reveal_save">保存到相册</string>
+    <string name="reveal_share">分享</string>
+    <string name="reveal_keep">收入图库</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_info_title">关于 Luma</string>
+    <string name="app_info_version">版本 %1$s</string>
+    <string name="app_info_privacy">你拍的一切都只保存在这台手机上，无需账号，也不会上传。</string>
+    <string name="app_info_language">语言</string>
+    <string name="app_info_language_system">跟随系统</string>
+</resources>

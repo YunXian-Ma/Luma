@@ -6,3 +6,8 @@ plugins {
 android {
     namespace = "com.luma.core.ui"
 }
+
+dependencies {
+    api(project(":core:model"))
+    api(project(":core:common"))
+}

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_title">图库</string>
+    <string name="gallery_import">导入</string>
+    <string name="gallery_section_make">制作</string>
+    <string name="gallery_make_split">切图</string>
+    <string name="gallery_make_gif">GIF</string>
+    <string name="gallery_make_frames">抽帧</string>
+    <string name="gallery_make_camera">相机</string>
+    <string name="gallery_section_recent">最近原图</string>
+    <string name="gallery_empty_recent">还没有照片，去拍一张或导入</string>
+    <string name="gallery_section_works">作品</string>
+    <string name="gallery_empty_works">作品会出现在这里</string>
+    <string name="gallery_import_done">已导入</string>
+    <string name="gallery_import_failed">导入失败：%1$s</string>
+
+    <string name="create_camera_title">新建相机</string>
+    <string name="create_camera_base">基础相机</string>
+    <string name="create_camera_name">名称</string>
+    <string name="create_camera_name_hint">最多 %1$d 个字</string>
+    <string name="create_camera_desc">描述（可选）</string>
+    <string name="create_camera_desc_hint">一句话说明风格</string>
+    <string name="create_camera_action">创建</string>
+    <string name="create_camera_done">相机已创建</string>
+
+    <string name="original_title">原图</string>
+    <string name="original_works">由此生成的作品</string>
+    <string name="original_delete">删除原图</string>
+</resources>

@@ -9,5 +9,4 @@ data class WorkWithAssets(
     val outputs: List<MediaAsset>,
 ) {
     val isUnseen get() = work.status == WorkStatus.COMPLETED && work.viewedAt == null
-    val displayName get() = work.cameraNameSnapshot ?: workKindName(work.kind)
 }

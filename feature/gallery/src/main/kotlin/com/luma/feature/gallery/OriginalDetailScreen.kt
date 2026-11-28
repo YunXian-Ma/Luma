@@ -41,11 +41,16 @@ import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.PrimaryPillButton
 import com.luma.core.model.media.MediaAsset
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.luma.core.ui.localizedText
+import com.luma.core.ui.R as UiR
 
 /** Original photo detail with the works derived from it. Deleting is blocked while works reference it. */
 @Composable
 fun OriginalDetailScreen(graph: LumaGraph, assetId: Long, onBack: () -> Unit, onOpenWork: (Long) -> Unit) {
     val toast = LocalLumaToast.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var asset by remember { mutableStateOf<MediaAsset?>(null) }
     LaunchedEffect(assetId) { asset = graph.media.get(assetId) }
@@ -54,13 +59,13 @@ fun OriginalDetailScreen(graph: LumaGraph, assetId: Long, onBack: () -> Unit, on
     DarkCameraSurface {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LumaIconButton(LumaIcon.Back, "返回", onBack)
-                Text("  原图", style = LumaType.PageTitle, color = androidx.compose.ui.graphics.Color.White)
+                LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack)
+                Text("  " + stringResource(R.string.original_title), style = LumaType.PageTitle, color = androidx.compose.ui.graphics.Color.White)
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                 LocalMedia(asset?.let { graph.store.resolve(it.storagePath) }, Modifier.fillMaxSize(), ContentScale.Fit)
             }
-            Text("由此生成的作品", style = LumaType.Section, color = androidx.compose.ui.graphics.Color.White)
+            Text(stringResource(R.string.original_works), style = LumaType.Section, color = androidx.compose.ui.graphics.Color.White)
             LazyRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(works, key = { it.work.id }) { w ->
                     val cover = w.outputs.firstOrNull() ?: w.inputs.firstOrNull()
@@ -70,13 +75,13 @@ fun OriginalDetailScreen(graph: LumaGraph, assetId: Long, onBack: () -> Unit, on
                 }
             }
             PrimaryPillButton(
-                "删除原图", accent = false, modifier = Modifier.fillMaxWidth(),
+                stringResource(R.string.original_delete), accent = false, modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     val a = asset ?: return@PrimaryPillButton
                     scope.launch {
                         when (val r = graph.media.delete(a)) {
                             is com.luma.core.common.LumaResult.Ok -> onBack()
-                            is com.luma.core.common.LumaResult.Err -> toast.show(r.message)
+                            is com.luma.core.common.LumaResult.Err -> toast.show(r.error.localizedText(ctx))
                         }
                     }
                 },

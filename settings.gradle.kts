@@ -42,6 +42,7 @@ include(
     ":feature:studio-splitter",
     ":feature:studio-gif",
     ":feature:studio-video",
+    ":feature:settings",
 )
 include(
     ":service:worker",
