@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="picker_empty">素材库为空，可先导入</string>
-    <string name="picker_video_badge">视频</string>
-</resources>

@@ -6,17 +6,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,15 +22,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import com.luma.core.model.media.MediaAsset
-import com.luma.core.model.media.MediaKind
 import java.io.File
 
 /** Blue status dot; pulses while a task is processing, steady when unread. */
@@ -82,34 +74,4 @@ fun EmptyHint(text: String, modifier: Modifier = Modifier) {
         text, style = LumaType.Body, color = LumaColors.MuteLight, textAlign = TextAlign.Center,
         modifier = modifier.fillMaxWidth().padding(vertical = 20.dp),
     )
-}
-
-/** Selectable media grid used by every studio to choose its source from the local library. */
-@Composable
-fun AssetPickerGrid(
-    assets: List<MediaAsset>,
-    resolve: (String) -> File,
-    selectedIds: Set<Long>,
-    onToggle: (MediaAsset) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (assets.isEmpty()) {
-        EmptyHint(stringResource(R.string.picker_empty), modifier)
-        return
-    }
-    LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
-        items(assets, key = { it.id }) { a ->
-            val selected = a.id in selectedIds
-            Box(
-                Modifier.fillMaxWidth().height(80.dp).clip(LumaShapes.Tile).background(LumaColors.LineLight)
-                    .then(if (selected) Modifier.border(2.dp, LumaColors.AccentBlue, LumaShapes.Tile) else Modifier)
-                    .clickable { onToggle(a) },
-            ) {
-                LocalMedia(resolve(a.storagePath), Modifier.fillMaxSize())
-                if (a.kind == MediaKind.VIDEO) {
-                    Text(stringResource(R.string.picker_video_badge), style = LumaType.Tiny, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).background(Color(0x99000000), LumaShapes.Tile).padding(horizontal = 4.dp))
-                }
-            }
-        }
-    }
 }

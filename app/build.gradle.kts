@@ -29,10 +29,6 @@ dependencies {
     implementation(project(":service:worker"))
     implementation(project(":feature:camera"))
     implementation(project(":feature:gallery"))
-    implementation(project(":feature:reveal"))
-    implementation(project(":feature:studio-splitter"))
-    implementation(project(":feature:studio-gif"))
-    implementation(project(":feature:studio-video"))
     implementation(project(":feature:settings"))
 
     implementation(libs.androidx.core.ktx)

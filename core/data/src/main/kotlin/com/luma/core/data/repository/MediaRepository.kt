@@ -6,7 +6,6 @@ import com.luma.core.common.runLuma
 import com.luma.core.database.dao.MediaAssetDao
 import com.luma.core.image.BitmapLoader
 import com.luma.core.media.VideoFrames
-import com.luma.core.model.media.AssetWithWorkCount
 import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.media.NewMediaAsset
@@ -15,17 +14,12 @@ import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.StoreDir
 import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
-import com.luma.core.common.LumaError
-import com.luma.core.common.ensure
 
 class MediaRepository(
     private val dao: MediaAssetDao,
     private val store: LumaFileStore,
 ) {
-    fun observeRecentOriginals(limit: Int = 60): Flow<List<AssetWithWorkCount>> = dao.observeRecentOriginals(limit)
-    fun observeByKinds(vararg kinds: MediaKind): Flow<List<MediaAsset>> = dao.observeByKinds(kinds.toList())
     suspend fun get(id: Long): MediaAsset? = dao.get(id)
     fun file(path: String): File = store.resolve(path)
     fun file(asset: MediaAsset): File = store.resolve(asset.storagePath)
@@ -76,13 +70,5 @@ class MediaRepository(
             else -> MediaKind.IMAGE
         }
         register(imported.relativePath, kind, OriginKind.PICKER, imported.mimeType)
-    }
-
-    /** Deletion is refused while any creative work still references the asset. */
-    suspend fun delete(asset: MediaAsset): LumaResult<Unit> = runLuma {
-        ensure(dao.referenceCount(asset.id) == 0, LumaError.ASSET_IN_USE)
-        dao.delete(asset.id)
-        store.delete(asset.storagePath)
-        store.delete(asset.thumbnailPath)
     }
 }

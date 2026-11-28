@@ -32,7 +32,6 @@
     <string name="error_name_too_long">Name can be up to %1$d characters</string>
     <string name="error_prompt_too_long">Description can be up to %1$d characters</string>
     <string name="error_camera_limit">You can create up to %1$d custom cameras</string>
-    <string name="error_asset_in_use">Delete the creations made from this first</string>
 
     <string name="action_back">Back</string>
     <string name="action_close">Close</string>

@@ -49,14 +49,16 @@ class WorkProcessor(
             created += outputs
             dao.complete(workId, outputs.map { it.id })
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-            created.forEach { media.delete(it) }
+            created.forEach { removeFile(it) }
             throw e
         } catch (e: Throwable) {
-            created.forEach { media.delete(it) }
+            created.forEach { removeFile(it) }
             dao.markFailed(workId, e.lumaError.name)
         }
         true
     }
+
+    private fun removeFile(asset: MediaAsset) = store.delete(asset.storagePath)
 
     private suspend fun output(relPath: String, kind: MediaKind, mime: String) =
         media.register(relPath, kind, OriginKind.GENERATED, mime, withThumbnail = false)

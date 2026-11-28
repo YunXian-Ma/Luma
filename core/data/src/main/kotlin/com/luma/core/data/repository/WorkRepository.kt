@@ -17,7 +17,6 @@ import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.media.OriginKind
 import com.luma.core.model.work.CutoutParams
-import com.luma.core.model.work.FrameParams
 import com.luma.core.model.work.GalleryBadge
 import com.luma.core.model.work.GifParams
 import com.luma.core.model.work.NewWork
@@ -43,9 +42,7 @@ class WorkRepository(
     private val exporter: MediaExporter,
     private val scheduler: WorkScheduler,
 ) {
-    fun observeAll(): Flow<List<WorkWithAssets>> = dao.observeAll()
     fun observe(id: Long): Flow<WorkWithAssets?> = dao.observe(id)
-    fun observeForOriginal(assetId: Long): Flow<List<WorkWithAssets>> = dao.observeForOriginal(assetId)
     fun observeBadge(): Flow<GalleryBadge> = dao.observeBadge()
     suspend fun get(id: Long): WorkWithAssets? = dao.get(id)
     suspend fun markViewed(id: Long) = dao.markViewed(id)
@@ -137,21 +134,6 @@ class WorkRepository(
         }
     }
 
-    suspend fun createGif(params: GifParams): Long = enqueue(WorkKind.GIF, LumaJson.encodeToString(GifParams.serializer(), params), params.sourceAssetIds)
-
-    suspend fun createSplit(params: SplitParams): Long =
-        enqueue(WorkKind.IMAGE_SPLIT, LumaJson.encodeToString(SplitParams.serializer(), params), listOf(params.sourceAssetId))
-
-    suspend fun createFrames(params: FrameParams): Long =
-        enqueue(WorkKind.VIDEO_FRAMES, LumaJson.encodeToString(FrameParams.serializer(), params), listOf(params.sourceAssetId))
-
-    /** Studio works have no camera; their title is localized from the work kind at display time. */
-    private suspend fun enqueue(kind: WorkKind, json: String, inputs: List<Long>): Long {
-        val id = dao.insert(NewWork(kind, WorkStatus.PROCESSING, null, null, "{}", json), inputs)
-        scheduler.enqueue(id)
-        return id
-    }
-
     private suspend fun enqueue(kind: WorkKind, camera: CameraProfile, json: String, inputs: List<Long>): Long {
         val id = dao.insert(NewWork(kind, WorkStatus.PROCESSING, camera.id, camera.name, camera.configJson, json), inputs)
         scheduler.enqueue(id)
@@ -166,21 +148,6 @@ class WorkRepository(
     /** Re-enqueues works left in "processing" by a killed process (called at app start). */
     suspend fun recoverInterrupted() {
         dao.processingIds().forEach { scheduler.enqueue(it) }
-    }
-
-    /** Deletes the work and the output files nobody else references. Originals are kept. */
-    suspend fun delete(workId: Long) {
-        val orphans = dao.delete(workId)
-        orphans.forEach { a ->
-            if (a.origin == OriginKind.GENERATED) {
-                media.delete(a)
-            }
-        }
-    }
-
-    suspend fun saveToGallery(asset: MediaAsset): LumaResult<Unit> = runLuma {
-        exporter.saveToGallery(media.file(asset), asset.mimeType, media.file(asset).name)
-        Unit
     }
 
     suspend fun saveAllToGallery(assets: List<MediaAsset>): LumaResult<Int> = runLuma {

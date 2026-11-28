@@ -38,10 +38,6 @@ include(
 include(
     ":feature:camera",
     ":feature:gallery",
-    ":feature:reveal",
-    ":feature:studio-splitter",
-    ":feature:studio-gif",
-    ":feature:studio-video",
     ":feature:settings",
 )
 include(

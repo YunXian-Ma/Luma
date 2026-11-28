@@ -74,31 +74,12 @@ class CreativeWorkDao(private val db: LumaDatabase) {
         c.run("UPDATE creative_work SET viewed_at = $NOW_SQL WHERE creative_work_id = ? AND viewed_at IS NULL", listOf(workId))
     }
 
-    suspend fun updateParameters(workId: Long, json: String) = db.write { c ->
-        c.run("UPDATE creative_work SET parameters_json = ? WHERE creative_work_id = ?", listOf(json, workId))
-    }
-
     suspend fun get(id: Long): WorkWithAssets? = db.read { c ->
         c.queryOne("SELECT $CREATIVE_WORK_COLS FROM creative_work WHERE creative_work_id = ?", listOf(id)) { it.toCreativeWork() }?.let { withAssets(c, it) }
     }
 
     fun observe(id: Long): Flow<WorkWithAssets?> = db.observe { c ->
         c.queryOne("SELECT $CREATIVE_WORK_COLS FROM creative_work WHERE creative_work_id = ?", listOf(id)) { it.toCreativeWork() }?.let { withAssets(c, it) }
-    }
-
-    fun observeAll(): Flow<List<WorkWithAssets>> = db.observe { c ->
-        c.query("SELECT $CREATIVE_WORK_COLS FROM creative_work ORDER BY created_at DESC, creative_work_id DESC") { it.toCreativeWork() }
-            .map { withAssets(c, it) }
-    }
-
-    /** Works derived from one original, newest first. */
-    fun observeForOriginal(assetId: Long): Flow<List<WorkWithAssets>> = db.observe { c ->
-        c.query(
-            """SELECT $CREATIVE_WORK_COLS FROM creative_work WHERE creative_work_id IN
-               (SELECT creative_work_id FROM creative_work_asset WHERE media_asset_id = ? AND asset_role = 1)
-               ORDER BY created_at DESC, creative_work_id DESC""",
-            listOf(assetId),
-        ) { it.toCreativeWork() }.map { withAssets(c, it) }
     }
 
     fun observeBadge(): Flow<GalleryBadge> = db.observe { c ->

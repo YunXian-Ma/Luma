@@ -1,18 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="gallery_title">Gallery</string>
-    <string name="gallery_import">Import</string>
-    <string name="gallery_section_make">Create</string>
-    <string name="gallery_make_split">Split</string>
-    <string name="gallery_make_gif">GIF</string>
-    <string name="gallery_make_frames">Frames</string>
-    <string name="gallery_make_camera">Camera</string>
-    <string name="gallery_section_recent">Recent</string>
-    <string name="gallery_empty_recent">No photos yet. Take one or import.</string>
-    <string name="gallery_section_works">Creations</string>
-    <string name="gallery_empty_works">Your creations will show up here</string>
-    <string name="gallery_import_done">Imported</string>
-    <string name="gallery_import_failed">Import failed: %1$s</string>
 
     <string name="create_camera_title">New camera</string>
     <string name="create_camera_base">Base camera</string>
@@ -22,8 +10,4 @@
     <string name="create_camera_desc_hint">Describe the look in one line</string>
     <string name="create_camera_action">Create</string>
     <string name="create_camera_done">Camera created</string>
-
-    <string name="original_title">Original</string>
-    <string name="original_works">Made from this</string>
-    <string name="original_delete">Delete original</string>
 </resources>
