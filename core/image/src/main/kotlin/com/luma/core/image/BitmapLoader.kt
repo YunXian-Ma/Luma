@@ -49,6 +49,13 @@ object BitmapLoader {
         return o.outWidth to o.outHeight
     }
 
+    /** Centre square of [src]; returns [src] itself when it is already square. */
+    fun cropSquare(src: Bitmap): Bitmap {
+        val r = SquareCrop.center(src.width, src.height)
+        if (r.left == 0 && r.top == 0 && r.size == src.width && r.size == src.height) return src
+        return Bitmap.createBitmap(src, r.left, r.top, r.size, r.size)
+    }
+
     fun thumbnail(file: File, side: Int = 384): Bitmap {
         val full = load(file, side * 2)
         val scale = side.toFloat() / maxOf(full.width, full.height)

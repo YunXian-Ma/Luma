@@ -14,4 +14,5 @@ data class MediaAsset(
     val fileSizeBytes: Long?,
     val capturedAt: Long?,
     val createdAt: Long,
+    val photoSetId: Long? = null,
 )

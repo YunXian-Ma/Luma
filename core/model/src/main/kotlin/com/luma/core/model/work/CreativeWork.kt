@@ -13,4 +13,5 @@ data class CreativeWork(
     val createdAt: Long,
     val completedAt: Long?,
     val viewedAt: Long?,
+    val photoSetId: Long? = null,
 )

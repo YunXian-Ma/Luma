@@ -11,4 +11,5 @@ data class NewMediaAsset(
     val durationMs: Long? = null,
     val fileSizeBytes: Long? = null,
     val capturedAt: Long? = null,
+    val photoSetId: Long? = null,
 )
