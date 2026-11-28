@@ -104,7 +104,7 @@ erDiagram
   | `camera_name_snapshot` | `TEXT` | 创建时的相机名称快照 | 可空 |
   | `camera_config_snapshot_json` | `TEXT` | 创建时的相机效果配置快照 | 默认 `{}` |
   | `parameters_json` | `TEXT` | 当前类型的创作参数，如 GIF 区间/速度、切块布局 | 默认 `{}` |
-  | `error_message` | `TEXT` | 最近一次失败原因 | 可空 |
+  | `error_message` | `TEXT` | 最近一次失败原因：存语言无关的错误代码（如 `NO_PERSON`），界面按当前语言翻译；旧数据可能是中文原文 | 可空 |
   | `attempt_count` | `INTEGER` | 已执行的生成次数 | 默认 0，不得小于 0 |
   | `created_at` / `updated_at` | `INTEGER` | 创建 / 最后更新时间，UTC epoch 毫秒 | 必填；`updated_at` 由触发器维护 |
   | `completed_at` | `INTEGER` | 最近完成时间，UTC epoch 毫秒 | 可空 |

@@ -26,6 +26,7 @@ The Gradle wrapper (Gradle 9.6.0) is committed; toolchain is AGP 9.5.2, Kotlin 2
 - **Planned Android Stack**: Kotlin, Jetpack Compose (Material 3 with custom `LumaTheme` tokens), Kotlin DSL (`build.gradle.kts`), and `gradle/libs.versions.toml`.
 - **Module Boundaries**: `:feature:*` modules may depend only on `:core:*` and `:service:*` and must never depend on each other; `:core:*` never depends on `:feature:*` or `:service:*`; navigation is coordinated in `:app`.
 - **File Layout**: one entity/DAO/repository per file, grouped by domain subpackage (`media`, `camera`, `work`); no aggregate files such as `Models.kt` or `Daos.kt`.
+- **i18n**: No user-facing literals in Kotlin. Each module keeps English in `res/values/strings.xml` and Chinese in `res/values-zh/strings.xml`. Core layers throw `LumaException(LumaError.X)` and persist the code (e.g. `creative_work.error_message`); UI translates via `core:ui` helpers (`localizedName()`, `localizedText()`, `storedErrorText()`), which also localize built-in cameras by `profile_key`.
 
 ## Testing Guidelines
 

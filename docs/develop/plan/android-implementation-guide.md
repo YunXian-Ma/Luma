@@ -211,18 +211,19 @@ Luma/
 │   ├── reveal/                 # 揭示预览页（ScanRevealBeam）与参数微调工具栏
 │   ├── studio-gif/             # GIF / 短时动态影像工作台
 │   ├── studio-splitter/        # 图片切块工作台
-│   └── studio-video/           # 视频录制管理与抽帧工作台
+│   ├── studio-video/           # 视频录制管理与抽帧工作台
+│   └── settings/               # 应用信息弹窗：版本、隐私说明、语言切换（相机页 ⋯）
 ├── core/                       # 公共基础能力
 │   ├── common/                 # 协程 Dispatcher、Result 封装、通用扩展（纯 Kotlin）
 │   ├── model/                  # 领域模型（纯 Kotlin），按领域分包：media/ camera/ work/
 │   ├── data/                   # Repository 实现与创作处理：repository/ processor/ scheduler/ di/
 │   ├── database/               # Bundled SQLite：dao/ mapper/ sql/ seed/ 与 LumaDatabase
 │   ├── designsystem/           # Color/Type/Shape、LumaTheme、通用动效/Toast 组件
-│   ├── ui/                     # 跨 feature 复用的 Compose 组件（预留）
+│   ├── ui/                     # 多语言文案辅助：内置相机名称/说明、作品类型名、错误代码翻译
 │   ├── camera/                 # 相机系统能力（预留）
 │   ├── media/                  # GIF 编码、视频信息与抽帧
 │   ├── image/                  # 图像处理引擎：BitmapLoader、BitmapSplitter、EffectRenderer
-│   ├── sensor/                 # 传感器（预留）
+│   ├── sensor/                 # 设备方向（横竖持握，界面文字随之旋转）与环境光传感器
 │   └── storage/                # 应用私有目录（LumaFileStore）、MediaStore 导出、FileProvider
 ├── service/                    # 独立系统服务
 │   └── worker/                 # WorkManager 后台创作调度与进度回写

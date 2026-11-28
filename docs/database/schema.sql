@@ -103,7 +103,7 @@ CREATE TABLE creative_work (
   camera_config_snapshot_json TEXT NOT NULL DEFAULT '{}',
   -- Type-specific parameters such as GIF trim/speed or split layout, stored as JSON text.
   parameters_json TEXT NOT NULL DEFAULT '{}',
-  -- Last processing error shown to the user; null unless processing failed.
+  -- Last processing error as a language-neutral code (e.g. NO_PERSON) the UI localizes; null unless failed.
   error_message TEXT,
   -- Number of processing attempts, incremented when the user retries.
   attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
