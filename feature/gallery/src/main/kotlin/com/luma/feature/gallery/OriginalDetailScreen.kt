@@ -29,7 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import com.luma.core.data.LumaGraph
+import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.DarkCameraSurface
 import com.luma.core.designsystem.LocalLumaToast
 import com.luma.core.designsystem.LocalMedia
@@ -39,7 +39,7 @@ import com.luma.core.designsystem.LumaIconButton
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.PrimaryPillButton
-import com.luma.core.model.MediaAsset
+import com.luma.core.model.media.MediaAsset
 import kotlinx.coroutines.launch
 
 /** Original photo detail with the works derived from it. Deleting is blocked while works reference it. */

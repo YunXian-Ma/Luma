@@ -11,6 +11,7 @@ dependencies {
     api(project(":core:database"))
     api(project(":core:storage"))
     api(project(":core:media"))
+    api(project(":core:image"))
     api(project(":core:common"))
     implementation(libs.kotlinx.serialization.json)
 }

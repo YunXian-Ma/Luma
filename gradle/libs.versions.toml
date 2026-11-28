@@ -1,8 +1,8 @@
 # Versions resolved on 2026-11-27 against Google Maven / Maven Central / local Gradle cache.
-# AGP 9.5.2 + Gradle 9.6.0 + Kotlin 2.2.10 is the combination verified to build in this workspace.
+# AGP 9.5.2 + Gradle 9.6.0 + Kotlin 2.4.10 (required by Compose 1.12 / Coil 3.6 binaries); compileSdk 37.
 [versions]
 agp = "9.5.2"
-kotlin = "2.2.10"
+kotlin = "2.4.10"
 composeBom = "2026.02.01"
 navigationCompose = "2.10.2"
 lifecycle = "2.10.0"

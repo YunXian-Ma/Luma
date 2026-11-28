@@ -1,0 +1,14 @@
+plugins {
+    id("luma.android.library")
+}
+
+android {
+    namespace = "com.luma.core.image"
+}
+
+dependencies {
+    api(project(":core:model"))
+    implementation(project(":core:common"))
+    implementation(libs.androidx.core.ktx)
+    implementation("androidx.exifinterface:exifinterface:1.4.1")
+}

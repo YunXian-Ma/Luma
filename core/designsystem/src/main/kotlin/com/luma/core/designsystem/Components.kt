@@ -33,8 +33,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import com.luma.core.model.MediaAsset
-import com.luma.core.model.MediaKind
+import com.luma.core.model.media.MediaAsset
+import com.luma.core.model.media.MediaKind
 import java.io.File
 
 /** Blue status dot; pulses while a task is processing, steady when unread. */

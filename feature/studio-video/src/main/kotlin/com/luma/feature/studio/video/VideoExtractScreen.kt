@@ -18,7 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.luma.core.data.LumaGraph
+import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.AssetPickerGrid
 import com.luma.core.designsystem.LightGallerySurface
 import com.luma.core.designsystem.LocalLumaToast
@@ -28,8 +28,8 @@ import com.luma.core.designsystem.LumaIconButton
 import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.PrimaryPillButton
 import com.luma.core.designsystem.SectionTitle
-import com.luma.core.model.FrameParams
-import com.luma.core.model.MediaKind
+import com.luma.core.model.media.MediaKind
+import com.luma.core.model.work.FrameParams
 import kotlinx.coroutines.launch
 
 private val INTERVALS = listOf(500L, 1000L, 2000L)

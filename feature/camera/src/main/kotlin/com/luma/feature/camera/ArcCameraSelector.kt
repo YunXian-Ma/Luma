@@ -1,126 +1,275 @@
 package com.luma.feature.camera
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.zIndex
 import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaDims
 import com.luma.core.designsystem.LumaShapes
-import com.luma.core.designsystem.LumaType
-import com.luma.core.model.CameraKind
-import com.luma.core.model.CameraProfile
-import kotlinx.coroutines.launch
+import com.luma.core.model.camera.CameraProfile
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val STEP_DEG = 15f
 private const val RADIUS_DP = 300f
+private const val DROP = 0.95f
+private const val DRAG_DP_PER_ITEM = 80f
+private const val LONG_PRESS_MS = 450L
+private const val MIN_OFFSET = -0.35f
+private const val MAX_OFFSET_MARGIN = 0.65f
+
+/** Distance from the top of the selector area to the arc's centre line (half the active disc). */
+val ArcCenterY: Dp = LumaDims.ArcActiveOuter / 2
+
+private enum class Outcome { Up, Drag, Cancel }
 
 /**
- * Arc-shaped camera dial: items sit on a circle (R=300dp, 15 degree step). Dragging moves a
- * fractional position that springs to the nearest item on release; tapping a side item centres it.
+ * Prototype camera dial (`#arc`): items sit on a 300dp circle at 15 degree steps and the centred
+ * item grows into the shutter. Drag moves a fractional offset that eases to the nearest item on
+ * release; tap a side item to centre it, tap the shutter to shoot, hold it to record.
+ * The area's top edge must sit [ArcCenterY] above the arc centre line.
  */
 @Composable
 fun ArcCameraSelector(
     cameras: List<CameraProfile>,
     selectedIndex: Int,
+    recording: Boolean,
     onSelect: (Int) -> Unit,
+    onFocusChange: (index: Int, dragging: Boolean) -> Unit,
+    onShutterTap: () -> Unit,
+    onShutterLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-    val position = remember { Animatable(selectedIndex.toFloat()) }
-    val radiusPx = with(density) { RADIUS_DP.dp.toPx() }
-    val stepPx = (radiusPx * Math.toRadians(STEP_DEG.toDouble())).toFloat()
+    var pos by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    val currentSelected by rememberUpdatedState(selectedIndex)
+    val currentRecording by rememberUpdatedState(recording)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnFocus by rememberUpdatedState(onFocusChange)
+    val currentTap by rememberUpdatedState(onShutterTap)
+    val currentLong by rememberUpdatedState(onShutterLongPress)
+    val touchSlop = LocalViewConfiguration.current.touchSlop
 
-    LaunchedEffect(selectedIndex) {
-        if (abs(position.value - selectedIndex) > 0.001f) {
-            position.animateTo(selectedIndex.toFloat(), spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+    LaunchedEffect(selectedIndex, dragging) {
+        if (!dragging) {
+            animate(pos, selectedIndex.toFloat(), animationSpec = tween(450, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))) { v, _ -> pos = v }
         }
     }
 
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(150.dp)
-            .pointerInput(cameras.size) {
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        val target = position.value.roundToInt().coerceIn(0, (cameras.size - 1).coerceAtLeast(0))
-                        onSelect(target)
-                        scope.launch { position.animateTo(target.toFloat(), spring(Spring.DampingRatioMediumBouncy)) }
-                    },
-                ) { change, drag ->
-                    change.consume()
-                    val next = (position.value - drag / stepPx).coerceIn(-0.4f, cameras.size - 0.6f)
-                    scope.launch { position.snapTo(next) }
+    BoxWithConstraints(
+        modifier.pointerInput(cameras.size) {
+            val radius = RADIUS_DP.dp.toPx()
+            val dragPx = DRAG_DP_PER_ITEM.dp.toPx()
+            val centerY = ArcCenterY.toPx()
+            val maxOffset = cameras.size - MAX_OFFSET_MARGIN
+
+            fun hitIndex(p: Offset): Int? {
+                var best: Int? = null
+                var bestDist = Float.MAX_VALUE
+                for (i in cameras.indices) {
+                    val d = i - pos
+                    if (abs(d) > 4f) continue
+                    val a = Math.toRadians((d * STEP_DEG).toDouble())
+                    val cx = size.width / 2f + (sin(a) * radius).toFloat()
+                    val cy = centerY + ((1 - cos(a)) * radius * DROP).toFloat()
+                    val scale = 1f - min(abs(d), 3f) * 0.13f
+                    val r = (if (abs(d) < 0.5f) LumaDims.ArcActiveOuter else LumaDims.ArcItem).toPx() / 2f * scale
+                    val dist = hypot(p.x - cx, p.y - cy)
+                    if (dist <= r && dist < bestDist) {
+                        best = i
+                        bestDist = dist
+                    }
                 }
-            },
-        contentAlignment = Alignment.TopCenter,
+                return best
+            }
+
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val hit = hitIndex(down.position)
+                val onShutter = hit != null && hit == currentSelected
+                val startPos = pos
+                val canLongPress = onShutter && !currentRecording
+
+                val outcome = withTimeoutOrNull(if (canLongPress) LONG_PRESS_MS else Long.MAX_VALUE) {
+                    var result: Outcome? = null
+                    while (result == null) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                        result = when {
+                            change == null -> Outcome.Cancel
+                            !change.pressed -> Outcome.Up
+                            abs(change.position.x - down.position.x) > touchSlop -> Outcome.Drag
+                            else -> null
+                        }
+                    }
+                    result
+                }
+
+                when (outcome) {
+                    // Timed out while still pressed on the shutter: long press starts recording.
+                    null -> {
+                        currentLong()
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) break
+                        }
+                    }
+                    Outcome.Up -> if (onShutter) currentTap() else hit?.let { currentOnSelect(it) }
+                    Outcome.Drag -> {
+                        dragging = true
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) break
+                            change.consume()
+                            val dx = change.position.x - down.position.x
+                            pos = (startPos - dx / dragPx).coerceIn(MIN_OFFSET, maxOffset)
+                            currentOnFocus(pos.roundToInt().coerceIn(0, cameras.lastIndex), true)
+                        }
+                        val target = pos.roundToInt().coerceIn(0, (cameras.size - 1).coerceAtLeast(0))
+                        dragging = false
+                        currentOnSelect(target)
+                        currentOnFocus(target, false)
+                    }
+                    Outcome.Cancel -> Unit
+                }
+            }
+        },
     ) {
+        val radiusPx = with(LocalDensity.current) { RADIUS_DP.dp.toPx() }
+        val originX = maxWidth / 2 - LumaDims.ArcActiveOuter / 2
         cameras.forEachIndexed { i, cam ->
-            val d = i - position.value
-            val ad = minOf(abs(d), 3f)
-            if (abs(d) > 4f) return@forEachIndexed
-            val a = Math.toRadians((d * STEP_DEG).toDouble())
-            val xPx = (sin(a) * radiusPx).toFloat()
-            val yPx = ((1 - cos(a)) * radiusPx * 0.95).toFloat()
-            val isCenter = i == selectedIndex && abs(d) < 0.5f
-            val itemDp = if (isCenter) LumaDims.ArcActiveOuter else LumaDims.ArcItem
-            Box(
-                Modifier
-                    .offset { IntOffset((xPx - itemDp.toPx() / 2).roundToInt(), (yPx + 20.dp.toPx()).roundToInt()) }
-                    .size(itemDp)
-                    .scale(1f - ad * 0.13f)
-                    .alpha(1f - ad * 0.28f)
-                    .clip(LumaShapes.Circle)
-                    .background(if (isCenter) LumaColors.ActiveRingGlass else Color.Transparent)
-                    .clickable(enabled = !isCenter) { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .size(if (isCenter) LumaDims.ArcActiveCore else LumaDims.ArcItem)
-                        .clip(LumaShapes.Circle)
-                        .background(LumaColors.CamItemBg)
-                        .border(1.5.dp, LumaColors.CamBorder, LumaShapes.Circle),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = cam.name.take(2), style = LumaType.Button, color = badgeColor(cam))
-                }
+            val d = i - pos
+            if (abs(d) > 4.5f) return@forEachIndexed
+            key(cam.id) {
+                ArcItem(
+                    camera = cam,
+                    d = d,
+                    radiusPx = radiusPx,
+                    recording = recording,
+                    modifier = Modifier.offset(originX, ArcCenterY - LumaDims.ArcActiveOuter / 2),
+                )
             }
         }
     }
 }
 
-internal fun badgeColor(cam: CameraProfile): Color = when (cam.kind) {
-    CameraKind.STANDARD -> LumaColors.IdWhite
-    CameraKind.EFFECT -> LumaColors.IdBlue
-    else -> LumaColors.IdRed
+@Composable
+private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording: Boolean, modifier: Modifier) {
+    val ad = min(abs(d), 3f)
+    val active = abs(d) < 0.5f
+    val t by animateFloatAsState(if (active) 1f else 0f, tween(300), label = "arcActive")
+    val a = Math.toRadians((d * STEP_DEG).toDouble())
+    val outer = lerp(LumaDims.ArcItem, LumaDims.ArcActiveOuter, t)
+
+    Box(
+        modifier
+            .size(LumaDims.ArcActiveOuter)
+            .zIndex(10f - (ad * 3).roundToInt())
+            .graphicsLayer {
+                translationX = (sin(a) * radiusPx).toFloat()
+                translationY = ((1 - cos(a)) * radiusPx * DROP).toFloat()
+                rotationZ = d * STEP_DEG
+                val s = 1f - ad * 0.13f
+                scaleX = s
+                scaleY = s
+                this.alpha = 1f - ad * 0.28f
+            }
+            .semantics { contentDescription = camera.name },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(outer)
+                .shadow(8.dp, LumaShapes.Circle, clip = false, ambientColor = Color.Black.copy(alpha = 0.42f), spotColor = Color.Black.copy(alpha = 0.42f))
+                .clip(LumaShapes.Circle)
+                .background(lerp(LumaColors.CamItemBg, LumaColors.ActiveRingGlass, t))
+                .border(1.dp, lerp(LumaColors.CamBorder, Color.White.copy(alpha = 0.54f), t), LumaShapes.Circle),
+        ) {
+            CameraCover(camera, Modifier.size(outer).alpha(1f - t))
+        }
+        if (t > 0.01f) ShutterFace(recording = recording, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
+    }
+}
+
+/** White core, bezel ring and recording dot drawn over the active (centre) dial item. */
+@Composable
+private fun ShutterFace(recording: Boolean, modifier: Modifier) {
+    val pulse by rememberInfiniteTransition(label = "recPulse")
+        .animateFloat(1f, 0.35f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "recPulseAlpha")
+    Box(modifier) {
+        Canvas(Modifier.size(LumaDims.ArcActiveOuter)) {
+            val c = center
+            val coreD = LumaDims.ArcActiveCore.toPx()
+            val coreR = coreD / 2
+            val ringOuterR = LumaDims.ArcActiveRing.toPx() / 2
+            val ringW = 5.dp.toPx()
+            drawCircle(Color.Black.copy(alpha = 0.14f), coreR + 1.dp.toPx(), c + Offset(0f, 1.dp.toPx()))
+            // CSS: radial-gradient(circle at 34% 28%, #fff 0, #fff 66%, #e7e9ec 100%)
+            val coreBrush = Brush.radialGradient(
+                colorStops = arrayOf(0f to Color.White, 0.66f to Color.White, 1f to LumaColors.ShutterBottom),
+                center = c + Offset(-0.16f * coreD, -0.22f * coreD),
+                radius = 0.976f * coreD,
+            )
+            drawCircle(coreBrush, coreR, c)
+            drawCircle(Color.Black.copy(alpha = 0.58f), ringOuterR + 1.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+            val ringColor = if (recording) LumaColors.RecordRed.copy(alpha = pulse) else Color(0xEBEFF2F6)
+            drawCircle(ringColor, ringOuterR - ringW / 2, c, style = Stroke(ringW))
+        }
+        if (recording) {
+            Box(
+                Modifier
+                    .offset(76.dp, 14.dp)
+                    .size(7.dp)
+                    .shadow(7.dp, LumaShapes.Circle, clip = false, ambientColor = LumaColors.RecordGlowRed, spotColor = LumaColors.RecordGlowRed)
+                    .background(LumaColors.RecordGlowRed, LumaShapes.Circle),
+            )
+        }
+    }
 }

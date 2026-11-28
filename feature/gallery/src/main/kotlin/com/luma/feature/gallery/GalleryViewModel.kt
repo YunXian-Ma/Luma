@@ -5,10 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.luma.core.common.LumaResult
-import com.luma.core.data.LumaGraph
-import com.luma.core.model.AssetWithWorkCount
-import com.luma.core.model.CameraProfile
-import com.luma.core.model.WorkWithAssets
+import com.luma.core.data.di.LumaGraph
+import com.luma.core.model.camera.CameraProfile
+import com.luma.core.model.media.AssetWithWorkCount
+import com.luma.core.model.work.WorkWithAssets
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn

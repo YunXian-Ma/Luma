@@ -20,7 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.luma.core.data.LumaGraph
+import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.AssetPickerGrid
 import com.luma.core.designsystem.LightGallerySurface
 import com.luma.core.designsystem.LocalLumaToast
@@ -30,8 +30,8 @@ import com.luma.core.designsystem.LumaIconButton
 import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.PrimaryPillButton
 import com.luma.core.designsystem.SectionTitle
-import com.luma.core.model.MediaKind
-import com.luma.core.model.SplitParams
+import com.luma.core.model.media.MediaKind
+import com.luma.core.model.work.SplitParams
 import kotlinx.coroutines.launch
 
 /** Choose an image and a rows x columns grid (1..9 each); the work is enqueued and the reveal opens for it. */

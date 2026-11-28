@@ -30,7 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.luma.core.data.LumaGraph
+import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.EmptyHint
 import com.luma.core.designsystem.LightGallerySurface
 import com.luma.core.designsystem.LocalLumaToast
@@ -42,10 +42,10 @@ import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.SectionTitle
 import com.luma.core.designsystem.StatusDot
-import com.luma.core.model.MediaAsset
-import com.luma.core.model.WorkKind
-import com.luma.core.model.WorkStatus
-import com.luma.core.model.WorkWithAssets
+import com.luma.core.model.media.MediaAsset
+import com.luma.core.model.work.WorkKind
+import com.luma.core.model.work.WorkStatus
+import com.luma.core.model.work.WorkWithAssets
 
 /** Gallery home: recent originals, works, make entries. All navigation is delegated to :app. */
 @Composable

@@ -9,7 +9,7 @@ const val LUMA_COMPILE_SDK = 37
 const val LUMA_MIN_SDK = 26
 const val LUMA_TARGET_SDK = 35
 
-val Project.libs: VersionCatalog
+val Project.versionCatalog: VersionCatalog
     get() = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
 /** Shared SDK / Java level for every Android module. */

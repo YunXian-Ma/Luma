@@ -40,9 +40,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.luma.core.ads.RewardedExportGate
 import com.luma.core.common.LumaResult
-import com.luma.core.data.LumaGraph
+import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.DarkCameraSurface
 import com.luma.core.designsystem.LocalLumaToast
 import com.luma.core.designsystem.LocalMedia
@@ -52,8 +51,9 @@ import com.luma.core.designsystem.LumaIconButton
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.PrimaryPillButton
-import com.luma.core.model.WorkKind
-import com.luma.core.model.WorkWithAssets
+import com.luma.core.model.work.WorkKind
+import com.luma.core.model.work.WorkWithAssets
+import com.luma.service.ads.RewardedExportGate
 import kotlinx.coroutines.launch
 
 private const val SCAN_MS = 1500

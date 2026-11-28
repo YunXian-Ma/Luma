@@ -12,8 +12,8 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
             configureAndroidCommon(this)
         }
         dependencies {
-            add("implementation", libs.findLibrary("kotlinx-coroutines-android").get())
-            add("testImplementation", libs.findLibrary("junit").get())
+            add("implementation", versionCatalog.findLibrary("kotlinx-coroutines-android").get())
+            add("testImplementation", versionCatalog.findLibrary("junit").get())
         }
     }
 }

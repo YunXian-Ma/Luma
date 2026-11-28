@@ -27,7 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.luma.core.common.LumaResult
-import com.luma.core.data.LumaGraph
+import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.LightGallerySurface
 import com.luma.core.designsystem.LocalLumaToast
 import com.luma.core.designsystem.LumaColors
@@ -37,8 +37,8 @@ import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.PrimaryPillButton
 import com.luma.core.designsystem.SectionTitle
-import com.luma.core.model.CameraKind
 import com.luma.core.model.Limits
+import com.luma.core.model.camera.CameraKind
 import kotlinx.coroutines.launch
 
 /** Custom camera: pick a built-in base, name it. The AI prompt is stored but AI cameras stay disabled in V1.0. */

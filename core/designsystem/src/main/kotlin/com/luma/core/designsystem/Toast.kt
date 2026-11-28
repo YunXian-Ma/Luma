@@ -15,7 +15,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.delay
 
 /** Lightweight in-app toast matching the prototype's white pill. */
@@ -47,11 +52,12 @@ internal fun ToastOverlay(state: ToastState) {
         AnimatedVisibility(visible = state.message != null, enter = fadeIn(), exit = fadeOut()) {
             Text(
                 text = state.message.orEmpty(),
-                style = LumaType.Button,
+                style = LumaType.Button.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal),
                 color = LumaColors.InkLight,
                 modifier = Modifier
-                    .background(LumaColors.SurfaceLight, LumaShapes.Pill)
-                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                    .shadow(12.dp, RoundedCornerShape(14.dp), ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.18f))
+                    .background(LumaColors.SurfaceLight, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
     }

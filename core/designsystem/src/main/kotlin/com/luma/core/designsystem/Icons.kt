@@ -23,7 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-enum class LumaIcon { Gallery, More, Flip, Flash, FlashOff, Plus, Minus, Close, Back, Share, Save, Grid, Add, Play, Retry, Check }
+enum class LumaIcon { Gallery, Photo, More, Flip, Flash, FlashOff, Plus, Minus, Close, Back, Share, Save, Grid, Add, Play, Retry, Check }
 
 /** Small stroke icon set drawn on Canvas so the app needs no icon font or extra dependency. */
 @Composable
@@ -43,22 +43,34 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
                 drawRoundRect(tint, Offset(w * 0.12f, h * 0.54f), Size(r, r), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), stroke)
                 drawRoundRect(tint, Offset(w * 0.54f, h * 0.54f), Size(r, r), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), stroke)
             }
+            LumaIcon.Photo -> {
+                // Prototype camera-page gallery icon: rounded frame, sun, hill line (24-unit grid).
+                val u = w / 24f
+                drawRoundRect(tint, Offset(3 * u, 4 * u), Size(18 * u, 16 * u), androidx.compose.ui.geometry.CornerRadius(3 * u), Stroke(width = 1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawCircle(tint, 2 * u, Offset(9 * u, 10 * u), style = Stroke(width = 1.8f * u))
+                drawPath(
+                    Path().apply { moveTo(21 * u, 16 * u); relativeLineTo(-5 * u, -5 * u); relativeLineTo(-8 * u, 8 * u) },
+                    tint, style = Stroke(width = 1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
             LumaIcon.More -> listOf(0.2f, 0.5f, 0.8f).forEach { drawCircle(tint, w * 0.075f, Offset(w * it, h * 0.5f)) }
             LumaIcon.Flip -> {
+                val u = w / 24f
                 val p = Path().apply {
-                    moveTo(w * 0.15f, h * 0.4f); lineTo(w * 0.15f, h * 0.3f); quadraticTo(w * 0.15f, h * 0.2f, w * 0.25f, h * 0.2f); lineTo(w * 0.8f, h * 0.2f)
-                    moveTo(w * 0.68f, h * 0.08f); lineTo(w * 0.82f, h * 0.2f); lineTo(w * 0.68f, h * 0.32f)
-                    moveTo(w * 0.85f, h * 0.6f); lineTo(w * 0.85f, h * 0.7f); quadraticTo(w * 0.85f, h * 0.8f, w * 0.75f, h * 0.8f); lineTo(w * 0.2f, h * 0.8f)
-                    moveTo(w * 0.32f, h * 0.68f); lineTo(w * 0.18f, h * 0.8f); lineTo(w * 0.32f, h * 0.92f)
+                    moveTo(7 * u, 7 * u); relativeLineTo(10 * u, 0f); relativeLineTo(-2.5f * u, -2.5f * u)
+                    moveTo(17 * u, 17 * u); relativeLineTo(-10 * u, 0f); relativeLineTo(2.5f * u, 2.5f * u)
+                    moveTo(19 * u, 7 * u); quadraticTo(20.1f * u, 8.2f * u, 20 * u, 10 * u)
+                    moveTo(5 * u, 17 * u); quadraticTo(3.9f * u, 15.8f * u, 4 * u, 14 * u)
                 }
-                drawPath(p, tint, style = stroke)
+                drawPath(p, tint, style = Stroke(width = 1.7f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             LumaIcon.Flash, LumaIcon.FlashOff -> {
+                val u = w / 24f
                 val p = Path().apply {
-                    moveTo(w * 0.58f, h * 0.06f); lineTo(w * 0.24f, h * 0.55f); lineTo(w * 0.48f, h * 0.55f)
-                    lineTo(w * 0.42f, h * 0.94f); lineTo(w * 0.76f, h * 0.43f); lineTo(w * 0.52f, h * 0.43f); close()
+                    moveTo(13 * u, 2 * u); lineTo(4 * u, 14 * u); relativeLineTo(7 * u, 0f)
+                    relativeLineTo(-1 * u, 8 * u); relativeLineTo(10 * u, -13 * u); relativeLineTo(-7 * u, 0f); close()
                 }
-                drawPath(p, tint, style = if (icon == LumaIcon.Flash) androidx.compose.ui.graphics.drawscope.Fill else stroke)
+                drawPath(p, tint, style = Stroke(width = 1.7f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             LumaIcon.Plus, LumaIcon.Add -> { line(0.5f, 0.2f, 0.5f, 0.8f); line(0.2f, 0.5f, 0.8f, 0.5f) }
             LumaIcon.Minus -> line(0.2f, 0.5f, 0.8f, 0.5f)

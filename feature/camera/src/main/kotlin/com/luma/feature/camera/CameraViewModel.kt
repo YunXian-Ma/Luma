@@ -4,17 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.luma.core.common.LumaResult
-import com.luma.core.data.LumaGraph
-import com.luma.core.model.CameraProfile
-import com.luma.core.model.GalleryBadge
+import com.luma.core.data.di.LumaGraph
+import com.luma.core.model.camera.CameraProfile
+import com.luma.core.model.work.GalleryBadge
 import com.luma.core.storage.StoreDir
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.File
 
 class CameraViewModel(private val graph: LumaGraph) : ViewModel() {
     val cameras: StateFlow<List<CameraProfile>> =

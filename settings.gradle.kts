@@ -1,6 +1,9 @@
 pluginManagement {
     includeBuild("build-logic")
     repositories {
+        maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven.aliyun.com/repository/gradle-plugin")
+        maven("https://maven.aliyun.com/repository/public")
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -9,6 +12,8 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven.aliyun.com/repository/public")
         google()
         mavenCentral()
     }
@@ -24,9 +29,11 @@ include(
     ":core:database",
     ":core:storage",
     ":core:data",
+    ":core:ui",
+    ":core:camera",
     ":core:media",
-    ":core:worker",
-    ":core:ads",
+    ":core:image",
+    ":core:sensor",
 )
 include(
     ":feature:camera",
@@ -35,4 +42,8 @@ include(
     ":feature:studio-splitter",
     ":feature:studio-gif",
     ":feature:studio-video",
+)
+include(
+    ":service:worker",
+    ":service:ads",
 )

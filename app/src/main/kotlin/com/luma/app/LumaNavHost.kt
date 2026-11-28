@@ -6,6 +6,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.luma.core.model.work.WorkKind
 import com.luma.feature.camera.CameraScreen
 import com.luma.feature.gallery.CreateCameraScreen
 import com.luma.feature.gallery.GalleryScreen
@@ -14,7 +15,6 @@ import com.luma.feature.reveal.RevealScreen
 import com.luma.feature.studio.gif.GifStudioScreen
 import com.luma.feature.studio.splitter.SplitterScreen
 import com.luma.feature.studio.video.VideoExtractScreen
-import com.luma.core.model.WorkKind
 
 private object Routes {
     const val CAMERA = "camera"

@@ -7,5 +7,5 @@ android {
 }
 
 dependencies {
-    implementation(project(":core:ads"))
+    implementation(project(":service:ads"))
 }
