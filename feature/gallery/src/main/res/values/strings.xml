@@ -13,6 +13,16 @@
     <string name="set_delete_title">Delete this set?</string>
     <string name="set_delete_body">The original and everything made from it will be gone.</string>
     <string name="set_added_to_album">Added to %1$s</string>
+    <string name="set_share">Share</string>
+    <string name="set_share_save">Save to photos</string>
+    <string name="set_share_to">Share to…</string>
+    <string name="set_saved">Saved to your photos</string>
+    <string name="set_save_failed">Couldn\'t save: %1$s</string>
+    <string name="set_deleted">Deleted</string>
+    <string name="set_undo">Undo</string>
+    <string name="set_recreating">Making your %1$s…</string>
+    <string name="set_swipe_hint">Swipe up to delete</string>
+    <string name="set_play">Play</string>
     <string name="album_create_title">New album</string>
     <string name="album_rename_title">Rename album</string>
     <string name="album_name_hint">Album name</string>

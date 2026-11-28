@@ -13,6 +13,16 @@
     <string name="set_delete_title">删除这一组？</string>
     <string name="set_delete_body">原图和由它生成的所有照片都会被删除。</string>
     <string name="set_added_to_album">已加入「%1$s」</string>
+    <string name="set_share">分享</string>
+    <string name="set_share_save">保存到相册</string>
+    <string name="set_share_to">分享到…</string>
+    <string name="set_saved">已保存到相册</string>
+    <string name="set_save_failed">保存失败：%1$s</string>
+    <string name="set_deleted">已删除</string>
+    <string name="set_undo">撤销</string>
+    <string name="set_recreating">正在生成「%1$s」…</string>
+    <string name="set_swipe_hint">上滑删除</string>
+    <string name="set_play">播放</string>
     <string name="album_create_title">新建相册</string>
     <string name="album_rename_title">重命名相册</string>
     <string name="album_name_hint">相册名称</string>

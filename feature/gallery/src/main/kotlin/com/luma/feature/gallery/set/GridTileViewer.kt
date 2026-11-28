@@ -1,0 +1,45 @@
+package com.luma.feature.gallery.set
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.luma.core.designsystem.LocalMedia
+import com.luma.core.designsystem.LumaIcon
+import com.luma.core.designsystem.LumaIconButton
+import java.io.File
+import java.util.Locale
+import com.luma.core.ui.R as UiR
+
+/** Full-screen swipe through the tiles of a grid, starting at [start]. */
+@Composable
+internal fun GridTileViewer(tiles: List<File>, start: Int, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val pager = rememberPagerState(initialPage = start, pageCount = { tiles.size })
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+                LocalMedia(tiles[page], Modifier.fillMaxSize(), ContentScale.Fit)
+            }
+            LumaIconButton(LumaIcon.Close, stringResource(UiR.string.action_close), onClose, Modifier.statusBarsPadding().padding(16.dp))
+            Text(
+                String.format(Locale.US, "%d / %d", pager.currentPage + 1, tiles.size),
+                color = Color.White, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 26.dp),
+            )
+        }
+    }
+}
