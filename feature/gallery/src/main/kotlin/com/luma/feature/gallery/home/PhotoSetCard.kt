@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.luma.core.designsystem.BusyBadge
 import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalMedia
+import com.luma.core.designsystem.LumaIcon
+import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.NewBadge
 import com.luma.core.designsystem.StickerImage
@@ -63,6 +66,8 @@ internal fun PhotoSetCard(
     swayPhase: Int,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    selecting: Boolean = false,
+    selected: Boolean = false,
 ) {
     val palette = LocalLumaPalette.current
     val sway by rememberInfiniteTransition(label = "sway").animateFloat(
@@ -74,7 +79,10 @@ internal fun PhotoSetCard(
     val tiles: List<MediaAsset?> = summary.previews.ifEmpty { listOf(null) }
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(TileHeight + Step * 2 + 24.dp)
-            .graphicsLayer { rotationZ = sway }
+            .graphicsLayer {
+                rotationZ = if (selecting) 0f else sway
+                alpha = if (selecting && !selected) 0.7f else 1f
+            }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         val tileWidth = maxWidth - Step * 2
@@ -127,5 +135,18 @@ internal fun PhotoSetCard(
             fontSize = 12.sp,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 4.dp),
         )
+        if (selecting) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .size(26.dp)
+                    .background(if (selected) palette.accent else palette.card.copy(alpha = 0.85f), CircleShape)
+                    .border(2.dp, if (selected) palette.card else palette.mute, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) LumaIconGlyph(LumaIcon.Check, Color.White, size = 16.dp)
+            }
+        }
     }
 }
