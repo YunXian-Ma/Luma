@@ -168,7 +168,7 @@ erDiagram
 - **Keys:** 主键 `photo_set_id`。
 - **Relationships:** 通过 `photo_set_id` 逻辑关联多条 `media_asset` 与 `creative_work`；通过 `album_photo_set` 被相册收录。
 - **Indexes:** `idx_photo_set_activity`：图库网格按最近活动倒序。
-- **Notes:** v2 → v3 迁移时每张相机/选择器原图开启一个集合，集合 id 复用原图的 `media_asset_id`；输入已丢失的作品单独成集，id 为 `1000000000 + creative_work_id`。
+- **Notes:** v2 → v3 迁移时每张相机/选择器原图开启一个集合，集合 id 复用原图的 `media_asset_id`；作品沿第一张输入（position 最小）逐级回溯到产出该图的作品，直到某张原图，归入该原图的集合（任意层级）；回溯不到现存原图的作品单独成集，id 为 `1000000000 + creative_work_id`。
 
 ### `album`（相册）
 

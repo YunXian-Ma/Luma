@@ -88,21 +88,35 @@ internal object Migrations {
                SELECT media_asset_id, media_asset_id, media_asset_id, created_at, created_at
                FROM media_asset WHERE origin_kind IN (0, 1)""",
             "UPDATE media_asset SET photo_set_id = media_asset_id WHERE origin_kind IN (0, 1)",
-            // Works join the set of their first input; run twice so works fed by another work's output resolve too.
+            // Works join the set of the original their first input leads back to: an output used as input
+            // is followed to the work that produced it, repeatedly, until a camera/picker original is reached.
+            "CREATE TEMP TABLE work_root (creative_work_id INTEGER PRIMARY KEY, photo_set_id INTEGER NOT NULL)",
+            """INSERT INTO temp.work_root (creative_work_id, photo_set_id)
+               WITH RECURSIVE
+                 first_input (creative_work_id, media_asset_id) AS (
+                   SELECT w.creative_work_id, (
+                     SELECT l.media_asset_id FROM creative_work_asset l
+                     WHERE l.creative_work_id = w.creative_work_id AND l.asset_role = 1
+                     ORDER BY l.position, l.media_asset_id LIMIT 1)
+                   FROM creative_work w
+                 ),
+                 chain (creative_work_id, media_asset_id, depth) AS (
+                   SELECT creative_work_id, media_asset_id, 0 FROM first_input
+                   UNION
+                   SELECT c.creative_work_id, f.media_asset_id, c.depth + 1
+                   FROM chain c
+                   JOIN media_asset m ON m.media_asset_id = c.media_asset_id AND m.origin_kind NOT IN (0, 1)
+                   JOIN first_input f ON f.creative_work_id = (
+                     SELECT l.creative_work_id FROM creative_work_asset l
+                     WHERE l.media_asset_id = c.media_asset_id AND l.asset_role = 2
+                     ORDER BY l.creative_work_id LIMIT 1)
+                   WHERE c.depth < 100
+                 )
+               SELECT c.creative_work_id, m.media_asset_id
+               FROM chain c JOIN media_asset m ON m.media_asset_id = c.media_asset_id AND m.origin_kind IN (0, 1)""",
             """UPDATE creative_work SET photo_set_id = (
-                 SELECT m.photo_set_id FROM creative_work_asset l JOIN media_asset m ON m.media_asset_id = l.media_asset_id
-                 WHERE l.creative_work_id = creative_work.creative_work_id AND l.asset_role = 1
-                 ORDER BY l.position LIMIT 1)
-               WHERE photo_set_id IS NULL""",
-            """UPDATE media_asset SET photo_set_id = (
-                 SELECT w.photo_set_id FROM creative_work_asset l JOIN creative_work w ON w.creative_work_id = l.creative_work_id
-                 WHERE l.media_asset_id = media_asset.media_asset_id AND l.asset_role = 2 AND w.photo_set_id IS NOT NULL LIMIT 1)
-               WHERE photo_set_id IS NULL""",
-            """UPDATE creative_work SET photo_set_id = (
-                 SELECT m.photo_set_id FROM creative_work_asset l JOIN media_asset m ON m.media_asset_id = l.media_asset_id
-                 WHERE l.creative_work_id = creative_work.creative_work_id AND l.asset_role = 1
-                 ORDER BY l.position LIMIT 1)
-               WHERE photo_set_id IS NULL""",
+                 SELECT r.photo_set_id FROM temp.work_root r WHERE r.creative_work_id = creative_work.creative_work_id)""",
+            "DROP TABLE temp.work_root",
             // Works whose input is gone keep a set of their own.
             """INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, last_activity_at, created_at)
                SELECT 1000000000 + creative_work_id, NULL, NULL, created_at, created_at
