@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 3L
+    const val CURRENT_VERSION = 4L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -149,6 +149,20 @@ internal object Migrations {
                JOIN album a ON a.album_key = p.style_key
                WHERE w.status = 2 AND w.photo_set_id IS NOT NULL
                GROUP BY a.album_id, w.photo_set_id""",
+        ),
+        // v3 -> v4: official style albums removed; every set belongs to at most one user album.
+        3L to listOf(
+            "DELETE FROM album_photo_set WHERE album_id IN (SELECT album_id FROM album WHERE album_origin = 0)",
+            "DELETE FROM album WHERE album_origin = 0",
+            // Keep only the newest membership of each set: latest added_at, then the higher album_id.
+            """DELETE FROM album_photo_set WHERE EXISTS (
+                 SELECT 1 FROM album_photo_set n
+                 WHERE n.photo_set_id = album_photo_set.photo_set_id
+                   AND (n.added_at > album_photo_set.added_at
+                        OR (n.added_at = album_photo_set.added_at AND n.album_id > album_photo_set.album_id)))""",
+            "DROP INDEX idx_album_photo_set_set",
+            "CREATE UNIQUE INDEX idx_album_photo_set_one ON album_photo_set (photo_set_id)",
+            "ALTER TABLE camera_profile DROP COLUMN style_key",
         ),
     )
 }

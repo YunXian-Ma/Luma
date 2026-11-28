@@ -38,8 +38,8 @@ class CreativeWorkDao(private val db: LumaDatabase) {
     }
 
     /**
-     * Replaces the outputs, marks the work completed, files the outputs into the work's set,
-     * bumps the set to the top and adds it to the camera's official album, all in one transaction.
+     * Replaces the outputs, marks the work completed, files the outputs into the work's set and
+     * bumps the set to the top, all in one transaction.
      * Returns false (and links nothing) when the work no longer exists, e.g. it was deleted while processing.
      */
     suspend fun complete(workId: Long, outputs: List<Long>): Boolean = db.write { c ->
@@ -54,14 +54,6 @@ class CreativeWorkDao(private val db: LumaDatabase) {
             ?: return@write true
         outputs.forEach { c.run("UPDATE media_asset SET photo_set_id = ? WHERE media_asset_id = ?", listOf(setId, it)) }
         c.touchSet(setId)
-        c.run(
-            """INSERT OR IGNORE INTO album_photo_set (album_id, photo_set_id, added_at)
-               SELECT a.album_id, w.photo_set_id, $NOW_SQL FROM creative_work w
-               JOIN camera_profile p ON p.camera_profile_id = w.camera_profile_id
-               JOIN album a ON a.album_key = p.style_key
-               WHERE w.creative_work_id = ?""",
-            listOf(workId),
-        )
         c.refreshSet(setId)
         true
     }

@@ -78,8 +78,6 @@ CREATE TABLE camera_profile (
   created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
   -- Last profile update time in UTC epoch milliseconds; advanced by a trigger on update.
   updated_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
-  -- Official album key that results of this camera are filed under; NULL = none.
-  style_key TEXT,
   -- User-created profiles must retain the built-in profile they were based on.
   CHECK (
     (profile_origin = 0 AND base_camera_profile_id IS NULL)
@@ -185,15 +183,16 @@ CREATE TABLE photo_set (
 CREATE INDEX idx_photo_set_activity
   ON photo_set (last_activity_at DESC, photo_set_id DESC);
 
--- album: official style albums (names/icons come from app resources) and user albums.
+-- album: user-created albums. The gallery's All and Recent albums are virtual and not stored.
+-- album_key and album_origin = 0 are unused since v4 (the official style albums were removed).
 CREATE TABLE album (
   -- Stable local identifier for one album.
   album_id INTEGER PRIMARY KEY,
-  -- Official albums only, e.g. 'stickers'.
+  -- Unused since v4 (was the official album key).
   album_key TEXT UNIQUE,
-  -- Album owner: 0=official; 1=user-created.
+  -- Album owner: 0=official (unused since v4); 1=user-created.
   album_origin INTEGER NOT NULL CHECK (album_origin IN (0, 1)),
-  -- User albums only; official names are localized by the app.
+  -- User albums: 1-18 characters.
   name TEXT,
   -- Display order within its origin.
   sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
@@ -205,7 +204,7 @@ CREATE TABLE album (
   )
 ) STRICT;
 
--- album_photo_set: which sets are in which album.
+-- album_photo_set: the user album a set is filed in; a set belongs to at most one album.
 CREATE TABLE album_photo_set (
   album_id INTEGER NOT NULL,
   photo_set_id INTEGER NOT NULL,
@@ -214,8 +213,8 @@ CREATE TABLE album_photo_set (
   PRIMARY KEY (album_id, photo_set_id)
 ) STRICT, WITHOUT ROWID;
 
--- Album memberships of one set (set deletion, long-press menu).
-CREATE INDEX idx_album_photo_set_set
+-- One album per set; also locates a set's album.
+CREATE UNIQUE INDEX idx_album_photo_set_one
   ON album_photo_set (photo_set_id);
 
 -- Automatically advance updated_at when an update does not supply a newer value.
@@ -262,19 +261,13 @@ END;
 -- Built-in profiles: native photo, portrait cutout (on-device ML), nine-grid split and GIF.
 INSERT INTO camera_profile (
   camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
-  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, style_key
+  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled
 ) VALUES
-  (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL, NULL, '{}', NULL, 10, 1, NULL),
-  (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL, '{"preset":"cutout"}', NULL, 20, 1, 'stickers'),
-  (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 30, 1, 'grids'),
-  (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 40, 1, 'loops');
+  (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL, NULL, '{}', NULL, 10, 1),
+  (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL, '{"preset":"cutout"}', NULL, 20, 1),
+  (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 30, 1),
+  (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 40, 1);
 
--- Official style albums; empty ones are hidden by the app.
-INSERT INTO album (album_id, album_key, album_origin, sort_order) VALUES
-  (1, 'stickers', 0, 10), (2, 'grids', 0, 20), (3, 'loops', 0, 30),
-  (4, 'toon', 0, 40), (5, 'anime', 0, 50), (6, 'y2k', 0, 60),
-  (7, 'cyber', 0, 70), (8, 'film', 0, 80), (9, 'pixel', 0, 90);
-
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
 
 COMMIT;

@@ -1,9 +1,10 @@
 """Checks docs/database/schema.sql and the Kotlin migrations against each other.
 
-1. Builds a fresh database from schema.sql and checks user_version / official albums.
-2. Builds a v2 database from fixtures/schema_v2.sql, inserts representative data, runs every
-   migration step parsed from Migrations.kt, and checks the photo-set backfill.
-3. Compares table columns of the migrated and the fresh database.
+1. Builds a fresh database from schema.sql and checks user_version, albums and the unique index.
+2. Builds a v2 database from fixtures/schema_v2.sql, inserts representative data, runs the
+   v2 -> v3 step and checks the photo-set backfill.
+3. Adds user albums to that v3 database, runs the v3 -> v4 step and checks album membership.
+4. Compares table columns of the migrated and the fresh database.
 Run from the repository root: python docs/database/verify_migrations.py
 """
 import io
@@ -13,6 +14,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
+CURRENT = 4
 
 
 def read(path):
@@ -41,16 +43,36 @@ def fail(msg):
     sys.exit(1)
 
 
+if sqlite3.sqlite_version_info < (3, 35, 0):
+    fail(f"SQLite {sqlite3.sqlite_version} is too old; DROP COLUMN needs 3.35+")
+
+STEPS = migration_steps()
+
+
+def migrate(conn, target):
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    conn.execute("BEGIN IMMEDIATE")
+    while version < target:
+        if version not in STEPS:
+            fail(f"no migration step for version {version}")
+        for s in STEPS[version]:
+            conn.execute(s)
+        version += 1
+        conn.execute(f"PRAGMA user_version = {version}")
+    conn.execute("COMMIT")
+
+
 fresh = sqlite3.connect(":memory:")
 fresh.executescript(read(f"{ROOT}/docs/database/schema.sql"))
-if fresh.execute("PRAGMA user_version").fetchone()[0] != 3:
-    fail("schema.sql must end at user_version 3")
-keys = [r[0] for r in fresh.execute("SELECT album_key FROM album WHERE album_origin = 0 ORDER BY album_id")]
-if keys != ["stickers", "grids", "loops", "toon", "anime", "y2k", "cyber", "film", "pixel"]:
-    fail(f"official albums: {keys}")
-styles = dict(fresh.execute("SELECT profile_key, style_key FROM camera_profile"))
-if styles != {"native": None, "cutout": "stickers", "nine-grid": "grids", "gif": "loops"}:
-    fail(f"style keys: {styles}")
+if fresh.execute("PRAGMA user_version").fetchone()[0] != CURRENT:
+    fail(f"schema.sql must end at user_version {CURRENT}")
+if fresh.execute("SELECT COUNT(*) FROM album").fetchone()[0] != 0:
+    fail("a fresh database must not seed any album")
+if "style_key" in columns(fresh)["camera_profile"]:
+    fail("camera_profile.style_key must be gone")
+unique_indexes = [r[1] for r in fresh.execute("PRAGMA index_list(album_photo_set)") if r[2] == 1]
+if "idx_album_photo_set_one" not in unique_indexes:
+    fail(f"album_photo_set needs the unique index idx_album_photo_set_one, has {unique_indexes}")
 
 old = sqlite3.connect(":memory:")
 old.executescript(read(f"{ROOT}/docs/database/fixtures/schema_v2.sql"))
@@ -81,20 +103,12 @@ INSERT INTO creative_work_asset (creative_work_id, media_asset_id, asset_role, p
   (7, 12, 1, 0), (7, 12, 2, 0);
 """)
 old.commit()
-steps = migration_steps()
-version = old.execute("PRAGMA user_version").fetchone()[0]
-old.execute("BEGIN IMMEDIATE")
-while version < 3:
-    if version not in steps:
-        fail(f"no migration step for version {version}")
-    for s in steps[version]:
-        old.execute(s)
-    version += 1
-    old.execute(f"PRAGMA user_version = {version}")
-old.execute("COMMIT")
+migrate(old, 3)
+
 
 def one(sql, *args):
     return old.execute(sql, args).fetchone()[0]
+
 
 if one("SELECT photo_set_id FROM media_asset WHERE media_asset_id = 10") != 10:
     fail("original 10 must root set 10")
@@ -124,8 +138,32 @@ if one("SELECT last_activity_at FROM photo_set WHERE photo_set_id = 10") != 1300
     fail("set 10 last activity should be its newest work")
 members = sorted(old.execute("SELECT a.album_key, m.photo_set_id FROM album_photo_set m JOIN album a ON a.album_id = m.album_id").fetchall())
 if members != [("grids", 10), ("stickers", 10)]:
-    fail(f"official album members: {members}")
+    fail(f"official album members at v3: {members}")
+
+# v3 allowed a set in several albums: set 10 in two user albums, set 11 in two albums with the same added_at.
+old.executescript("""
+INSERT INTO album (album_id, album_origin, name, sort_order) VALUES (20, 1, 'Trip', 10), (21, 1, 'Family', 20);
+INSERT INTO album_photo_set (album_id, photo_set_id, added_at) VALUES
+  (20, 10, 5000), (21, 10, 6000), (20, 11, 7000), (21, 11, 7000);
+""")
+old.commit()
+migrate(old, CURRENT)
+
+if one("SELECT COUNT(*) FROM album WHERE album_origin = 0") != 0:
+    fail("official albums must be removed")
+if one("SELECT COUNT(*) FROM album WHERE album_origin = 1") != 2:
+    fail("user albums must be kept")
+members = sorted(old.execute("SELECT album_id, photo_set_id FROM album_photo_set").fetchall())
+if members != [(21, 10), (21, 11)]:
+    fail(f"each set keeps only its newest membership (ties: higher album_id): {members}")
+try:
+    old.execute("INSERT INTO album_photo_set (album_id, photo_set_id, added_at) VALUES (20, 10, 1)")
+    fail("a second album for the same set must be rejected")
+except sqlite3.IntegrityError:
+    pass
+if old.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+    fail("integrity_check failed after migration")
 
 if columns(old) != columns(fresh):
     fail(f"column mismatch:\nmigrated={columns(old)}\nfresh={columns(fresh)}")
-print("OK: schema v3 and migrations agree")
+print(f"OK: schema v{CURRENT} and migrations agree")

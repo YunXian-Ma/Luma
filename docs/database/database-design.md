@@ -5,14 +5,14 @@
 - 设计依据为 `docs/prd/v1.0.1.md` 与 `docs/prototype/v1.0.0.html`。PRD 明确当前是本地应用，不含账号、社区、云同步或自有后端。
 - 原型中的最近素材、创作记录、失败重试、未读作品提示和最多 8 台自定义相机纳入模型。自定义相机数量由服务层校验。
 - 内置相机为原生相机、抠图、朋友圈九宫格和 GIF 动图。抠图使用端上人像分割（ML Kit 自拍分割，离线），记为 `camera_kind = 2`、`config_json = {"preset":"cutout"}`，产出透明 PNG 的 `work_kind = 1` 作品。参数效果相机不再预置，参数效果仅用于用户自定义相机；PRD 中证件照、美颜、风格等 AI 创意相机留待 V1.1。
-- 脚本版本记录在 `PRAGMA user_version`（当前为 3）；已安装的旧库由 `core/database/.../migration/Migrations.kt` 逐版本升级。
+- 脚本版本记录在 `PRAGMA user_version`（当前为 4）；已安装的旧库由 `core/database/.../migration/Migrations.kt` 逐版本升级。
 - 原始文件和成品存放在应用私有文件目录；数据库只存相对路径与媒体元数据。导入系统照片/视频时先复制到应用管理的存储，避免保存临时授权 URI。
 - 用一条 `creative_work` 表示可再次编辑的创作记录；`creative_work_asset` 以输入/输出角色和顺序连接源素材与成品，支持一对多、多对多和组合创作。
 - 创作参数和相机效果配置为按类型变化的 JSON 文本，仅用于还原编辑状态，不参与筛选、排序或连接。JSON 内容由应用校验。
 - 导出到系统相册和分享属于一次性操作，不持久化导出历史；批量切块/抽帧作为一个作品组导出。若未来需要中断恢复或导出审计，再增加导出任务表。
 - 时间戳统一为 UTC Unix epoch 毫秒。脚本要求 SQLite 3.37+（`STRICT` 表），并启用 WAL。
 - 本脚本不声明外键约束，逻辑关系由应用服务维护；删除策略见下文。
-- 图库以“照片集合”组织：每张原图开启一个 photo_set，之后的作品与输出都带 photo_set_id；删除原图只清空 root_media_asset_id，集合在没有任何项时才删除。官方风格相册（album_origin=0）由相机的 style_key 自动归入，用户相册手动加入。版本见 PRAGMA user_version（当前为 3），改动需运行 python docs/database/verify_migrations.py。
+- 图库以“照片集合”组织：每张原图开启一个 photo_set，之后的作品与输出都带 photo_set_id；删除原图只清空 root_media_asset_id，集合在没有任何项时才删除。图库先展示相册：“全部”“最近”是虚拟相册，其余是用户自建相册，一个照片集合最多属于一个自建相册。版本见 PRAGMA user_version（当前为 4），改动需运行 python docs/database/verify_migrations.py。
 
 ## ERD
 
@@ -35,7 +35,7 @@ erDiagram
 - `creative_work` 1:N `creative_work_asset`：删除作品时由服务删除关联记录；作品的结果文件仅在没有其他引用时清理，输入原素材默认保留。
 - `media_asset` 1:N `creative_work_asset`：一个素材可被多个创作重复使用；删除素材前由服务检查关联。仍被作品引用时拒绝直接删除，要求用户先明确删除相关作品或解除引用。
 - `photo_set` 1:N `media_asset` / `creative_work`：原图与由它产生的作品、输出共享 `photo_set_id`；`root_media_asset_id` 指向原图，删除原图时置空，集合在没有任何项时由服务删除。
-- `album` N:M `photo_set`（经 `album_photo_set`）：官方相册按相机 `style_key` 自动收录完成作品所在集合；用户相册手动加入。删除集合时由服务删除其收录行。
+- `album` 1:N `photo_set`（经 `album_photo_set`，一个集合最多属于一个相册）：用户手动迁移；删除集合时由服务删除其收录行，删除相册只删收录行。
 - 上述关系均为逻辑引用，schema 中没有 `FOREIGN KEY` / `REFERENCES`；写入、删除和孤儿文件清理必须由应用保证一致性。
 
 ## Tables
@@ -88,7 +88,6 @@ erDiagram
   | `sort_order` | `INTEGER` | 相机选择器显示顺序 | 默认 0，不得小于 0 |
   | `is_enabled` | `INTEGER` | 是否可用：0=停用；1=启用 | 默认 1，`CHECK` 限定取值 |
   | `created_at` / `updated_at` | `INTEGER` | 创建 / 最后更新时间，UTC epoch 毫秒 | 必填；`updated_at` 由触发器维护 |
-  | `style_key` | `TEXT` | 该相机成品自动归入的官方相册 key（如 `stickers`） | 可空；空值表示不归入 |
 
 - **Keys:** 主键 `camera_profile_id`；唯一键 `profile_key`。
 - **Relationships:**
@@ -170,37 +169,39 @@ erDiagram
 - **Indexes:** `idx_photo_set_activity`：图库网格按最近活动倒序。
 - **Notes:** v2 → v3 迁移时每张相机/选择器原图开启一个集合，集合 id 复用原图的 `media_asset_id`；作品沿第一张输入（position 最小）逐级回溯到产出该图的作品，直到某张原图，归入该原图的集合（任意层级）；回溯不到现存原图的作品单独成集，id 为 `1000000000 + creative_work_id`。
 
+v3 → v4：删除官方风格相册（`album_origin = 0`）及其成员关系；同一照片集出现在多个自建相册时，只保留 `added_at` 最新的一条（相同则保留 `album_id` 较大者）；`idx_album_photo_set_set` 换成唯一索引 `idx_album_photo_set_one`，保证一个照片集最多属于一个相册；删除 `camera_profile.style_key`。图库里的“全部”和“最近”是虚拟相册，不入库。
+
 ### `album`（相册）
 
-- **Purpose:** 官方风格相册（名称与图标来自应用资源）和用户相册。
+- **Purpose:** 用户自建相册。图库里的“全部”和“最近”是虚拟相册，不入库。
 - **Columns:**
 
   | Column | Type | Meaning | Constraints |
   |---|---|---|---|
   | `album_id` | `INTEGER` | 相册本地标识 | 主键，SQLite rowid 别名 |
-  | `album_key` | `TEXT` | 官方相册 key，如 `stickers` | 唯一；仅官方相册有值 |
-  | `album_origin` | `INTEGER` | 相册来源：0=官方；1=用户创建 | 必填，`CHECK` 限定取值 |
-  | `name` | `TEXT` | 用户相册名称；官方名称由应用本地化 | 仅用户相册有值，1–18 字符 |
-  | `sort_order` | `INTEGER` | 同来源内的显示顺序 | 默认 0，不得小于 0 |
+  | `album_key` | `TEXT` | v4 起不再使用（曾是官方相册 key） | 唯一；v4 起始终为空 |
+  | `album_origin` | `INTEGER` | 相册来源：0=官方（v4 起不再使用）；1=用户创建 | 必填，`CHECK` 限定取值 |
+  | `name` | `TEXT` | 用户相册名称 | 用户相册有值，1–18 字符 |
+  | `sort_order` | `INTEGER` | 显示顺序 | 默认 0，不得小于 0 |
   | `created_at` | `INTEGER` | 相册创建时间，UTC epoch 毫秒 | 必填，默认当前时间 |
 
-- **Keys:** 主键 `album_id`；唯一键 `album_key`；表级 `CHECK` 保证官方相册有 key 无名称、用户相册无 key 有名称。
+- **Keys:** 主键 `album_id`；唯一键 `album_key`；表级 `CHECK` 保留官方相册有 key 无名称、用户相册无 key 有名称的约束。
 - **Relationships:** 通过 `album_photo_set` 收录多个 `photo_set`。
-- **Notes:** 预置官方相册 id 1–9，依次为 `stickers, grids, loops, toon, anime, y2k, cyber, film, pixel`；空相册由应用隐藏。
+- **Notes:** v4 起不再预置官方风格相册；一个照片集合最多属于一个相册；删除相册只删除收录行，集合不受影响。
 
 ### `album_photo_set`（相册收录）
 
-- **Purpose:** 记录哪些照片集合在哪个相册中。
+- **Purpose:** 记录照片集合所在的自建相册（一个集合最多一个）。
 - **Columns:**
 
   | Column | Type | Meaning | Constraints |
   |---|---|---|---|
   | `album_id` | `INTEGER` | 相册 | 必填，逻辑引用 |
-  | `photo_set_id` | `INTEGER` | 照片集合 | 必填，逻辑引用 |
+  | `photo_set_id` | `INTEGER` | 照片集合 | 必填，逻辑引用，唯一 |
   | `added_at` | `INTEGER` | 加入时间，UTC epoch 毫秒 | 必填 |
 
 - **Keys:** 主键 `(album_id, photo_set_id)`，`WITHOUT ROWID`。
-- **Indexes:** 主键前缀按相册读取集合；`idx_album_photo_set_set`：查找某集合所在相册（删除集合、长按菜单）。
+- **Indexes:** 主键前缀按相册读取集合；`idx_album_photo_set_one`（唯一）：保证一个集合只属于一个相册，也用于查找某集合所在相册。
 
 ## Query-to-index map
 
@@ -221,7 +222,7 @@ erDiagram
 | 某照片集合的作品，新的在前 | `idx_creative_work_set_created` |
 | 某照片集合的文件 | `idx_media_asset_set` |
 | 某相册的照片集合 | `album_photo_set` 主键 |
-| 某照片集合所在相册 | `idx_album_photo_set_set` |
+| 某照片集合所在相册 | `idx_album_photo_set_one` |
 
 ## Design decisions
 
@@ -242,7 +243,7 @@ erDiagram
 
 ## Verification
 
-- `python docs/database/verify_migrations.py`：用 `schema.sql` 建新库，再用 v2 快照建旧库并执行 `Migrations.kt` 中的迁移，检查照片集合回填、官方相册收录，并比对两库的表列一致。
+- `python docs/database/verify_migrations.py`：用 `schema.sql` 建新库，再用 v2 快照建旧库并执行 `Migrations.kt` 中的迁移，检查照片集合回填、v3 → v4 的相册收录规则（官方相册删除、每集合只留一个相册、唯一索引），并比对两库的表列一致。
 - 使用 `sqlite3 3.53.4` 在内存数据库执行完整 `schema.sql`，建表、触发器与内置相机配置写入成功。
 - 插入代表性素材/创作/关联记录并更新创作状态；`updated_at` 触发器生效，`PRAGMA integrity_check` 返回 `ok`。
 - `EXPLAIN QUERY PLAN` 确认作品类型列表、未读作品列表、处理中/失败队列、素材反查分别使用 `idx_creative_work_kind_created`、`idx_creative_work_unseen_done`、`idx_creative_work_processing_failed_updated` 和 `idx_creative_work_asset_media_role`。
