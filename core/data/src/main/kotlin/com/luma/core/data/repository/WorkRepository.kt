@@ -18,6 +18,7 @@ import com.luma.core.model.camera.RecreateRules
 import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.media.OriginKind
+import com.luma.core.model.media.ShareMime
 import com.luma.core.model.photoset.CaptureResult
 import com.luma.core.model.photoset.PhotoSetItem
 import com.luma.core.model.photoset.PhotoSetItems
@@ -157,5 +158,5 @@ class WorkRepository(
     }
 
     fun shareIntent(assets: List<MediaAsset>) =
-        exporter.shareIntent(assets.map { media.file(it) }, assets.firstOrNull()?.mimeType ?: "image/*")
+        exporter.shareIntent(assets.map { media.file(it) }, ShareMime.of(assets.map { it.mimeType }))
 }

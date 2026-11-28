@@ -11,4 +11,6 @@ data class PhotoSetSummary(
     val processing: Boolean,
     val unseen: Boolean,
     val latest: PhotoSetItem?,
+    /** Id of the user album the set is filed in; null = not filed. Filled in by the DAO. */
+    val albumId: Long? = null,
 )
