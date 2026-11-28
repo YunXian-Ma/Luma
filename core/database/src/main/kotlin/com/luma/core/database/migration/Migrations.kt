@@ -83,6 +83,13 @@ internal object Migrations {
             "UPDATE camera_profile SET style_key = 'stickers' WHERE profile_key = 'cutout'",
             "UPDATE camera_profile SET style_key = 'grids' WHERE profile_key = 'nine-grid'",
             "UPDATE camera_profile SET style_key = 'loops' WHERE profile_key = 'gif'",
+            // v2 recorded native photos/videos as completed works whose output was the original itself;
+            // in v3 the original alone is the set's first item, so those works would duplicate it.
+            """DELETE FROM creative_work WHERE creative_work_id IN (
+                 SELECT l.creative_work_id FROM creative_work_asset l
+                 JOIN media_asset m ON m.media_asset_id = l.media_asset_id
+                 WHERE l.asset_role = 2 AND m.origin_kind IN (0, 1))""",
+            "DELETE FROM creative_work_asset WHERE creative_work_id NOT IN (SELECT creative_work_id FROM creative_work)",
             // Every camera/picker original roots its own set; the set id reuses the asset id.
             """INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, last_activity_at, created_at)
                SELECT media_asset_id, media_asset_id, media_asset_id, created_at, created_at

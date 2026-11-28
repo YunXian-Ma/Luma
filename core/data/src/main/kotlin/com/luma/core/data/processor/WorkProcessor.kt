@@ -57,7 +57,10 @@ class WorkProcessor(
                 WorkKind.CAMERA_PHOTO -> listOf(effect(a))
                 else -> fail(LumaError.UNSUPPORTED_WORK)
             }
-            dao.complete(workId, outputs.map { it.id })
+            if (!dao.complete(workId, outputs.map { it.id })) {
+                // The work was deleted while it ran; nothing will ever reference these outputs.
+                media.discard(a.created)
+            }
         } catch (e: CancellationException) {
             withContext(NonCancellable) { media.discard(a.created) }
             throw e
@@ -108,7 +111,8 @@ class WorkProcessor(
     private suspend fun split(a: Attempt): List<MediaAsset> {
         val p = LumaJson.decodeFromString(SplitParams.serializer(), a.w.work.parametersJson)
         val source = a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
-        val src = BitmapLoader.load(media.file(source), 4096)
+        val loaded = still(source, 4096)
+        val src = if (p.square) BitmapLoader.cropSquare(loaded) else loaded
         val tiles = BitmapSplitter.split(src, p.rows.coerceIn(1, 9), p.columns.coerceIn(1, 9), p.rowWeights, p.columnWeights)
         return tiles.map { saveJpeg(a, it, "tile_") }
     }

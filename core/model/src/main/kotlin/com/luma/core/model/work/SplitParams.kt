@@ -11,4 +11,6 @@ data class SplitParams(
     /** Relative row heights (normalised on use); empty = equal. */
     val rowWeights: List<Float> = emptyList(),
     val columnWeights: List<Float> = emptyList(),
+    /** Crop the source (or a video's first frame) to its centre square before splitting. */
+    val square: Boolean = false,
 )

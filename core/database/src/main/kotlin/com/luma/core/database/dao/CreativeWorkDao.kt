@@ -40,8 +40,10 @@ class CreativeWorkDao(private val db: LumaDatabase) {
     /**
      * Replaces the outputs, marks the work completed, files the outputs into the work's set,
      * bumps the set to the top and adds it to the camera's official album, all in one transaction.
+     * Returns false (and links nothing) when the work no longer exists, e.g. it was deleted while processing.
      */
-    suspend fun complete(workId: Long, outputs: List<Long>) = db.write { c ->
+    suspend fun complete(workId: Long, outputs: List<Long>): Boolean = db.write { c ->
+        if (c.scalarLong("SELECT COUNT(*) FROM creative_work WHERE creative_work_id = ?", listOf(workId)) == 0L) return@write false
         c.run("DELETE FROM creative_work_asset WHERE creative_work_id = ? AND asset_role = ?", listOf(workId, AssetRole.OUTPUT.code))
         outputs.forEachIndexed { i, a -> link(c, workId, a, AssetRole.OUTPUT, i) }
         c.run(
@@ -49,7 +51,7 @@ class CreativeWorkDao(private val db: LumaDatabase) {
             listOf(workId),
         )
         val setId = c.queryOne("SELECT photo_set_id FROM creative_work WHERE creative_work_id = ?", listOf(workId)) { it.longOrNull(0) }
-            ?: return@write
+            ?: return@write true
         outputs.forEach { c.run("UPDATE media_asset SET photo_set_id = ? WHERE media_asset_id = ?", listOf(setId, it)) }
         c.touchSet(setId)
         c.run(
@@ -61,6 +63,7 @@ class CreativeWorkDao(private val db: LumaDatabase) {
             listOf(workId),
         )
         c.refreshSet(setId)
+        true
     }
 
     suspend fun markProcessing(workId: Long, retry: Boolean) = db.write { c ->
@@ -95,8 +98,8 @@ class CreativeWorkDao(private val db: LumaDatabase) {
     }
 
     /**
-     * Deletes a work, its outputs and generated inputs nobody else uses (e.g. a grid's square
-     * crop). The set's original is never touched. Returns the deleted assets so files can go.
+     * Deletes a work, its outputs and generated inputs nobody else uses (e.g. a legacy grid's
+     * square crop). The set's original is never touched. Returns the deleted assets so files can go.
      */
     suspend fun delete(workId: Long): List<MediaAsset> = db.write { c ->
         val w = c.workById(workId) ?: return@write emptyList()

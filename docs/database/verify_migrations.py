@@ -58,6 +58,7 @@ old.executescript("""
 INSERT INTO media_asset (media_asset_id, media_kind, origin_kind, storage_path, mime_type, created_at) VALUES
   (10, 1, 0, 'originals/a.jpg', 'image/jpeg', 1000),
   (11, 1, 1, 'originals/b.jpg', 'image/jpeg', 2000),
+  (12, 2, 0, 'originals/c.mp4', 'video/mp4', 2500),
   (20, 1, 2, 'outputs/cut.png', 'image/png', 1100),
   (21, 1, 2, 'outputs/t1.jpg', 'image/jpeg', 1200),
   (22, 3, 2, 'outputs/loop.gif', 'image/gif', 1300),
@@ -68,14 +69,16 @@ INSERT INTO creative_work (creative_work_id, work_kind, status, camera_profile_i
   (3, 3, 2, NULL, 1300),
   (4, 6, 3, NULL, 1400),
   (5, 0, 2, 1, 1500),
-  (6, 6, 2, NULL, 1300);
+  (6, 6, 2, NULL, 1300),
+  (7, 5, 2, 1, 2500);
 INSERT INTO creative_work_asset (creative_work_id, media_asset_id, asset_role, position) VALUES
   (1, 10, 1, 0), (1, 20, 2, 0),
   (2, 10, 1, 0), (2, 21, 2, 0),
   (3, 20, 1, 0), (3, 22, 2, 0),
   (4, 99, 1, 0),
   (5, 11, 1, 0), (5, 11, 2, 0),
-  (6, 22, 1, 0), (6, 23, 2, 0);
+  (6, 22, 1, 0), (6, 23, 2, 0),
+  (7, 12, 1, 0), (7, 12, 2, 0);
 """)
 old.commit()
 steps = migration_steps()
@@ -97,9 +100,17 @@ if one("SELECT photo_set_id FROM media_asset WHERE media_asset_id = 10") != 10:
     fail("original 10 must root set 10")
 if one("SELECT photo_set_id FROM media_asset WHERE media_asset_id = 11") != 11:
     fail("picker original 11 must root set 11")
-for work_id, set_id in [(1, 10), (2, 10), (3, 10), (5, 11), (6, 10)]:
+for work_id, set_id in [(1, 10), (2, 10), (3, 10), (6, 10)]:
     if one("SELECT photo_set_id FROM creative_work WHERE creative_work_id = ?", work_id) != set_id:
         fail(f"work {work_id} should be in set {set_id}")
+# v2 native photo/video works whose output was the original itself are dropped; the originals stay.
+if one("SELECT COUNT(*) FROM creative_work WHERE creative_work_id IN (5, 7)") != 0:
+    fail("legacy works with an original as output must be removed")
+if one("SELECT COUNT(*) FROM creative_work_asset WHERE creative_work_id IN (5, 7)") != 0:
+    fail("links of removed legacy works must be removed")
+for asset_id in (11, 12):
+    if one("SELECT root_media_asset_id FROM photo_set WHERE photo_set_id = ?", asset_id) != asset_id:
+        fail(f"original {asset_id} must remain and root set {asset_id}")
 if one("SELECT photo_set_id FROM creative_work WHERE creative_work_id = 4") != 1000000004:
     fail("work with a dangling input must get its own set")
 if one("SELECT COUNT(*) FROM photo_set WHERE photo_set_id = 1000000004") != 1:

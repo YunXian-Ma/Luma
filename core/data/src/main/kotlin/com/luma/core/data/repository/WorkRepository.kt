@@ -9,9 +9,7 @@ import com.luma.core.common.runLuma
 import com.luma.core.data.scheduler.WorkScheduler
 import com.luma.core.database.dao.CreativeWorkDao
 import com.luma.core.database.dao.PhotoSetDao
-import com.luma.core.image.BitmapLoader
 import com.luma.core.media.GifEncoder
-import com.luma.core.media.VideoFrames
 import com.luma.core.model.LumaJson
 import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
@@ -111,14 +109,14 @@ class WorkRepository(
 
     private suspend fun startCreation(setId: Long, source: MediaAsset, camera: CameraProfile): Long = when {
         camera.kind == CameraKind.SPLIT -> {
-            val square = squareCopy(source, setId)
             val layout = runCatching { LumaJson.parseToJsonElement(camera.configJson).jsonObject }.getOrNull()
             val params = SplitParams(
-                square.id,
+                source.id,
                 rows = layout?.get("rows")?.jsonPrimitive?.intOrNull ?: 3,
                 columns = layout?.get("columns")?.jsonPrimitive?.intOrNull ?: 3,
+                square = true,
             )
-            enqueue(WorkKind.IMAGE_SPLIT, setId, camera, LumaJson.encodeToString(SplitParams.serializer(), params), listOf(square.id))
+            enqueue(WorkKind.IMAGE_SPLIT, setId, camera, LumaJson.encodeToString(SplitParams.serializer(), params), listOf(source.id))
         }
         camera.kind == CameraKind.GIF -> {
             val params = GifParams(listOf(source.id), fps = 10, maxSide = 480, loop = true)
@@ -128,19 +126,6 @@ class WorkRepository(
             enqueue(WorkKind.AI_STILL, setId, camera, LumaJson.encodeToString(CutoutParams.serializer(), CutoutParams(source.id)), listOf(source.id))
         camera.kind == CameraKind.EFFECT -> enqueue(WorkKind.CAMERA_PHOTO, setId, camera, "{}", listOf(source.id))
         else -> fail(LumaError.UNSUPPORTED_WORK)
-    }
-
-    /** Centre square of [source] (first frame for videos), stored in the same set as a generated file. */
-    private suspend fun squareCopy(source: MediaAsset, setId: Long): MediaAsset {
-        val file = media.file(source)
-        val bitmap = if (source.kind == MediaKind.VIDEO) {
-            VideoFrames.extract(file, listOf(0L), 4096).firstOrNull() ?: fail(LumaError.NO_FRAMES)
-        } else {
-            BitmapLoader.load(file, 4096)
-        }
-        val (rel, out) = store.newFile(StoreDir.OUTPUTS, "jpg", "sq_")
-        BitmapLoader.saveJpeg(BitmapLoader.cropSquare(bitmap), out)
-        return media.register(rel, MediaKind.IMAGE, OriginKind.GENERATED, "image/jpeg", photoSetId = setId, withThumbnail = false)
     }
 
     private suspend fun saveOriginal(tempFile: File, ext: String, kind: MediaKind, mime: String): MediaAsset {
