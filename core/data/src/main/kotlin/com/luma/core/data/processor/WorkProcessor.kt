@@ -4,12 +4,14 @@ import com.luma.core.data.repository.MediaRepository
 import com.luma.core.database.dao.CreativeWorkDao
 import com.luma.core.image.BitmapLoader
 import com.luma.core.image.BitmapSplitter
+import com.luma.core.image.PortraitCutout
 import com.luma.core.media.GifEncoder
 import com.luma.core.media.VideoFrames
 import com.luma.core.model.LumaJson
 import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.media.OriginKind
+import com.luma.core.model.work.CutoutParams
 import com.luma.core.model.work.FrameParams
 import com.luma.core.model.work.GifParams
 import com.luma.core.model.work.SplitParams
@@ -37,6 +39,7 @@ class WorkProcessor(
                 WorkKind.GIF -> listOf(buildGif(w.work.parametersJson, w.inputs))
                 WorkKind.IMAGE_SPLIT -> split(w.work.parametersJson, w.inputs)
                 WorkKind.VIDEO_FRAMES -> frames(w.work.parametersJson, w.inputs)
+                WorkKind.AI_STILL -> listOf(cutout(w.work.parametersJson, w.inputs))
                 else -> error("暂不支持该作品类型")
             }
             created += outputs
@@ -104,6 +107,16 @@ class WorkProcessor(
         val bitmaps = VideoFrames.extract(video, times)
         require(bitmaps.isNotEmpty()) { "未能抽取到画面" }
         return bitmaps.map { saveJpeg(it, "frame_") }
+    }
+
+    private suspend fun cutout(json: String, inputs: List<MediaAsset>): MediaAsset {
+        val p = LumaJson.decodeFromString(CutoutParams.serializer(), json)
+        val source = inputs.firstOrNull { it.id == p.sourceAssetId } ?: inputs.first()
+        val src = BitmapLoader.load(media.file(source), 2048)
+        val cut = PortraitCutout.cut(src)
+        val (rel, file) = store.newFile(StoreDir.OUTPUTS, "png", "cut_")
+        BitmapLoader.savePng(cut, file)
+        return output(rel, MediaKind.IMAGE, "image/png")
     }
 
     private suspend fun saveJpeg(bmp: android.graphics.Bitmap, prefix: String): MediaAsset {

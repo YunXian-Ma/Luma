@@ -118,6 +118,7 @@ fun RevealScreen(graph: LumaGraph, workId: Long, onClose: () -> Unit, onReedit: 
                     },
                 contentAlignment = Alignment.Center,
             ) {
+                if (current?.mimeType == "image/png") Checkerboard(Modifier.fillMaxSize())
                 LocalMedia(current?.let { graph.store.resolve(it.storagePath) }, Modifier.fillMaxSize(), ContentScale.Fit)
             }
 
@@ -152,6 +153,26 @@ fun RevealScreen(graph: LumaGraph, workId: Long, onClose: () -> Unit, onReedit: 
                 PrimaryPillButton("分享", { exportAll(share = true) }, Modifier.weight(1f), enabled = !busy && outputs.isNotEmpty(), accent = false)
                 PrimaryPillButton("收入图库", onClose, Modifier.weight(1f), accent = false)
             }
+        }
+    }
+}
+
+/** Transparency backdrop for cutout PNGs. */
+@Composable
+private fun Checkerboard(modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier.clip(LumaShapes.Tile)) {
+        val cell = 12.dp.toPx()
+        val light = Color(0xFF3A3D44)
+        val dark = Color(0xFF2A2C31)
+        drawRect(dark)
+        var y = 0
+        while (y * cell < size.height) {
+            var x = y % 2
+            while (x * cell < size.width) {
+                drawRect(light, Offset(x * cell, y * cell), Size(cell, cell))
+                x += 2
+            }
+            y++
         }
     }
 }

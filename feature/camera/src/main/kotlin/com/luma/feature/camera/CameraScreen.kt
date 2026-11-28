@@ -2,6 +2,7 @@ package com.luma.feature.camera
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
@@ -86,8 +87,11 @@ import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.image.EffectRenderer
+import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
+import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.camera.EffectConfig
+import com.luma.core.model.work.WorkStatus
 import java.util.concurrent.Executor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -97,6 +101,23 @@ private val TopBarTop = 10.dp
 private val SheetTop = 57.dp
 private val RecBadgeTop = 102.dp
 private val CamLabelTop = 158.dp
+
+/** Length of the silent clip the GIF camera records per tap before turning it into a GIF. */
+private const val GIF_CLIP_MS = 2500L
+private const val GIF_FRAME_MS = 100L
+private const val GIF_MAX_SIDE = 480
+
+private fun Bitmap.scaledToMaxSide(maxSide: Int): Bitmap {
+    val scale = maxSide.toFloat() / maxOf(width, height)
+    if (scale >= 1f) return this
+    val scaled = Bitmap.createScaledBitmap(this, (width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1), true)
+    if (scaled !== this) recycle()
+    return scaled
+}
+
+/** Cameras whose result is produced by a background work instead of being ready immediately. */
+private fun CameraProfile.producesBackgroundWork(): Boolean =
+    kind == CameraKind.SPLIT || kind == CameraKind.GIF || key == BuiltInCameraKey.CUTOUT
 
 /**
  * Home screen. [onWorkReady] is called with a finished work id after a photo or video;
@@ -149,11 +170,11 @@ fun CameraScreen(
     var labelVisible by remember { mutableStateOf(true) }
     val flash = remember { Animatable(0f) }
     val fly = remember { Animatable(0f) }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val isRecording = recordingMs >= 0
 
     // The label follows the dial while dragging, then fades 1.4s after the dial settles.
     LaunchedEffect(selected, cameras.size, dragging) {
-        if (!dragging) focusIndex = selected
         labelVisible = true
         if (!dragging) {
             delay(1400)
@@ -176,6 +197,34 @@ fun CameraScreen(
 
     val mainExecutor: Executor = ContextCompat.getMainExecutor(ctx)
 
+    // Nine-grid, cutout and GIF works finish in the background; open the reveal once ready.
+    var pendingWork by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    LaunchedEffect(pendingWork) {
+        val (id, name) = pendingWork ?: return@LaunchedEffect
+        when (vm.awaitFinished(id)) {
+            WorkStatus.COMPLETED -> onWorkReady(id)
+            WorkStatus.FAILED -> toast.show("「$name」生成失败，可在图库重试")
+            else -> Unit
+        }
+        pendingWork = null
+    }
+
+    fun onCaptured(id: Long?, cam: CameraProfile) {
+        when {
+            id == null -> toast.show("保存失败，请重试")
+            cam.producesBackgroundWork() -> {
+                toast.show("原图已保存，正在生成「${cam.name}」")
+                pendingWork = id to cam.name
+            }
+            else -> scope.launch {
+                fly.snapTo(0f)
+                fly.animateTo(1f, tween(520))
+                fly.snapTo(0f)
+                onWorkReady(id)
+            }
+        }
+    }
+
     fun takePhoto() {
         val cam = camera ?: return
         val temp = vm.newTempFile("jpg")
@@ -190,18 +239,7 @@ fun CameraScreen(
             mainExecutor,
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                    vm.onPhoto(temp, cam) { id ->
-                        if (id == null) {
-                            toast.show("保存失败，请重试")
-                        } else {
-                            scope.launch {
-                                fly.snapTo(0f)
-                                fly.animateTo(1f, tween(520))
-                                fly.snapTo(0f)
-                                onWorkReady(id)
-                            }
-                        }
-                    }
+                    vm.onPhoto(temp, cam) { id -> onCaptured(id, cam) }
                 }
 
                 override fun onError(exception: ImageCaptureException) {
@@ -211,13 +249,16 @@ fun CameraScreen(
         )
     }
 
-    fun startRecording() {
+    /** Long press records a normal video; [gifClip] records a short silent clip for the GIF camera. */
+    fun startRecording(gifClip: Boolean = false) {
         val cam = camera ?: return
         if (recording != null) return
         val temp = vm.newTempFile("mp4")
-        val hasAudio = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val hasAudio = !gifClip &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val frames = mutableListOf<Bitmap>()
         recordingMs = 0
-        recording = controller.startRecording(
+        val active = controller.startRecording(
             FileOutputOptions.Builder(temp).build(),
             androidx.camera.view.video.AudioConfig.create(hasAudio),
             mainExecutor,
@@ -225,12 +266,37 @@ fun CameraScreen(
             if (event is VideoRecordEvent.Finalize) {
                 recording = null
                 recordingMs = -1
-                if (event.hasError()) {
-                    toast.show("录制失败")
-                } else {
-                    vm.onVideo(temp, cam) { id -> if (id != null) onWorkReady(id) else toast.show("保存失败，请重试") }
+                when {
+                    event.hasError() -> {
+                        frames.forEach { it.recycle() }
+                        toast.show(if (gifClip) "GIF 拍摄失败，请重试" else "录制失败")
+                    }
+                    gifClip -> vm.onGifClip(temp, cam, frames.toList(), GIF_FRAME_MS.toInt()) { id -> onCaptured(id, cam) }
+                    else -> vm.onVideo(temp, cam) { id -> if (id != null) onWorkReady(id) else toast.show("保存失败，请重试") }
                 }
             }
+        }
+        recording = active
+        if (gifClip) {
+            // Sample the live preview while the clip records so the GIF needs no video decoding.
+            scope.launch {
+                val end = System.currentTimeMillis() + GIF_CLIP_MS
+                while (System.currentTimeMillis() < end && recording === active) {
+                    previewView?.bitmap?.let { raw ->
+                        frames += raw.scaledToMaxSide(GIF_MAX_SIDE)
+                    }
+                    delay(GIF_FRAME_MS)
+                }
+                active.stop()
+            }
+        }
+    }
+
+    fun onShutterTap() {
+        when {
+            recording != null -> recording?.stop()
+            camera?.kind == CameraKind.GIF -> startRecording(gifClip = true)
+            else -> takePhoto()
         }
     }
 
@@ -251,6 +317,7 @@ fun CameraScreen(
                             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                             scaleType = PreviewView.ScaleType.FILL_CENTER
                             this.controller = controller
+                            previewView = this
                         }
                     },
                     update = { view ->
@@ -287,7 +354,7 @@ fun CameraScreen(
                 ),
             )
 
-            // Top bar: gallery · title · settings
+            // Top bar: gallery · settings
             Row(
                 Modifier.statusBarsPadding().padding(top = TopBarTop).fillMaxWidth().height(40.dp).padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -302,7 +369,6 @@ fun CameraScreen(
                         GalleryBadge(busy = badge.processing > 0, modifier = Modifier.align(Alignment.TopEnd).offset(4.dp, (-2).dp))
                     }
                 }
-                Text("Luma", style = LumaType.TopBar, color = Color.White)
                 LumaIconButton(LumaIcon.More, "相机设置", { showSheet = !showSheet })
             }
 
@@ -323,7 +389,7 @@ fun CameraScreen(
 
             // Camera name / description, fades with the dial
             val labelAlpha by animateFloatAsState(if (labelVisible && !isRecording) 1f else 0f, tween(500), label = "camLabel")
-            cameras.getOrNull(focusIndex)?.let { cam ->
+            cameras.getOrNull(if (dragging) focusIndex else selected)?.let { cam ->
                 Column(
                     Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = CamLabelTop).alpha(labelAlpha),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -349,7 +415,7 @@ fun CameraScreen(
                     focusIndex = index
                     dragging = isDragging
                 },
-                onShutterTap = { if (recording != null) recording?.stop() else takePhoto() },
+                onShutterTap = { onShutterTap() },
                 onShutterLongPress = { startRecording() },
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.12f + ArcCenterY),
             )

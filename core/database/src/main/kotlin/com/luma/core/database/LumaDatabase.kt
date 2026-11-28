@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
-import com.luma.core.database.seed.SeedData
+import com.luma.core.database.migration.Migrations
 import com.luma.core.database.sql.scalarLong
 import com.luma.core.database.sql.splitSqlStatements
 import com.luma.core.database.sql.transaction
@@ -55,6 +55,7 @@ class LumaDatabase private constructor(private val connection: SQLiteConnection)
             if (isNew || conn.scalarLong("PRAGMA user_version") == 0L) {
                 createSchema(context, conn)
             }
+            conn.transaction { Migrations.migrate(conn) }
             return LumaDatabase(conn)
         }
 
@@ -67,7 +68,6 @@ class LumaDatabase private constructor(private val connection: SQLiteConnection)
             }
             conn.transaction {
                 statements.forEach { conn.execSQL(it) }
-                SeedData.apply(conn)
             }
         }
     }

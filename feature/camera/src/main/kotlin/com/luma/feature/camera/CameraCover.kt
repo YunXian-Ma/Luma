@@ -15,22 +15,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 
-private enum class Glyph { Lens, Film, Grid, Play, Record, Sparkle }
+private enum class Glyph { Lens, Film, Grid, Play, Record, Sparkle, Person }
 
 private data class CoverStyle(val top: Color, val bottom: Color, val glyph: Glyph)
 
 private fun styleOf(cam: CameraProfile): CoverStyle = when (cam.key) {
-    "native" -> CoverStyle(Color(0xFF59677A), Color(0xFF1C2028), Glyph.Lens)
-    "film-vintage" -> CoverStyle(Color(0xFFD9A066), Color(0xFF4F3320), Glyph.Film)
-    "bw-cinema" -> CoverStyle(Color(0xFF8A8D93), Color(0xFF111215), Glyph.Film)
-    "warm-portrait" -> CoverStyle(Color(0xFFF0A58C), Color(0xFF7A3B3A), Glyph.Lens)
-    "retro-ccd" -> CoverStyle(Color(0xFF4FB3BF), Color(0xFF3B2A5C), Glyph.Film)
-    "nine-grid" -> CoverStyle(Color(0xFF6C8CFF), Color(0xFF1E2B66), Glyph.Grid)
-    "gif" -> CoverStyle(Color(0xFFB07CFF), Color(0xFF34205E), Glyph.Play)
-    "video-record" -> CoverStyle(Color(0xFFE5646A), Color(0xFF4A1519), Glyph.Record)
+    BuiltInCameraKey.NATIVE -> CoverStyle(Color(0xFF59677A), Color(0xFF1C2028), Glyph.Lens)
+    BuiltInCameraKey.CUTOUT -> CoverStyle(Color(0xFF67D4C0), Color(0xFF16423D), Glyph.Person)
+    BuiltInCameraKey.NINE_GRID -> CoverStyle(Color(0xFF6C8CFF), Color(0xFF1E2B66), Glyph.Grid)
+    BuiltInCameraKey.GIF -> CoverStyle(Color(0xFFB07CFF), Color(0xFF34205E), Glyph.Play)
     else -> when (cam.kind) {
         CameraKind.AI -> CoverStyle(Color(0xFF67D4C0), Color(0xFF16423D), Glyph.Sparkle)
         CameraKind.GIF -> CoverStyle(Color(0xFFB07CFF), Color(0xFF34205E), Glyph.Play)
@@ -99,6 +96,19 @@ private fun DrawScope.drawGlyph(glyph: Glyph) {
         Glyph.Record -> {
             drawCircle(ink, u * 0.27f, c, style = stroke)
             drawCircle(ink, u * 0.13f, c)
+        }
+        Glyph.Person -> {
+            // Head and shoulders inside a cutout frame.
+            drawCircle(ink, u * 0.1f, Offset(c.x, c.y - u * 0.09f), style = stroke)
+            drawArc(
+                ink, 200f, 140f, false,
+                Offset(c.x - u * 0.2f, c.y + u * 0.04f), Size(u * 0.4f, u * 0.34f),
+                style = stroke,
+            )
+            drawRoundRect(
+                ink.copy(alpha = 0.55f), Offset(c.x - u * 0.27f, c.y - u * 0.27f), Size(u * 0.54f, u * 0.54f),
+                CornerRadius(u * 0.08f), style = Stroke(width = sw * 0.8f, cap = StrokeCap.Round),
+            )
         }
         Glyph.Sparkle -> {
             val r = u * 0.26f

@@ -47,7 +47,7 @@ CREATE INDEX idx_media_asset_kind_created
 CREATE TABLE camera_profile (
   -- Stable local identifier for a camera profile.
   camera_profile_id INTEGER PRIMARY KEY,
-  -- App-level key such as native, film-vintage, or a generated custom key.
+  -- App-level key such as native, cutout, or a generated custom key.
   profile_key TEXT NOT NULL UNIQUE,
   -- Profile owner: 0=built-in; 1=user-created.
   profile_origin INTEGER NOT NULL DEFAULT 0 CHECK (profile_origin IN (0, 1)),
@@ -196,20 +196,16 @@ BEGIN
    WHERE creative_work_id = NEW.creative_work_id;
 END;
 
--- Built-in profiles mirror the prototype; AI profiles remain disabled until their product release.
+-- Built-in profiles: native photo, portrait cutout (on-device ML), nine-grid split and GIF.
 INSERT INTO camera_profile (
   camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
   base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled
 ) VALUES
   (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL, NULL, '{}', NULL, 10, 1),
-  (2, 'film-vintage', 0, 1, '复古胶片', '拍摄具有复古胶片效果的照片', NULL, NULL, '{"preset":"vintage-film"}', NULL, 20, 1),
-  (3, 'id-photo', 0, 2, '证件相机', '生成标准证件照', NULL, NULL, '{"preset":"id-photo"}', NULL, 30, 0),
-  (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 40, 1),
-  (5, 'gif', 0, 3, 'GIF 动图', '生成循环播放的 GIF 动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 50, 1),
-  (6, 'beauty', 0, 2, 'AI 美颜', '优化人像光影与肤质', NULL, NULL, '{"preset":"beauty"}', NULL, 60, 0),
-  (7, 'style', 0, 2, 'AI 风格', '将照片转换为不同视觉风格', NULL, NULL, '{"preset":"style"}', NULL, 70, 0),
-  (8, 'video-record', 0, 5, '视频录制', '录制并保存原始视频', NULL, NULL, '{"format":"video"}', NULL, 80, 1);
+  (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL, '{"preset":"cutout"}', NULL, 20, 1),
+  (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 30, 1),
+  (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 40, 1);
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 COMMIT;
