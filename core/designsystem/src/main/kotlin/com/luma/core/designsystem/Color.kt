@@ -34,4 +34,17 @@ object LumaColors {
     val IdBlue = Color(0xFF438AD1)
     val IdWhite = Color(0xFFFFFFFF)
     val IdRed = Color(0xFFD94B52)
+
+    // Sticker-pop palette taken from the launcher icon.
+    val PopViolet = Color(0xFF5814F7)
+    val PopPurple = Color(0xFFAF10F5)
+    val PopMagenta = Color(0xFFF51CAF)
+    val PopCoral = Color(0xFFFC5C55)
+    val PopOrange = Color(0xFFFB820F)
+    val PopSunny = Color(0xFFFCB905)
+    val PopGradient = listOf(PopViolet, PopPurple, PopMagenta, PopCoral, PopOrange, PopSunny)
+    val GalleryPaper = Color(0xFFF6F3FF)
+    val NightTop = Color(0xFF3B1A8F)
+    val NightMid = Color(0xFF14102A)
+    val NightBottom = Color(0xFF08070F)
 }

@@ -1,6 +1,9 @@
 package com.luma.app
 
 import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.data.processor.WorkProcessor
 import com.luma.core.data.repository.AlbumRepository
@@ -14,6 +17,7 @@ import com.luma.core.database.dao.CameraProfileDao
 import com.luma.core.database.dao.CreativeWorkDao
 import com.luma.core.database.dao.MediaAssetDao
 import com.luma.core.database.dao.PhotoSetDao
+import com.luma.core.designsystem.lumaImageLoader
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.MediaExporter
 import com.luma.service.worker.WorkManagerScheduler
@@ -24,7 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /** Manual dependency container: one database, one file store, repositories shared by all features. */
-class LumaApplication : Application(), LumaGraph {
+class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override lateinit var store: LumaFileStore
@@ -59,4 +63,6 @@ class LumaApplication : Application(), LumaGraph {
             media.cleanOrphanFiles()
         }
     }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader = lumaImageLoader(context)
 }
