@@ -94,7 +94,7 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
 
 1. **UI 与导航**：
    - **Jetpack Compose + Material 3**（自定义 `LumaTheme` 覆盖色板，不使用默认紫色/莫兰迪色系）。
-   - **Navigation Compose** 管理主路由（均在 `:app` 的 `LumaNavHost`）：`camera`（首页） -> `gallery`（照片集合图库） -> `set/{id}`（集合详情：翻页浏览、再创作、删除与撤销），另有 `create-camera`（自定义相机）与 `app-info`（应用信息弹窗）。
+   - **Navigation Compose** 管理主路由（均在 `:app` 的 `LumaNavHost`）：`camera`（首页） -> `gallery`（相册首页：全部 / 最近 / 自建相册） -> `album/{ref}`（相册页，`ref` 为 `all` / `recent` / 相册 id；浏览照片集，长按多选后迁移、分享、删除） -> `set/{id}`（集合详情：翻页浏览、再创作、删除与撤销），另有 `create-camera`（自定义相机）与 `app-info`（应用信息弹窗）。
 2. **相机与实时渲染**：
    - **CameraX**（`Preview` + `ImageCapture` + `VideoCapture`）。
    - **实时滤镜/参数相机预览**：推荐使用 CameraX `Preview` 绑定 `GLSurfaceView` 或 Compose `AndroidView` + **OpenGL ES 3.0 Shader**（或 AGSL `RuntimeShader` 于 API 33+，向下兼容 GLSL），保证取景预览与 `ImageCapture` 后处理使用同一套着色器参数，满足 PRD“拍摄结果与预览效果尽可能保持一致”。
@@ -176,7 +176,7 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
    - 抽帧结果作为 `media_asset`（output 角色）保存，并支持一键流转至图片切块或 GIF 制作。
 
 ### Phase 5：揭示预览页与本地作品库
-> **现状**：揭示页（`reveal` 模块）已移除，拍照后以神灯动画收入图库；图库改为照片集合（每张原图开启一个集合，官方风格相册 + 用户相册），点击集合进入集合详情翻页浏览、再创作、上滑删除与撤销。以下为原始规划，仅供参考。
+> **现状**：揭示页（`reveal` 模块）已移除，拍照后以神灯动画收入图库；图库改为相册优先：首页是相册（全部 / 最近 / 自建相册，官方风格相册已在数据库 v4 移除，一个照片集最多属于一个自建相册），相册页以叠放卡片浏览照片集并可多选迁移、分享、删除；点击集合进入集合详情翻页浏览、再创作、上滑删除与撤销。以下为原始规划，仅供参考。
 
 1. **揭示与编辑预览页（`RevealScreen`）**：
    - 进入时播放原型中的**水平扫描光束揭示动效**（`#2F5BFF` 辉光扫描线从左至右扫过，`1.5s`）。
@@ -211,7 +211,7 @@ Luma/
 ├── app/                        # 宿主壳工程：LumaApplication、MainActivity、LumaNavHost、全局 DI 组装
 ├── feature/                    # 产品功能
 │   ├── camera/                 # 相机首页：CameraX 取景、ArcCameraSelector、QuickSheet、MagicLampFx
-│   ├── gallery/                # 图库：照片集合（原图为起点）、官方/用户相册、集合详情与再创作
+│   ├── gallery/                # 图库：相册首页、相册页多选、照片集合详情与再创作
 │   └── settings/               # 应用信息弹窗：版本、隐私说明、语言切换（相机页 ⋯）
 ├── core/                       # 公共基础能力
 │   ├── common/                 # 协程 Dispatcher、Result 封装、通用扩展（纯 Kotlin）
