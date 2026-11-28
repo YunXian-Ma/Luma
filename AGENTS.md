@@ -18,6 +18,7 @@ The Gradle wrapper (Gradle 9.6.0) is committed; toolchain is AGP 9.5.2, Kotlin 2
 - `./gradlew installDebug`: build and install on the connected device.
 - `./gradlew testDebugUnitTest`: run JVM unit tests.
 - `sqlite3 :memory: < docs/database/schema.sql`: Validate `STRICT` table definitions, indexes, and triggers against SQLite 3.37+.
+- `python docs/database/verify_migrations.py`: check schema.sql against Migrations.kt (run after any schema edit).
 - Open `docs/prototype/v1.0.0.html` in a browser to inspect the approved camera and gallery UI flows.
 
 ## Coding Style & Naming Conventions
@@ -30,7 +31,7 @@ The Gradle wrapper (Gradle 9.6.0) is committed; toolchain is AGP 9.5.2, Kotlin 2
 
 ## Testing Guidelines
 
-- Run `sqlite3 :memory: < docs/database/schema.sql` after any schema edit.
+- Run `sqlite3 :memory: < docs/database/schema.sql` and `python docs/database/verify_migrations.py` after any schema edit.
 - Keep `:core:model` and `:core:common` pure Kotlin without Android framework dependencies so domain logic remains unit-testable.
 - Validate camera capture, WorkManager background tasks, failure recovery, and `MediaStore` export flows against the Phase 6 checklist in `docs/develop/plan/android-implementation-guide.md`.
 

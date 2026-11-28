@@ -22,7 +22,7 @@
 5. **V1.0 与 V1.1 边界处理**：原型中出现了“证件相机、AI 美颜、AI 风格”以及自定义相机弹窗，但 PRD 将 AI 创意相机归入 V1.1。当前 V1.0 原生工程的内置相机只有**原生相机、抠图、朋友圈九宫格、GIF 动图**四台：
    - 抠图使用端上人像分割（ML Kit 自拍分割，离线、无需 Google Play 服务），拍摄后在后台生成透明背景 PNG。
    - 九宫格拍摄后在后台切成 3×3；GIF 相机点按录制约 2.5 秒无声短片并在后台转为循环 GIF；任意相机长按快门均可录制视频。
-   - 参数型效果相机不再预置，滤镜引擎保留给用户自定义相机；同时保留图片切块、GIF、视频抽帧工作台与本地作品库。
+   - 参数型效果相机不再预置，滤镜引擎保留给用户自定义相机。图库以原图为起点组织为照片集合，可在集合内用相机轮盘再创作；切图 / GIF / 抽帧工作台已移除。
    - 其他 AI 创意相机（V1.1）同样使用 `camera_kind = 2`，以 `config_json.preset` 区分；功能上线前不预置，避免 V1.0 出现假功能。
 
 ---
@@ -94,7 +94,7 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
 
 1. **UI 与导航**：
    - **Jetpack Compose + Material 3**（自定义 `LumaTheme` 覆盖色板，不使用默认紫色/莫兰迪色系）。
-   - **Navigation Compose** 管理主路由：`CameraRoute`（首页） -> `GalleryRoute`（图库） -> `OriginalDetailRoute`（原图关联作品） / `RevealRoute`（揭示与编辑预览） / `SplitterRoute`（独立多布局切块编辑） / `VideoExtractRoute`（视频裁剪与抽帧）。
+   - **Navigation Compose** 管理主路由（均在 `:app` 的 `LumaNavHost`）：`camera`（首页） -> `gallery`（照片集合图库） -> `set/{id}`（集合详情：翻页浏览、再创作、删除与撤销），另有 `create-camera`（自定义相机）与 `app-info`（应用信息弹窗）。
 2. **相机与实时渲染**：
    - **CameraX**（`Preview` + `ImageCapture` + `VideoCapture`）。
    - **实时滤镜/参数相机预览**：推荐使用 CameraX `Preview` 绑定 `GLSurfaceView` 或 Compose `AndroidView` + **OpenGL ES 3.0 Shader**（或 AGSL `RuntimeShader` 于 API 33+，向下兼容 GLSL），保证取景预览与 `ImageCapture` 后处理使用同一套着色器参数，满足 PRD“拍摄结果与预览效果尽可能保持一致”。
@@ -134,7 +134,7 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
 3. **数据库与领域模型层（`:core:model` & `:core:database`）**：
    - 落地 `schema.sql` 中的 4 张表、索引与 `updated_at` 触发器。
    - 实现事务性服务方法：删除 `creative_work` 时检查是否还有其他作品引用输出文件；删除 `media_asset` 前校验引用保护；限制用户自定义相机最多 8 台。
-   - 预置内置 `camera_profile` 种子数据：原生相机（`native`）、抠图（`cutout`，`camera_kind = 2`）、朋友圈九宫格（`nine-grid`）、GIF 动图（`gif`），均为 enabled=1；`schema.sql` 版本为 `user_version = 2`，旧库由 `Migrations.kt` 升级。
+   - 预置内置 `camera_profile` 种子数据：原生相机（`native`）、抠图（`cutout`，`camera_kind = 2`）、朋友圈九宫格（`nine-grid`）、GIF 动图（`gif`），均为 enabled=1；`schema.sql` 版本为 `user_version = 3`，旧库由 `Migrations.kt` 升级。
 
 ### Phase 2：相机首页与核心动效（高优先级）
 对应原型 `#cam` 与 `#sheet`，这是用户第一眼体验：
@@ -161,6 +161,8 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
 2. 实现 GLSL 片元着色器（用于实时取景预览）与同参数图片渲染器（用于拍照后生成与预览一致的成品图），确保“所见即所得”。
 
 ### Phase 4：三大核心本地创作能力
+> **现状**：独立的切块 / GIF / 抽帧工作台（`studio-*` 模块）已移除；九宫格与 GIF 由内置相机拍摄后在后台生成，也可在集合详情中用相机轮盘对任意一张再创作。以下为原始规划，仅供参考。
+
 1. **图片切块（`Splitter`）**：
    - 保留原型中“九宫格”一键直出体验的同时，按 PRD 第五章扩展：支持 `2×2`、`3×3`、`3×4`、`4×4`、单向横切/纵切、自定义行列数与不等比例拖拽调整。
    - 在 `creative_work.parameters_json` 中保存原图 ID 与切块网格配置，支持在图库中“再编辑”时还原切割线。
@@ -174,6 +176,8 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
    - 抽帧结果作为 `media_asset`（output 角色）保存，并支持一键流转至图片切块或 GIF 制作。
 
 ### Phase 5：揭示预览页与本地作品库
+> **现状**：揭示页（`reveal` 模块）已移除，拍照后以神灯动画收入图库；图库改为照片集合（每张原图开启一个集合，官方风格相册 + 用户相册），点击集合进入集合详情翻页浏览、再创作、上滑删除与撤销。以下为原始规划，仅供参考。
+
 1. **揭示与编辑预览页（`RevealScreen`）**：
    - 进入时播放原型中的**水平扫描光束揭示动效**（`#2F5BFF` 辉光扫描线从左至右扫过，`1.5s`）。
    - 根据作品类型动态切换预览模式与底部悬浮工具条：
@@ -207,19 +211,15 @@ Luma/
 ├── app/                        # 宿主壳工程：LumaApplication、MainActivity、LumaNavHost、全局 DI 组装
 ├── feature/                    # 产品功能
 │   ├── camera/                 # 相机首页：CameraX 取景、ArcCameraSelector、QuickSheet、MagicLampFx
-│   ├── gallery/                # 本地作品库、原图详情页、失败重试与创作记录
-│   ├── reveal/                 # 揭示预览页（ScanRevealBeam）与参数微调工具栏
-│   ├── studio-gif/             # GIF / 短时动态影像工作台
-│   ├── studio-splitter/        # 图片切块工作台
-│   ├── studio-video/           # 视频录制管理与抽帧工作台
+│   ├── gallery/                # 图库：照片集合（原图为起点）、官方/用户相册、集合详情与再创作
 │   └── settings/               # 应用信息弹窗：版本、隐私说明、语言切换（相机页 ⋯）
 ├── core/                       # 公共基础能力
 │   ├── common/                 # 协程 Dispatcher、Result 封装、通用扩展（纯 Kotlin）
 │   ├── model/                  # 领域模型（纯 Kotlin），按领域分包：media/ camera/ work/
 │   ├── data/                   # Repository 实现与创作处理：repository/ processor/ scheduler/ di/
 │   ├── database/               # Bundled SQLite：dao/ mapper/ sql/ seed/ 与 LumaDatabase
-│   ├── designsystem/           # Color/Type/Shape、LumaTheme、通用动效/Toast 组件
-│   ├── ui/                     # 多语言文案辅助：内置相机名称/说明、作品类型名、错误代码翻译
+│   ├── designsystem/           # Color/Type/Shape、LumaTheme、通用动效/Toast 组件、贴纸素材、神灯动画
+│   ├── ui/                     # 多语言文案辅助：内置相机名称/说明、作品类型名、错误代码翻译、相机轮盘（相机页与集合详情共用）
 │   ├── camera/                 # 相机系统能力（预留）
 │   ├── media/                  # GIF 编码、视频信息与抽帧
 │   ├── image/                  # 图像处理引擎：BitmapLoader、BitmapSplitter、EffectRenderer

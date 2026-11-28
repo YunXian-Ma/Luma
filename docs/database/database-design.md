@@ -130,7 +130,7 @@ erDiagram
   - `idx_creative_work_unseen_done`：部分索引，服务已完成且 `viewed_at IS NULL` 的未读作品提示。
   - `idx_creative_work_camera_profile`：按相机配置关联/清理作品。
   - `idx_creative_work_set_created`：按集合读取作品，新的在前。
-- **Notes:** 失败记录保留原始输入，可增加 `attempt_count` 并更新错误信息后重试；不会覆盖来源素材。
+- **Notes:** 失败记录保留原始输入，可增加 `attempt_count` 并更新错误信息后重试；不会覆盖来源素材。v2 → v3 迁移会删除旧版原生相机记录的作品（其输出就是原图本身，`origin_kind` 为 0/1），v3 中原图本身即是集合的第一项。
 
 ### `creative_work_asset`（创作素材关联）
 
