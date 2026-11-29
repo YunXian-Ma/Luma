@@ -8,9 +8,11 @@ import com.luma.core.database.mapper.toPhotoSet
 import com.luma.core.database.sql.insert
 import com.luma.core.database.sql.query
 import com.luma.core.database.sql.run
+import com.luma.core.database.sql.textOrNull
 import com.luma.core.model.album.AlbumRef
 import com.luma.core.model.album.RecentWindow
 import com.luma.core.model.media.MediaAsset
+import com.luma.core.model.photoset.Moment
 import com.luma.core.model.photoset.PhotoSetItem
 import com.luma.core.model.photoset.PhotoSetItems
 import com.luma.core.model.photoset.PhotoSetSummary
@@ -18,6 +20,16 @@ import kotlinx.coroutines.flow.Flow
 
 class PhotoSetDao(private val db: LumaDatabase) {
     fun observeItems(setId: Long): Flow<List<PhotoSetItem>> = db.observe { it.setItems(setId) }
+
+    fun observeMoments(): Flow<List<Moment>> = db.observe { c ->
+        c.query(
+            """SELECT s.photo_set_id, COALESCE(root.captured_at, root.created_at, s.created_at),
+                      COALESCE(cover.thumbnail_path, cover.storage_path)
+               FROM photo_set s
+               LEFT JOIN media_asset root ON root.media_asset_id = s.root_media_asset_id
+               LEFT JOIN media_asset cover ON cover.media_asset_id = s.cover_media_asset_id""",
+        ) { Moment(it.getLong(0), it.getLong(1), it.textOrNull(2)) }
+    }
 
     /** Sets of [ref], newest activity first, each marked with the album it is filed in. */
     fun observeSummaries(ref: AlbumRef): Flow<List<PhotoSetSummary>> = db.observe { c ->

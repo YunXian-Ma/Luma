@@ -52,15 +52,12 @@ import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
-import com.luma.core.designsystem.StickerImage
-import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.photoset.PhotoSetItem
 import com.luma.core.model.photoset.PhotoSetItems
 import com.luma.core.model.work.WorkKind
 import com.luma.core.model.work.WorkStatus
-import com.luma.core.ui.cameraSticker
 import com.luma.core.ui.storedErrorText
 import com.luma.feature.gallery.R
 import java.io.File
@@ -75,7 +72,6 @@ private val CardShape = RoundedCornerShape(24.dp)
 @Composable
 internal fun ItemPage(
     item: PhotoSetItem,
-    cameras: List<CameraProfile>,
     file: (MediaAsset) -> File,
     videoFile: (MediaAsset) -> File,
     onDelete: () -> Unit,
@@ -123,8 +119,6 @@ internal fun ItemPage(
                 .background(Color.Black),
         ) {
             ItemContent(item, file, videoFile, onOpenTiles, onRetry)
-            val key = (item as? PhotoSetItem.Creation)?.work?.work?.cameraProfileId?.let { id -> cameras.firstOrNull { it.id == id }?.key }
-            cameraSticker(key)?.let { StickerImage(it, Modifier.align(Alignment.BottomStart).padding(12.dp).size(48.dp, 43.dp)) }
         }
     }
 }

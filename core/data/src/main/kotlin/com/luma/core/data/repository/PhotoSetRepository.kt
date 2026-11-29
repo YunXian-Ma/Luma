@@ -20,6 +20,7 @@ class PhotoSetRepository(
 ) {
     fun observeSummaries(ref: AlbumRef): Flow<List<PhotoSetSummary>> = sets.observeSummaries(ref)
     fun observeItems(setId: Long): Flow<List<PhotoSetItem>> = sets.observeItems(setId)
+    fun observeMoments() = sets.observeMoments()
 
     /**
      * Deletes whole sets (originals, creations, files). One failing set does not stop the others;

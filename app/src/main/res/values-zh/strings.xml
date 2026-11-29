@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_photo">照片</string>
+    <string name="tab_gallery">图库</string>
+    <string name="tab_moments">时刻</string>
+    <string name="tab_profile">我的</string>
+    <string name="preferences_save_failed">无法保存设置，请重试。</string>
+</resources>

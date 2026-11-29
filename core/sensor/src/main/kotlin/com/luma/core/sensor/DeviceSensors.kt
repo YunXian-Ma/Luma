@@ -15,6 +15,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +52,22 @@ fun rememberUprightRotation(): Float {
         anim.animateTo(shortestRotationTarget(anim.value, -device), tween(300))
     }
     return anim.value
+}
+
+@Composable
+fun rememberLevelCorrection(): Float? {
+    val context = LocalContext.current
+    var angle by remember { mutableStateOf<Float?>(null) }
+    DisposableEffect(context) {
+        val listener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                angle = levelCorrection(orientation)
+            }
+        }
+        if (listener.canDetectOrientation()) listener.enable()
+        onDispose { listener.disable() }
+    }
+    return angle
 }
 
 /** Ambient light in lux, or null when the device has no light sensor or no reading yet. */

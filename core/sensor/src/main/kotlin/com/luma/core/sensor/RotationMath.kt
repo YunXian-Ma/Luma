@@ -1,5 +1,8 @@
 package com.luma.core.sensor
 
+internal fun levelCorrection(orientation: Int): Float? =
+    if (orientation in 0..359) (45 - (orientation + 45) % 90).toFloat() else null
+
 /**
  * Snaps a raw OrientationEventListener angle (0..359, clockwise from natural portrait, or -1 when
  * flat/unknown) to 0/90/180/270. The current value is kept until the device is within

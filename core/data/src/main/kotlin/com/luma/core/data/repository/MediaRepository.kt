@@ -11,10 +11,12 @@ import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.media.NewMediaAsset
 import com.luma.core.model.media.OriginKind
+import com.luma.core.model.photoset.PhotoTimelineEntry
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.StoreDir
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 class MediaRepository(
@@ -23,6 +25,7 @@ class MediaRepository(
     private val sets: PhotoSetDao,
 ) {
     suspend fun get(id: Long): MediaAsset? = dao.get(id)
+    fun observeOriginalPhotos(): Flow<List<PhotoTimelineEntry>> = dao.observeOriginalPhotos()
     fun file(path: String): File = store.resolve(path)
     fun file(asset: MediaAsset): File = store.resolve(asset.storagePath)
 

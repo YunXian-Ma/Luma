@@ -49,10 +49,9 @@ import com.luma.core.designsystem.LocalLumaToast
 import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconButton
+import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
-import com.luma.core.designsystem.Sticker
-import com.luma.core.designsystem.StickerImage
 import com.luma.core.model.album.AlbumRef
 import com.luma.core.ui.localizedName
 import com.luma.core.ui.localizedText
@@ -69,7 +68,6 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
     val toast = LocalLumaToast.current
     val palette = LocalLumaPalette.current
     val sets by vm.sets.collectAsState()
-    val cameras by vm.cameras.collectAsState()
     val album by vm.album.collectAsState()
     val albumGone by vm.albumGone.collectAsState()
     val userAlbums by vm.userAlbums.collectAsState()
@@ -153,7 +151,7 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
             if (list != null && list.isEmpty()) {
                 item(span = { GridItemSpan(2) }) {
                     Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        StickerImage(Sticker.BadgeNew, Modifier.size(120.dp))
+                        LumaIconGlyph(LumaIcon.Gallery, palette.mute, size = 48.dp)
                         Text(
                             stringResource(if (ref is AlbumRef.User) R.string.album_empty_user else R.string.gallery_empty),
                             style = LumaType.Body,
@@ -165,12 +163,10 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
                 }
             }
             if (list != null) {
-                itemsIndexed(list, key = { _, s -> s.set.id }) { i, s ->
+                itemsIndexed(list, key = { _, s -> s.set.id }) { _, s ->
                     PhotoSetCard(
                         summary = s,
-                        cameras = cameras,
                         resolve = graph.store::resolve,
-                        swayPhase = i,
                         onClick = { if (selecting) vm.toggle(s.set.id) else onOpenSet(s.set.id) },
                         onLongClick = { if (selecting) vm.toggle(s.set.id) else vm.startSelecting(s.set.id) },
                         selecting = selecting,

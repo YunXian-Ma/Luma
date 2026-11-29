@@ -1,6 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="gallery_title">图库</string>
+    <string name="photos_title">照片</string>
+    <string name="photos_empty">还没有照片。拍摄或导入照片后，它们会显示在这里。</string>
+    <string name="photos_error">无法加载照片。</string>
+    <string name="photos_retry">重试</string>
+    <string name="photos_original_unavailable">这张原图已不可用。</string>
+    <plurals name="photos_day_count">
+        <item quantity="other">%1$d 张照片</item>
+    </plurals>
+    <string name="moments_title">时刻</string>
+    <string name="moments_empty">还没有时刻。拍摄的照片会按时间整理在这里。</string>
+    <string name="moments_error">无法加载时刻。</string>
+    <string name="moments_retry">重试</string>
+    <string name="moments_unavailable">这个时刻已不可用。</string>
+    <string name="moments_years">年度</string>
+    <string name="moments_weekends">周末</string>
+    <string name="moments_continuous">连续拍摄</string>
+    <string name="moments_open_event">打开%1$s，%2$s</string>
+    <string name="moments_open_photo">打开 %1$s 拍摄的照片</string>
+    <plurals name="moments_photo_count">
+        <item quantity="other">%1$d 张照片</item>
+    </plurals>
 
     <string name="gallery_import">导入</string>
     <string name="gallery_empty">这里还空空的，去拍点什么吧！</string>

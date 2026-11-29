@@ -47,7 +47,6 @@ import com.luma.core.ui.localizedText
 import com.luma.feature.gallery.home.AlbumCard
 import com.luma.feature.gallery.home.AlbumNameDialog
 import com.luma.feature.gallery.home.NewAlbumCard
-import com.luma.core.ui.R as UiR
 
 private sealed interface AlbumNameRequest {
     data object Create : AlbumNameRequest
@@ -97,11 +96,17 @@ fun GalleryScreen(graph: LumaGraph, onBack: () -> Unit, onOpenAlbum: (AlbumRef) 
         ) {
             item(span = { GridItemSpan(2) }) {
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack, background = palette.card, tint = palette.ink)
+                    LumaIconButton(
+                        LumaIcon.Back,
+                        stringResource(com.luma.core.ui.R.string.action_back),
+                        onBack,
+                        background = palette.card,
+                        tint = palette.ink,
+                    )
                     Text(
                         stringResource(R.string.gallery_title),
                         style = TextStyle(color = palette.ink, fontSize = 28.sp, fontWeight = FontWeight.Black),
-                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
                     )
                     LumaIconButton(
                         LumaIcon.Add, stringResource(R.string.gallery_import),
@@ -110,12 +115,11 @@ fun GalleryScreen(graph: LumaGraph, onBack: () -> Unit, onOpenAlbum: (AlbumRef) 
                     )
                 }
             }
-            itemsIndexed(albums.orEmpty(), key = { _, a -> a.ref.routeArg() }) { i, a ->
+            itemsIndexed(albums.orEmpty(), key = { _, a -> a.ref.routeArg() }) { _, a ->
                 val user = a.ref as? AlbumRef.User
                 AlbumCard(
                     summary = a,
                     resolve = graph.store::resolve,
-                    swayPhase = i,
                     onClick = { onOpenAlbum(a.ref) },
                     onLongClick = user?.let { u -> { nameRequest = AlbumNameRequest.Rename(u.id, a.name.orEmpty()) } },
                 )

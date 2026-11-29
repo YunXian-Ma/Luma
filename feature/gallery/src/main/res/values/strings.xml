@@ -1,6 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="gallery_title">Gallery</string>
+    <string name="photos_title">Photos</string>
+    <string name="photos_empty">No photos yet. Take or import a photo to see it here.</string>
+    <string name="photos_error">Couldn’t load your photos.</string>
+    <string name="photos_retry">Retry</string>
+    <string name="photos_original_unavailable">This original photo is no longer available.</string>
+    <plurals name="photos_day_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <string name="moments_title">Moments</string>
+    <string name="moments_empty">No moments yet. Photos will be grouped here as you take them.</string>
+    <string name="moments_error">Couldn’t load your moments.</string>
+    <string name="moments_retry">Retry</string>
+    <string name="moments_unavailable">This moment is no longer available.</string>
+    <string name="moments_years">Years</string>
+    <string name="moments_weekends">Weekends</string>
+    <string name="moments_continuous">Continuous shots</string>
+    <string name="moments_open_event">Open %1$s, %2$s</string>
+    <string name="moments_open_photo">Open photo from %1$s</string>
+    <plurals name="moments_photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
 
     <string name="gallery_import">Import</string>
     <string name="gallery_empty">Nothing here yet. Go shoot something!</string>

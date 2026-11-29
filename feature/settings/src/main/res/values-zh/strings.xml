@@ -2,7 +2,11 @@
 <resources>
     <string name="app_info_title">关于 Luma</string>
     <string name="app_info_version">版本 %1$s</string>
-    <string name="app_info_privacy">你拍的一切都只保存在这台手机上，无需账号，也不会上传。</string>
+    <string name="app_info_privacy">Luma 在本机保存和处理照片，无需账号，不会自动上传。何时分享由你决定。</string>
     <string name="app_info_language">语言</string>
     <string name="app_info_language_system">跟随系统</string>
+    <string name="app_info_language_zh">简体中文</string>
+    <string name="app_info_language_en">English</string>
+    <string name="profile_title">我的</string>
+    <string name="profile_local">只在本机的个人空间</string>
 </resources>

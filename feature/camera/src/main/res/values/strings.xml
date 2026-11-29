@@ -3,7 +3,20 @@
     <string name="camera_permission_needed">Luma needs camera access to shoot</string>
     <string name="camera_permission_grant">Allow camera</string>
     <string name="camera_gallery">Gallery</string>
-    <string name="camera_app_info">App info</string>
+    <string name="camera_settings_title">Camera settings</string>
+    <string name="camera_settings_stop_recording">Stop recording before changing camera settings.</string>
+    <string name="camera_settings_done">Done</string>
+    <string name="camera_settings_ratio">Photo framing</string>
+    <string name="camera_ratio_full">Full preview</string>
+    <string name="camera_ratio_three_four" translatable="false">3:4</string>
+    <string name="camera_ratio_square" translatable="false">1:1</string>
+    <string name="camera_ratio_nine_sixteen" translatable="false">9:16</string>
+    <string name="camera_settings_grid">Grid lines</string>
+    <string name="camera_settings_level">Level</string>
+    <string name="camera_settings_timer">Shutter timer</string>
+    <string name="camera_timer_off">Off</string>
+    <string name="camera_timer_seconds">%1$d seconds</string>
+    <string name="camera_countdown_cancel">Cancel timer (%1$d seconds remaining)</string>
     <string name="camera_capture_failed">Couldn\'t take the photo. Please try again.</string>
     <string name="camera_save_failed">Couldn\'t save. Please try again.</string>
     <string name="camera_record_failed">Recording failed</string>

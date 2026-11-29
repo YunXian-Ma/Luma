@@ -22,8 +22,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
-enum class LumaIcon { Gallery, Photo, More, Flip, Flash, FlashOff, Plus, Minus, Close, Back, Share, Save, Grid, Add, Play, Retry, Check }
+enum class LumaIcon {
+    Gallery, Photo, More, Flip, Flash, FlashOff, Plus, Minus, Close, Back, Share, Save, Grid, Add, Play, Retry, Check,
+    Camera, Moments, Person, Settings,
+}
 
 /** Small stroke icon set drawn on Canvas so the app needs no icon font or extra dependency. */
 @Composable
@@ -94,6 +100,37 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
                 line(0.8f, 0.1f, 0.8f, 0.33f); line(0.8f, 0.33f, 0.58f, 0.33f)
             }
             LumaIcon.Check -> { line(0.2f, 0.52f, 0.43f, 0.74f); line(0.43f, 0.74f, 0.82f, 0.28f) }
+            LumaIcon.Camera -> {
+                drawRoundRect(tint, Offset(w * 0.13f, h * 0.26f), Size(w * 0.74f, h * 0.55f),
+                    androidx.compose.ui.geometry.CornerRadius(w * 0.12f), style = stroke)
+                drawCircle(tint, w * 0.15f, Offset(w * 0.5f, h * 0.54f), style = stroke)
+                line(0.37f, 0.26f, 0.41f, 0.15f)
+                line(0.41f, 0.15f, 0.59f, 0.15f)
+                line(0.59f, 0.15f, 0.63f, 0.26f)
+            }
+            LumaIcon.Moments -> {
+                drawCircle(tint, w * 0.36f, center, style = stroke)
+                line(0.5f, 0.29f, 0.5f, 0.51f)
+                line(0.5f, 0.51f, 0.65f, 0.6f)
+            }
+            LumaIcon.Person -> {
+                drawCircle(tint, w * 0.16f, Offset(w * 0.5f, h * 0.31f), style = stroke)
+                drawArc(tint, 180f, 180f, false, Offset(w * 0.17f, h * 0.58f), Size(w * 0.66f, h * 0.5f), style = stroke)
+            }
+            LumaIcon.Settings -> {
+                val teeth = Path().apply {
+                    for (i in 0 until 32) {
+                        val angle = (i - 0.5) * PI / 16
+                        val radius = if (i % 4 < 2) 0.42f else 0.33f
+                        val x = center.x + w * radius * cos(angle).toFloat()
+                        val y = center.y + h * radius * sin(angle).toFloat()
+                        if (i == 0) moveTo(x, y) else lineTo(x, y)
+                    }
+                    close()
+                }
+                drawPath(teeth, tint, style = stroke)
+                drawCircle(tint, w * 0.13f, center, style = stroke)
+            }
         }
     }
 }

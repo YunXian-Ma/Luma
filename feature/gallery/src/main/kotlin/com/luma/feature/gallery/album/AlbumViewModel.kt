@@ -8,7 +8,6 @@ import com.luma.core.common.LumaResult
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.model.album.AlbumRef
 import com.luma.core.model.album.AlbumSummary
-import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.photoset.PhotoSetSummary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,8 +24,6 @@ class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewMode
     /** Null until the first load. */
     val sets: StateFlow<List<PhotoSetSummary>?> =
         graph.photoSets.observeSummaries(ref).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    val cameras: StateFlow<List<CameraProfile>> =
-        graph.cameras.observeEnabled().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val summaries: StateFlow<List<AlbumSummary>?> =
         graph.albums.observeSummaries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

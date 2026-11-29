@@ -5,6 +5,8 @@
    v2 -> v3 step and checks the photo-set backfill.
 3. Adds user albums to that v3 database, runs the v3 -> v4 step and checks album membership.
 4. Compares table columns of the migrated and the fresh database.
+5. Runs the moments query against captured, imported, and deleted-root fixtures.
+6. Runs the original-photo query against camera, picker, generated, video, and GIF fixtures.
 Run from the repository root: python docs/database/verify_migrations.py
 """
 import io
@@ -187,4 +189,45 @@ for join, where, args in shapes:
 
 if columns(old) != columns(fresh):
     fail(f"column mismatch:\nmigrated={columns(old)}\nfresh={columns(fresh)}")
+
+fresh.executescript("""
+INSERT INTO media_asset (media_asset_id, media_kind, origin_kind, storage_path, thumbnail_path, mime_type, captured_at, created_at) VALUES
+  (1, 1, 0, 'originals/a.jpg', NULL, 'image/jpeg', 100, 200),
+  (2, 1, 1, 'originals/b.jpg', NULL, 'image/jpeg', NULL, 400),
+  (3, 1, 2, 'outputs/a.jpg', 'thumbs/a.jpg', 'image/jpeg', NULL, 800);
+INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, created_at, last_activity_at) VALUES
+  (1, 1, 3, 300, 900),
+  (2, 2, 2, 500, 1000),
+  (3, NULL, NULL, 600, 1100);
+""")
+set_dao = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/dao/PhotoSetDao.kt")
+moments_query = re.search(r'fun observeMoments\(\).*?"""(.*?)"""', set_dao, re.S)
+if not moments_query:
+    fail("cannot find the moments query in PhotoSetDao.kt")
+moments = sorted(fresh.execute(moments_query.group(1)).fetchall())
+expected = [(1, 100, 'thumbs/a.jpg'), (2, 400, 'originals/b.jpg'), (3, 600, None)]
+if moments != expected:
+    fail(f"moments must use original capture/import time and survive a deleted root: {moments}")
+
+fresh.executescript("""
+INSERT INTO media_asset (media_asset_id, media_kind, origin_kind, storage_path, mime_type, captured_at, created_at) VALUES
+  (4, 2, 0, 'videos/a.mp4', 'video/mp4', 500, 500),
+  (5, 3, 0, 'gifs/a.gif', 'image/gif', 600, 600),
+  (6, 1, 2, 'outputs/root.jpg', 'image/jpeg', 700, 700);
+INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, created_at, last_activity_at) VALUES
+  (4, 4, 4, 500, 500),
+  (5, 5, 5, 600, 600),
+  (6, 6, 6, 700, 700);
+""")
+
+asset_dao = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/dao/MediaAssetDao.kt")
+original_query = re.search(r'fun observeOriginalPhotos\(\).*?"""(.*?)"""', asset_dao, re.S)
+if not original_query:
+    fail("cannot find the original-photo query in MediaAssetDao.kt")
+asset_sql = original_query.group(1).replace("$assetCols", media_cols)
+original_photos = [(row[0], row[13], row[14]) for row in fresh.execute(asset_sql, (1, 0, 1)).fetchall()]
+expected_originals = [(2, 2, 400), (1, 1, 100)]
+if original_photos != expected_originals:
+    fail(f"original-photo query returned unexpected roots: {original_photos}")
+
 print(f"OK: schema v{CURRENT} and migrations agree")

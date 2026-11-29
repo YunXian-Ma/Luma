@@ -34,11 +34,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luma.core.common.formatDuration
+import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import java.util.Locale
 import kotlin.math.ln
+import kotlin.math.abs
 
 /** Camera name with a one-line hint; [rotation] keeps it upright when the phone is turned. */
 @Composable
@@ -118,12 +120,11 @@ internal fun ZoomBar(zoom: Float, minZoom: Float, maxZoom: Float, rotation: Floa
     }
 }
 
-/** Rule-of-thirds grid inside the 14%..84% band (prototype #grid). */
 @Composable
-internal fun GridOverlay(modifier: Modifier) {
+internal fun GridOverlay(modifier: Modifier, inset: Boolean) {
     Canvas(modifier) {
-        val top = size.height * 0.14f
-        val bottom = size.height * 0.84f
+        val top = if (inset) size.height * 0.14f else 0f
+        val bottom = if (inset) size.height * 0.84f else size.height
         val h = bottom - top
         val stroke = 1.dp.toPx()
         for (i in 1..2) {
@@ -132,6 +133,24 @@ internal fun GridOverlay(modifier: Modifier) {
             val y = top + h * i / 3f
             drawLine(LumaColors.GridLine, Offset(0f, y), Offset(size.width, y), stroke)
         }
+    }
+}
+
+@Composable
+internal fun LevelOverlay(correction: Float, upright: Float, modifier: Modifier) {
+    val tint = if (abs(correction) <= 1f) LocalLumaPalette.current.accent else Color.White
+    Canvas(modifier.graphicsLayer { rotationZ = upright }.size(104.dp, 24.dp)) {
+        val y = size.height / 2f
+        val marker = size.width * 0.13f
+        drawLine(Color.White, Offset(0f, y), Offset(marker, y), 2.dp.toPx(), StrokeCap.Round)
+        drawLine(Color.White, Offset(size.width - marker, y), Offset(size.width, y), 2.dp.toPx(), StrokeCap.Round)
+    }
+    Canvas(modifier.graphicsLayer { rotationZ = upright + correction }.size(64.dp, 24.dp)) {
+        val y = size.height / 2f
+        val start = Offset(0f, y)
+        val end = Offset(size.width, y)
+        drawLine(Color.Black.copy(alpha = 0.55f), start, end, 5.dp.toPx(), StrokeCap.Round)
+        drawLine(tint, start, end, 2.dp.toPx(), StrokeCap.Round)
     }
 }
 

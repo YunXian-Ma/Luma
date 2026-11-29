@@ -63,4 +63,14 @@ class PhotoSetItemsTest {
         assertEquals(listOf(41L, 42L), PhotoSetItems.exportAssets(PhotoSetItem.Creation(grid)).map { it.id })
         assertEquals(listOf(1L), PhotoSetItems.exportAssets(PhotoSetItem.Original(original)).map { it.id })
     }
+
+    @Test
+    fun originalPageIndexFindsOnlyTheRequestedOriginal() {
+        val creation = work(10, createdAt = 200, outputs = listOf(asset(11, 200)))
+        val items = listOf(PhotoSetItem.Creation(creation), PhotoSetItem.Original(original))
+
+        assertEquals(1, PhotoSetItems.originalPageIndex(items, assetId = 1))
+        assertNull(PhotoSetItems.originalPageIndex(items, assetId = 11))
+        assertNull(PhotoSetItems.originalPageIndex(items, assetId = 99))
+    }
 }

@@ -1,6 +1,70 @@
+import com.android.build.api.artifact.SingleArtifact
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
+
 plugins {
     id("luma.android.application")
     id("luma.android.compose")
+}
+
+androidComponents {
+    onVariants { variant ->
+        val name = variant.name
+        val suffix = name.replaceFirstChar { it.uppercaseChar() }
+        val manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
+        val verifyPrivacy = tasks.register("verify${suffix}Privacy") {
+            group = "verification"
+            description = "Rejects network, SMS, package installation and telemetry components in the merged manifest."
+            inputs.file(manifest)
+            doLast {
+                val factory = DocumentBuilderFactory.newInstance().apply {
+                    isNamespaceAware = true
+                    setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                    setFeature("http://xml.org/sax/features/external-general-entities", false)
+                    setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+                }
+                val document = factory.newDocumentBuilder().parse(manifest.get().asFile)
+                val namespace = "http://schemas.android.com/apk/res/android"
+                val forbiddenPermissions = setOf(
+                    "android.permission.INTERNET",
+                    "android.permission.ACCESS_NETWORK_STATE",
+                    "android.permission.CHANGE_NETWORK_STATE",
+                    "android.permission.SEND_SMS",
+                    "android.permission.READ_SMS",
+                    "android.permission.WRITE_SMS",
+                    "android.permission.RECEIVE_SMS",
+                    "android.permission.RECEIVE_MMS",
+                    "android.permission.RECEIVE_WAP_PUSH",
+                    "android.permission.REQUEST_INSTALL_PACKAGES",
+                    "android.permission.INSTALL_PACKAGES",
+                )
+                val violations = mutableListOf<String>()
+                val elements = document.getElementsByTagName("*")
+                for (index in 0 until elements.length) {
+                    val element = elements.item(index) as Element
+                    val name = element.getAttributeNS(namespace, "name")
+                    if (element.tagName.startsWith("uses-permission") && name in forbiddenPermissions) {
+                        violations += "Forbidden permission: $name"
+                    }
+                    if (element.tagName in setOf("service", "receiver", "provider") &&
+                        name.startsWith("com.google.android.datatransport.")
+                    ) {
+                        violations += "Telemetry component: $name"
+                    }
+                }
+                val application = document.getElementsByTagName("application").item(0) as Element
+                if (application.getAttributeNS(namespace, "allowBackup") != "false") {
+                    violations += "Application backup must be disabled"
+                }
+                check(violations.isEmpty()) { violations.joinToString("\n", prefix = "Local-only privacy check failed:\n") }
+                logger.lifecycle("$name: local-only manifest privacy check passed")
+            }
+        }
+        val guardedTasks = setOf("assemble$suffix", "package$suffix", "bundle$suffix", "check")
+        tasks.matching { it.name in guardedTasks }.configureEach {
+            dependsOn(verifyPrivacy)
+        }
+    }
 }
 
 android {

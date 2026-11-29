@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** Semantic colours of the gallery screens; a theme is one instance of this class. */
+/** Semantic colours of the library screens. */
 @Immutable
 data class LumaPalette(
     val background: Color,
@@ -21,18 +21,18 @@ data class LumaPalette(
     val nightBottom: Color,
 )
 
-/** Default low-saturation theme. */
-val PaperPalette = LumaPalette(
-    background = Color(0xFFF7F6FA),
-    backgroundTint = Color(0x1EB7A6F2),
-    card = Color(0xFFFFFFFF),
-    accent = Color(0xFF7A5CF0),
-    ink = Color(0xFF1F1B2E),
-    mute = Color(0xFF77718A),
-    spot = Color(0x265A4BA0),
-    nightTop = Color(0xFF241F3D),
-    nightMid = Color(0xFF121122),
-    nightBottom = Color(0xFF08080F),
+/** The only palette: quiet paper greys with a muted slate accent. */
+val StudioPalette = LumaPalette(
+    background = Color(0xFFF3F5F4),
+    backgroundTint = Color.Transparent,
+    card = Color.White,
+    accent = Color(0xFF35635C),
+    ink = Color(0xFF182824),
+    mute = Color(0xFF566862),
+    spot = Color(0x17182824),
+    nightTop = Color(0xFF232F2C),
+    nightMid = Color(0xFF151D1B),
+    nightBottom = Color(0xFF0D1110),
 )
 
-val LocalLumaPalette = staticCompositionLocalOf { PaperPalette }
+val LocalLumaPalette = staticCompositionLocalOf { StudioPalette }

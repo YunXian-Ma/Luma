@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 /** Manual dependency container: one database, one file store, repositories shared by all features. */
 class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    internal val preferences by lazy { LumaPreferences(this) }
 
     override lateinit var store: LumaFileStore
         private set

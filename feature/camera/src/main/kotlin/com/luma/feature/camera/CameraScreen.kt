@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.util.Log
 import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +55,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.luma.core.data.di.LumaGraph
@@ -90,11 +95,14 @@ import com.luma.core.designsystem.rememberGenieState
 import com.luma.core.image.EffectRenderer
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
+import com.luma.core.model.camera.CapturePreferences
 import com.luma.core.model.camera.EffectConfig
+import com.luma.core.model.camera.PhotoFraming
 import com.luma.core.model.photoset.CaptureResult
 import com.luma.core.model.work.WorkStatus
 import com.luma.core.sensor.rememberAmbientLux
 import com.luma.core.sensor.rememberDeviceRotation
+import com.luma.core.sensor.rememberLevelCorrection
 import com.luma.core.sensor.rememberUprightRotation
 import com.luma.core.ui.R as UiR
 import com.luma.core.ui.camera.ArcCameraSelector
@@ -102,6 +110,7 @@ import com.luma.core.ui.camera.ArcCenterY
 import com.luma.core.ui.localizedDescription
 import com.luma.core.ui.localizedName
 import java.util.concurrent.Executor
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -143,8 +152,9 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun CameraScreen(
     graph: LumaGraph,
     onOpenGallery: () -> Unit,
-    onOpenAppInfo: () -> Unit,
     onCreateCamera: () -> Unit,
+    preferences: CapturePreferences,
+    onUpdatePreferences: ((CapturePreferences) -> CapturePreferences) -> Unit,
 ) {
     val vm: CameraViewModel = viewModel(factory = CameraViewModel.Factory(graph))
     val ctx = LocalContext.current
@@ -170,7 +180,7 @@ fun CameraScreen(
             setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
         }
     }
-    LaunchedEffect(granted) {
+    LaunchedEffect(granted, lifecycleOwner) {
         if (granted) controller.bindToLifecycle(lifecycleOwner)
     }
 
@@ -190,6 +200,28 @@ fun CameraScreen(
     val onAddSlot = cameras.isNotEmpty() && selected >= cameras.size
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val isRecording = recordingMs >= 0
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var countdown by remember { mutableIntStateOf(0) }
+    var countdownJob by remember { mutableStateOf<Job?>(null) }
+
+    fun cancelCountdown() {
+        countdownJob?.cancel()
+        countdownJob = null
+        countdown = 0
+    }
+
+    DisposableEffect(controller, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) cancelCountdown()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            cancelCountdown()
+            recording?.stop()
+            controller.unbind()
+        }
+    }
 
     // Zoom follows the lens limits reported by CameraX; the bar shows while pinching.
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -277,26 +309,35 @@ fun CameraScreen(
     fun takePhoto() {
         val cam = camera ?: return
         val temp = vm.newTempFile("jpg")
-        playGenie()
-        controller.takePicture(
-            ImageCapture.OutputFileOptions.Builder(temp).build(),
-            mainExecutor,
-            object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                    vm.onPhoto(temp, cam) { r -> onCaptured(r, cam) }
-                }
+        try {
+            controller.takePicture(
+                ImageCapture.OutputFileOptions.Builder(temp).build(),
+                mainExecutor,
+                object : ImageCapture.OnImageSavedCallback {
+                    override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                        playGenie()
+                        vm.onPhoto(temp, cam) { r -> onCaptured(r, cam) }
+                    }
 
-                override fun onError(exception: ImageCaptureException) {
-                    toast.show(ctx.getString(R.string.camera_capture_failed))
-                }
-            },
-        )
+                    override fun onError(exception: ImageCaptureException) {
+                        toast.show(ctx.getString(R.string.camera_capture_failed))
+                    }
+                },
+            )
+        } catch (e: IllegalStateException) {
+            Log.w("LumaCamera", "Camera was not ready for a photo", e)
+            toast.show(ctx.getString(R.string.camera_capture_failed))
+        }
     }
 
     /** Long press records a normal video; [gifClip] records a short silent clip for the GIF camera. */
     fun startRecording(gifClip: Boolean = false) {
         val cam = camera ?: return
         if (recording != null) return
+        if (!granted) {
+            toast.show(ctx.getString(R.string.camera_permission_needed))
+            return
+        }
         val temp = vm.newTempFile("mp4")
         val hasAudio = !gifClip &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -334,12 +375,32 @@ fun CameraScreen(
         }
     }
 
+    fun captureSelected() {
+        if (camera?.kind == CameraKind.GIF) startRecording(gifClip = true) else takePhoto()
+    }
+
     fun onShutterTap() {
         when {
             recording != null -> recording?.stop()
+            countdown > 0 -> cancelCountdown()
             onAddSlot -> onCreateCamera()
-            camera?.kind == CameraKind.GIF -> startRecording(gifClip = true)
-            else -> takePhoto()
+            !granted -> toast.show(ctx.getString(R.string.camera_permission_needed))
+            camera != null && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) -> {
+                val seconds = preferences.timer.seconds
+                if (seconds == 0) captureSelected() else {
+                    countdownJob = scope.launch {
+                        for (remaining in seconds downTo 1) {
+                            countdown = remaining
+                            delay(1000)
+                        }
+                        countdown = 0
+                        countdownJob = null
+                        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            captureSelected()
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -353,12 +414,13 @@ fun CameraScreen(
         BoxWithConstraints(Modifier.fillMaxSize().onSizeChanged { screenSize = it }) {
             val screenH = maxHeight
             val dialHeight = screenH * 0.12f + ArcCenterY
+            val frame = preferences.framing.fit(maxWidth.value, maxHeight.value)
+            val frameModifier = Modifier.align(Alignment.Center).size(frame.width.dp, frame.height.dp)
 
             if (granted) {
                 val config = remember(camera) { camera?.takeIf { it.kind == CameraKind.EFFECT }?.let { EffectConfig.parse(it.configJson) } }
                 AndroidView(
-                    modifier = Modifier
-                        .fillMaxSize()
+                    modifier = frameModifier
                         .pointerInput(Unit) {
                             detectTransformGestures { _, _, z, _ ->
                                 if (z != 1f) {
@@ -386,6 +448,9 @@ fun CameraScreen(
                         view.setLayerType(if (paint != null) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, paint)
                     },
                 )
+                if (preferences.grid) {
+                    GridOverlay(frameModifier, inset = preferences.framing == PhotoFraming.FULL)
+                }
             } else {
                 Column(
                     Modifier.fillMaxSize().graphicsLayer { rotationZ = upright },
@@ -401,8 +466,6 @@ fun CameraScreen(
                 }
             }
 
-            GridOverlay(Modifier.fillMaxSize())
-
             // One full-screen scrim: darker at the top and bottom, clear through the middle.
             Box(
                 Modifier.fillMaxSize().background(
@@ -415,7 +478,10 @@ fun CameraScreen(
                 ),
             )
 
-            // Top bar: gallery · app info. Icons turn in place with the phone.
+            if (preferences.level && granted) {
+                rememberLevelCorrection()?.let { LevelOverlay(it, upright, Modifier.align(Alignment.Center)) }
+            }
+
             Row(
                 Modifier.statusBarsPadding().padding(top = TopBarTop).fillMaxWidth().height(40.dp).padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -437,7 +503,15 @@ fun CameraScreen(
                     }
                 }
                 LumaIconButton(
-                    LumaIcon.More, stringResource(R.string.camera_app_info), onOpenAppInfo,
+                    LumaIcon.Settings, stringResource(R.string.camera_settings_title),
+                    {
+                        if (isRecording) {
+                            toast.show(ctx.getString(R.string.camera_settings_stop_recording))
+                        } else {
+                            cancelCountdown()
+                            settingsOpen = true
+                        }
+                    },
                     modifier = Modifier.graphicsLayer { rotationZ = upright },
                 )
             }
@@ -478,19 +552,36 @@ fun CameraScreen(
                 cameras = cameras,
                 selectedIndex = selected,
                 recording = isRecording,
-                onSelect = vm::select,
+                onSelect = { index ->
+                    if (index != selected) cancelCountdown()
+                    vm.select(index)
+                },
                 onFocusChange = { index, isDragging ->
                     focusIndex = index
                     dragging = isDragging
                 },
                 onShutterTap = { onShutterTap() },
-                onShutterDoubleTap = { flipLens() },
-                onShutterLongPress = { startRecording() },
+                onShutterDoubleTap = { cancelCountdown(); flipLens() },
+                onShutterLongPress = { cancelCountdown(); startRecording() },
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dialHeight),
                 showAddSlot = true,
             )
 
+            if (countdown > 0) {
+                Box(
+                    Modifier.align(Alignment.Center).graphicsLayer { rotationZ = upright }
+                        .clip(LumaShapes.Circle).background(Color.Black.copy(alpha = 0.68f))
+                        .clickable(onClickLabel = stringResource(R.string.camera_countdown_cancel, countdown), onClick = ::cancelCountdown)
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                ) {
+                    Text(countdown.toString(), style = LumaType.CamName, color = Color.White)
+                }
+            }
             GenieOverlay(genie)
+        }
+
+        if (settingsOpen) {
+            CameraSettingsDialog(preferences, onUpdatePreferences) { settingsOpen = false }
         }
     }
 }

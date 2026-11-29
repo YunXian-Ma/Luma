@@ -6,6 +6,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.remember
+import androidx.core.view.WindowCompat
 import com.luma.core.designsystem.LumaTheme
 import com.luma.core.designsystem.LumaToastHost
 import com.luma.core.designsystem.ToastState
@@ -18,11 +20,15 @@ class MainActivity : AppCompatActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
         val app = application as LumaApplication
         setContent {
             LumaTheme {
-                LumaToastHost(androidx.compose.runtime.remember { ToastState() }) {
-                    LumaNavHost(app)
+                LumaToastHost(remember { ToastState() }) {
+                    LumaNavHost(app) { lightStatus, lightNavigation ->
+                        bars.isAppearanceLightStatusBars = lightStatus
+                        bars.isAppearanceLightNavigationBars = lightNavigation
+                    }
                 }
             }
         }

@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 
@@ -25,7 +26,20 @@ private val LumaScheme = lightColorScheme(
 
 @Composable
 fun LumaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = LumaScheme, typography = LumaTypography, content = content)
+    val palette = StudioPalette
+    val scheme = remember {
+        LumaScheme.copy(
+            primary = palette.accent,
+            background = palette.background,
+            onBackground = palette.ink,
+            surface = palette.card,
+            onSurface = palette.ink,
+            onSurfaceVariant = palette.mute,
+        )
+    }
+    CompositionLocalProvider(LocalLumaPalette provides palette) {
+        MaterialTheme(colorScheme = scheme, typography = LumaTypography, content = content)
+    }
 }
 
 val LocalLumaToast = staticCompositionLocalOf<ToastState> { ToastState() }

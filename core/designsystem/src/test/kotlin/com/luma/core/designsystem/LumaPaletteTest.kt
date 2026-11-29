@@ -5,8 +5,8 @@ import org.junit.Test
 
 class LumaPaletteTest {
     @Test
-    fun paperGlowAndShadowStayLow() {
-        assertTrue("tint alpha ${PaperPalette.backgroundTint.alpha}", PaperPalette.backgroundTint.alpha <= 0.12f + 0.001f)
-        assertTrue("spot alpha ${PaperPalette.spot.alpha}", PaperPalette.spot.alpha <= 0.15f + 0.001f)
+    fun glowAndShadowStayLow() {
+        assertTrue("tint alpha ${StudioPalette.backgroundTint.alpha}", StudioPalette.backgroundTint.alpha <= 0.12f + 0.001f)
+        assertTrue("spot alpha ${StudioPalette.spot.alpha}", StudioPalette.spot.alpha <= 0.15f + 0.001f)
     }
 }

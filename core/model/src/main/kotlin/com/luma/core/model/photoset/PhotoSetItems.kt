@@ -8,6 +8,11 @@ import com.luma.core.model.work.WorkWithAssets
 object PhotoSetItems {
     private const val PREVIEW_COUNT = 3
 
+    /** Page containing the requested original, or null when it is unavailable. */
+    fun originalPageIndex(items: List<PhotoSetItem>, assetId: Long): Int? =
+        items.indexOfFirst { it is PhotoSetItem.Original && it.asset.id == assetId }
+            .takeIf { it >= 0 }
+
     /** Processing items first, then newest first; on equal times creations precede the original. */
     fun order(original: MediaAsset?, works: List<WorkWithAssets>): List<PhotoSetItem> {
         val items = works.map { PhotoSetItem.Creation(it) } + listOfNotNull(original?.let { PhotoSetItem.Original(it) })
