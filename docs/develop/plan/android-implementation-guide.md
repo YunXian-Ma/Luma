@@ -27,6 +27,16 @@
 
 ---
 
+## 当前版本设计：底栏、视觉风格与拍摄设置
+
+- **导航与图库**：相机是独立冷启动页，不显示图库底栏；点相机图库入口后进入图库空间，默认「图库」。图库空间含「照片」「图库」「时刻」「我的」四个一级栏目，切换不经过相机路由；一级页系统返回或页面返回按钮回到相机。照片只查询仍存在的图片原图根素材，按 `captured_at ?: created_at` 和设备本地日期分组；点击照片在其照片集详情定位该原图，若原图已删除则显示不可用状态而不跳到其他项目。图库继续管理「全部 / 最近 / 自建相册」。
+- **时刻**：只从本机原图即时生成年份、周末和连续拍摄图集，不从时间推断地点、人物或语义事件。年份和周末使用 `captured_at ?: created_at`；连续拍摄仅含相机原图，至少两张，相邻间隔不超过 2 小时、整组跨度不超过 12 小时，可跨午夜。事件卡片打开该事件的照片网格，再点照片进入对应照片集并定位原图；不复制媒体、不改相册分类、不增加数据库表。
+- **我的与视觉风格**：本地个人页，不创建账号、不收集资料。提供语言、应用版本与隐私说明；语言沿用系统／简体中文／英语设置。应用只有一套低饱和配色（`StudioPalette`），不提供主题切换，不使用贴纸、摆动动画或高饱和渐变。相机轮盘封面由 `core:ui` 的 `CameraCover` 用 Canvas 绘制写实插画（镜头、纸雕剪影、九宫格印样、胶片条、金属雕刻加号），不打包位图；应用图标保持不变。
+- **拍摄设置**：相机右上角齿轮替换「⋯」，设置仅存本机。首版提供原始取景、3:4、1:1、9:16 的构图比例，按持机方向对调长短边；预览对应照片取景。参考线默认开启，水平仪和倒计时默认关闭；倒计时提供 3 秒／10 秒、可取消，离开相机或换相机时取消，不改变双击翻转或长按录制。水平仪无有效传感器数据时不画虚假的水平线。
+- **权限与声音边界**：本轮不新增权限、网络请求或声音播放。离线声控、笑脸抓拍及悬浮截图在后续各自验证后接入，首版不展示不可用的开关。真机断开期间验证构建、单测、隐私清单；触控、裁切和传感器留待真机核对。
+
+---
+
 ## 2. 原型色彩与视觉样式提取规范（Design Tokens）
 
 以下样式全部精确提取自 `/Users/kika/code/android_project/project/Luma/docs/prototype/v1.0.0.html`，Claude Sonnet 5.5 在编写 Jetpack Compose `Color.kt`、`Theme.kt`、`Type.kt`、`Shape.kt` 时应严格对齐。
@@ -94,7 +104,7 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
 
 1. **UI 与导航**：
    - **Jetpack Compose + Material 3**（自定义 `LumaTheme` 覆盖色板，不使用默认紫色/莫兰迪色系）。
-   - **Navigation Compose** 管理主路由（均在 `:app` 的 `LumaNavHost`）：`camera`（首页） -> `gallery`（相册首页：全部 / 最近 / 自建相册） -> `album/{ref}`（相册页，`ref` 为 `all` / `recent` / 相册 id；浏览照片集，长按多选后迁移、分享、删除） -> `set/{id}`（集合详情：翻页浏览、再创作、删除与撤销），另有 `create-camera`（自定义相机）与 `app-info`（应用信息弹窗）。
+   - **Navigation Compose**：外层 `:app:LumaNavHost` 管理 `camera`、`library` 和 `create-camera`；`LibraryNavHost` 在 `library` 内管理 `photos`、`gallery`、`moments`、`profile` 四个标签，以及 `album/{ref}`、`set/{id}?assetId={assetId}` 和 `moment/{key}` 详情路由。底栏只在四个标签根页显示；相机仍是冷启动目的地，详情页返回保留图库栏目。
 2. **相机与实时渲染**：
    - **CameraX**（`Preview` + `ImageCapture` + `VideoCapture`）。
    - **实时滤镜/参数相机预览**：推荐使用 CameraX `Preview` 绑定 `GLSurfaceView` 或 Compose `AndroidView` + **OpenGL ES 3.0 Shader**（或 AGSL `RuntimeShader` 于 API 33+，向下兼容 GLSL），保证取景预览与 `ImageCapture` 后处理使用同一套着色器参数，满足 PRD“拍摄结果与预览效果尽可能保持一致”。
@@ -211,14 +221,14 @@ Luma/
 ├── app/                        # 宿主壳工程：LumaApplication、MainActivity、LumaNavHost、全局 DI 组装
 ├── feature/                    # 产品功能
 │   ├── camera/                 # 相机首页：CameraX 取景、ArcCameraSelector、QuickSheet、MagicLampFx
-│   ├── gallery/                # 图库：相册首页、相册页多选、照片集合详情与再创作
-│   └── settings/               # 应用信息弹窗：版本、隐私说明、语言切换（相机页 ⋯）
+│   ├── gallery/                # 照片时间线、相册首页、多选、时刻图集和照片集再创作
+│   └── settings/               # 我的：主题、语言、版本与隐私说明
 ├── core/                       # 公共基础能力
 │   ├── common/                 # 协程 Dispatcher、Result 封装、通用扩展（纯 Kotlin）
 │   ├── model/                  # 领域模型（纯 Kotlin），按领域分包：media/ camera/ work/
 │   ├── data/                   # Repository 实现与创作处理：repository/ processor/ scheduler/ di/
 │   ├── database/               # Bundled SQLite：dao/ mapper/ sql/ seed/ 与 LumaDatabase
-│   ├── designsystem/           # Color/Type/Shape、LumaTheme、通用动效/Toast 组件、贴纸素材、神灯动画
+│   ├── designsystem/           # Color/Type/Shape、LumaTheme、通用动效/Toast 组件、神灯动画
 │   ├── ui/                     # 多语言文案辅助：内置相机名称/说明、作品类型名、错误代码翻译、相机轮盘（相机页与集合详情共用）
 │   ├── camera/                 # 相机系统能力（预留）
 │   ├── media/                  # GIF 编码、视频信息与抽帧
