@@ -1,0 +1,280 @@
+package com.luma.feature.gallery.set
+
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.luma.core.common.LumaResult
+import com.luma.core.data.di.LumaGraph
+import com.luma.core.designsystem.LocalLumaPalette
+import com.luma.core.designsystem.LocalLumaToast
+import com.luma.core.designsystem.LumaColors
+import com.luma.core.designsystem.LumaIcon
+import com.luma.core.designsystem.LumaIconButton
+import com.luma.core.designsystem.LumaIconGlyph
+import com.luma.core.designsystem.LumaShapes
+import com.luma.core.designsystem.LumaType
+import com.luma.core.model.camera.RecreateRules
+import com.luma.core.model.photoset.PhotoSetItems
+import com.luma.core.ui.camera.ArcCameraSelector
+import com.luma.core.ui.camera.ArcCenterY
+import com.luma.core.ui.localizedName
+import com.luma.core.ui.localizedText
+import com.luma.feature.gallery.R
+import java.io.File
+import com.luma.core.ui.R as UiR
+
+private const val HINTS = "luma_hints"
+private const val KEY_SWIPE_HINT = "set_swipe_up_seen"
+
+/** One photo set: swipe between items, fling up to delete, re-create with the dial, share top-right. */
+@Composable
+fun PhotoSetScreen(
+    graph: LumaGraph,
+    setId: Long,
+    onBack: () -> Unit,
+    onCreateCamera: () -> Unit,
+    initialAssetId: Long? = null,
+) {
+    val vm: PhotoSetViewModel = viewModel(key = "set-$setId", factory = PhotoSetViewModel.Factory(graph, setId))
+    val ctx = LocalContext.current
+    val toast = LocalLumaToast.current
+    val palette = LocalLumaPalette.current
+    val loaded by vm.items.collectAsState()
+    val cameras by vm.cameras.collectAsState()
+    val undoVisible by vm.undoVisible.collectAsState()
+    val items = loaded.orEmpty()
+
+    // The last item was deleted (and the undo window closed): the set is gone. Close only once.
+    var closed by remember { mutableStateOf(false) }
+    LaunchedEffect(loaded, undoVisible, initialAssetId) {
+        if (initialAssetId == null && !closed && loaded?.isEmpty() == true && !undoVisible) {
+            closed = true
+            onBack()
+        }
+    }
+
+    // Pager lambdas can outlive a recomposition; always read the latest list through this state.
+    val itemsState = rememberUpdatedState(items)
+    val pager = rememberPagerState(pageCount = { itemsState.value.size })
+    var initialSelectionHandled by remember(initialAssetId) { mutableStateOf(false) }
+    LaunchedEffect(loaded, initialAssetId) {
+        if (!initialSelectionHandled && loaded != null) {
+            initialAssetId?.let { assetId ->
+                PhotoSetItems.originalPageIndex(loaded.orEmpty(), assetId)?.let { pager.scrollToPage(it) }
+            }
+            initialSelectionHandled = true
+        }
+    }
+    val initialAssetUnavailable = initialAssetId != null && loaded != null &&
+        PhotoSetItems.originalPageIndex(items, initialAssetId) == null
+    val initialSelectionPending = initialAssetId != null && !initialSelectionHandled
+    val current = if (initialAssetId != null && (initialSelectionPending || initialAssetUnavailable)) {
+        null
+    } else {
+        items.getOrNull(pager.currentPage.coerceAtMost((items.size - 1).coerceAtLeast(0)))
+    }
+    var tiles by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
+    var dialIndex by remember { mutableIntStateOf(0) }
+    var jumpToFirst by remember { mutableStateOf(false) }
+
+    LaunchedEffect(items.firstOrNull()?.key) {
+        if (jumpToFirst && items.isNotEmpty()) {
+            pager.animateScrollToPage(0)
+            jumpToFirst = false
+        }
+    }
+    LaunchedEffect(current?.key) { current?.let(vm::markViewed) }
+
+    val source = current?.let { PhotoSetItems.primaryAsset(it) }
+    val dialCameras = remember(cameras, source?.kind) {
+        source?.let { s -> cameras.filter { RecreateRules.canRecreate(it, s.kind) } }.orEmpty()
+    }
+    LaunchedEffect(dialCameras.size) { dialIndex = dialIndex.coerceIn(0, dialCameras.size) }
+
+    val hints = remember { ctx.getSharedPreferences(HINTS, Context.MODE_PRIVATE) }
+    val showSwipeHint = remember { !hints.getBoolean(KEY_SWIPE_HINT, false) }
+    DisposableEffect(Unit) { onDispose { hints.edit().putBoolean(KEY_SWIPE_HINT, true).apply() } }
+
+    BoxWithConstraints(
+        Modifier.fillMaxSize().drawBehind {
+            drawRect(
+                Brush.radialGradient(
+                    listOf(palette.nightTop, palette.nightMid, palette.nightBottom),
+                    center = Offset(size.width / 2, size.height * 0.35f),
+                    radius = size.maxDimension * 0.75f,
+                ),
+            )
+        },
+    ) {
+        val dialHeight = maxHeight * 0.12f + ArcCenterY
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack)
+                Spacer(Modifier.weight(1f))
+                if (!initialSelectionPending && !initialAssetUnavailable) {
+                    ShareMenu(
+                        onSave = {
+                            current?.let { item ->
+                                vm.save(item) { r ->
+                                    toast.show(
+                                        when (r) {
+                                            is LumaResult.Ok -> ctx.getString(R.string.set_saved)
+                                            is LumaResult.Err -> ctx.getString(R.string.set_save_failed, r.error.localizedText(ctx))
+                                        },
+                                    )
+                                }
+                            }
+                        },
+                        onShare = { current?.let(vm::shareIntent)?.let(ctx::startActivity) },
+                    )
+                }
+            }
+            if (initialSelectionPending) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = palette.accent)
+                }
+            } else if (initialAssetUnavailable) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        stringResource(R.string.photos_original_unavailable),
+                        style = LumaType.Body,
+                        color = palette.mute,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                }
+            } else {
+                HorizontalPager(
+                    state = pager,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(horizontal = 44.dp),
+                    pageSpacing = 14.dp,
+                    key = { itemsState.value.getOrNull(it)?.key ?: it },
+                ) { page ->
+                    val item = itemsState.value.getOrNull(page) ?: return@HorizontalPager
+                    ItemPage(
+                        item = item,
+                        file = vm::file,
+                        videoFile = vm::videoFile,
+                        onDelete = { vm.delete(item) },
+                        onOpenTiles = { list, i -> tiles = list to i },
+                        onRetry = vm::retry,
+                    )
+                }
+                PageDots(items.size, pager.currentPage, Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp))
+                if (showSwipeHint && items.isNotEmpty()) SwipeHint(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
+            }
+            Spacer(Modifier.height(if (initialSelectionPending || initialAssetUnavailable) 16.dp else dialHeight + 36.dp))
+        }
+
+        AnimatedVisibility(
+            visible = undoVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = dialHeight + 8.dp),
+        ) {
+            Row(
+                Modifier.background(Color.Black.copy(alpha = 0.6f), LumaShapes.Pill).padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.set_deleted), style = LumaType.Button, color = Color.White)
+                Text(stringResource(R.string.set_undo), style = LumaType.Button.copy(fontWeight = FontWeight.Black), color = LumaColors.Brass, modifier = Modifier.clickable { vm.undoDelete() })
+            }
+        }
+
+        if (!initialSelectionPending && !initialAssetUnavailable) {
+            ArcCameraSelector(
+                cameras = dialCameras,
+                selectedIndex = dialIndex,
+                recording = false,
+                onSelect = { dialIndex = it },
+                onFocusChange = { _, _ -> },
+                onShutterTap = {
+                    val cam = dialCameras.getOrNull(dialIndex)
+                    val item = current
+                    when {
+                        cam == null -> onCreateCamera()
+                        item != null -> {
+                            // Set before the insert lands so the new item at the top is scrolled to.
+                            jumpToFirst = true
+                            vm.recreate(item, cam) { r ->
+                                when (r) {
+                                    is LumaResult.Ok -> toast.show(ctx.getString(R.string.set_recreating, cam.localizedName(ctx)))
+                                    is LumaResult.Err -> {
+                                        jumpToFirst = false
+                                        toast.show(r.error.localizedText(ctx))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                onShutterDoubleTap = {},
+                onShutterLongPress = {},
+                showAddSlot = true,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dialHeight),
+            )
+        }
+    }
+
+    tiles?.let { (list, start) -> GridTileViewer(list, start) { tiles = null } }
+}
+
+@Composable
+private fun SwipeHint(modifier: Modifier) {
+    val label = stringResource(R.string.set_swipe_hint)
+    val lift by rememberInfiniteTransition(label = "swipeHint")
+        .animateFloat(0f, -8f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "swipeHintLift")
+    Box(modifier.offset(y = lift.dp).semantics { contentDescription = label }.graphicsLayer { rotationZ = 90f }) {
+        LumaIconGlyph(LumaIcon.Back, Color.White.copy(alpha = 0.7f), size = 22.dp)
+    }
+}

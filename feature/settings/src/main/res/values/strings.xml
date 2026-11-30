@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_info_title">About Luma</string>
+    <string name="app_info_version">Version %1$s</string>
+    <string name="app_info_privacy">Luma stores and processes your photos on this device. No account or automatic uploads. You choose when to share.</string>
+    <string name="app_info_language">Language</string>
+    <string name="app_info_language_system">Follow system</string>
+    <string name="app_info_language_zh">简体中文</string>
+    <string name="app_info_language_en">English</string>
+    <string name="profile_title">Me</string>
+    <string name="profile_local">Your space, on this device</string>
+</resources>

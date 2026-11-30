@@ -1,0 +1,174 @@
+package com.luma.core.database.migration
+
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
+import com.luma.core.database.sql.scalarLong
+
+/** Upgrades databases created from an older docs/database/schema.sql. */
+internal object Migrations {
+    /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
+    const val CURRENT_VERSION = 5L
+
+    fun migrate(conn: SQLiteConnection) {
+        var version = conn.scalarLong("PRAGMA user_version")
+        while (version < CURRENT_VERSION) {
+            steps.getValue(version).forEach { conn.execSQL(it) }
+            version++
+            conn.execSQL("PRAGMA user_version = $version")
+        }
+    }
+
+    private val steps: Map<Long, List<String>> = mapOf(
+        // v1 -> v2: keep only native / nine-grid / gif, add the portrait cutout camera.
+        1L to listOf(
+            // User cameras whose built-in base is being removed fall back to the native camera;
+            // their own config_json snapshot still carries the effect they were created with.
+            """UPDATE camera_profile
+               SET base_camera_profile_id = (SELECT camera_profile_id FROM camera_profile WHERE profile_key = 'native')
+               WHERE profile_origin = 1
+                 AND base_camera_profile_id IN (
+                   SELECT camera_profile_id FROM camera_profile
+                   WHERE profile_origin = 0 AND profile_key NOT IN ('native', 'nine-grid', 'gif')
+                 )""",
+            "DELETE FROM camera_profile WHERE profile_origin = 0 AND profile_key NOT IN ('native', 'nine-grid', 'gif')",
+            // History keeps its name/config snapshot; only the dangling profile reference is cleared.
+            """UPDATE creative_work SET camera_profile_id = NULL
+               WHERE camera_profile_id IS NOT NULL
+                 AND camera_profile_id NOT IN (SELECT camera_profile_id FROM camera_profile)""",
+            """INSERT INTO camera_profile (
+                 camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
+                 base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled
+               ) VALUES (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL, '{"preset":"cutout"}', NULL, 20, 1)""",
+            "UPDATE camera_profile SET sort_order = 30 WHERE profile_key = 'nine-grid'",
+            "UPDATE camera_profile SET sort_order = 40, description = '连续捕捉并生成循环动图' WHERE profile_key = 'gif'",
+        ),
+        // v2 -> v3: photo sets, albums, camera style keys; backfill sets from originals and works.
+        2L to listOf(
+            "ALTER TABLE media_asset ADD COLUMN photo_set_id INTEGER",
+            "CREATE INDEX idx_media_asset_set ON media_asset (photo_set_id)",
+            "ALTER TABLE camera_profile ADD COLUMN style_key TEXT",
+            "ALTER TABLE creative_work ADD COLUMN photo_set_id INTEGER",
+            "CREATE INDEX idx_creative_work_set_created ON creative_work (photo_set_id, created_at DESC, creative_work_id DESC)",
+            """CREATE TABLE photo_set (
+                 photo_set_id INTEGER PRIMARY KEY,
+                 root_media_asset_id INTEGER,
+                 cover_media_asset_id INTEGER,
+                 last_activity_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+                 created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+               ) STRICT""",
+            "CREATE INDEX idx_photo_set_activity ON photo_set (last_activity_at DESC, photo_set_id DESC)",
+            """CREATE TABLE album (
+                 album_id INTEGER PRIMARY KEY,
+                 album_key TEXT UNIQUE,
+                 album_origin INTEGER NOT NULL CHECK (album_origin IN (0, 1)),
+                 name TEXT,
+                 sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
+                 created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+                 CHECK (
+                   (album_origin = 0 AND album_key IS NOT NULL AND name IS NULL)
+                   OR (album_origin = 1 AND album_key IS NULL AND length(trim(name)) BETWEEN 1 AND 18)
+                 )
+               ) STRICT""",
+            """CREATE TABLE album_photo_set (
+                 album_id INTEGER NOT NULL,
+                 photo_set_id INTEGER NOT NULL,
+                 added_at INTEGER NOT NULL,
+                 PRIMARY KEY (album_id, photo_set_id)
+               ) STRICT, WITHOUT ROWID""",
+            "CREATE INDEX idx_album_photo_set_set ON album_photo_set (photo_set_id)",
+            """INSERT INTO album (album_id, album_key, album_origin, sort_order) VALUES
+                 (1, 'stickers', 0, 10), (2, 'grids', 0, 20), (3, 'loops', 0, 30),
+                 (4, 'toon', 0, 40), (5, 'anime', 0, 50), (6, 'y2k', 0, 60),
+                 (7, 'cyber', 0, 70), (8, 'film', 0, 80), (9, 'pixel', 0, 90)""",
+            "UPDATE camera_profile SET style_key = 'stickers' WHERE profile_key = 'cutout'",
+            "UPDATE camera_profile SET style_key = 'grids' WHERE profile_key = 'nine-grid'",
+            "UPDATE camera_profile SET style_key = 'loops' WHERE profile_key = 'gif'",
+            // v2 recorded native photos/videos as completed works whose output was the original itself;
+            // in v3 the original alone is the set's first item, so those works would duplicate it.
+            """DELETE FROM creative_work WHERE creative_work_id IN (
+                 SELECT l.creative_work_id FROM creative_work_asset l
+                 JOIN media_asset m ON m.media_asset_id = l.media_asset_id
+                 WHERE l.asset_role = 2 AND m.origin_kind IN (0, 1))""",
+            "DELETE FROM creative_work_asset WHERE creative_work_id NOT IN (SELECT creative_work_id FROM creative_work)",
+            // Every camera/picker original roots its own set; the set id reuses the asset id.
+            """INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, last_activity_at, created_at)
+               SELECT media_asset_id, media_asset_id, media_asset_id, created_at, created_at
+               FROM media_asset WHERE origin_kind IN (0, 1)""",
+            "UPDATE media_asset SET photo_set_id = media_asset_id WHERE origin_kind IN (0, 1)",
+            // Works join the set of the original their first input leads back to: an output used as input
+            // is followed to the work that produced it, repeatedly, until a camera/picker original is reached.
+            "CREATE TEMP TABLE work_root (creative_work_id INTEGER PRIMARY KEY, photo_set_id INTEGER NOT NULL)",
+            """INSERT INTO temp.work_root (creative_work_id, photo_set_id)
+               WITH RECURSIVE
+                 first_input (creative_work_id, media_asset_id) AS (
+                   SELECT w.creative_work_id, (
+                     SELECT l.media_asset_id FROM creative_work_asset l
+                     WHERE l.creative_work_id = w.creative_work_id AND l.asset_role = 1
+                     ORDER BY l.position, l.media_asset_id LIMIT 1)
+                   FROM creative_work w
+                 ),
+                 chain (creative_work_id, media_asset_id, depth) AS (
+                   SELECT creative_work_id, media_asset_id, 0 FROM first_input
+                   UNION
+                   SELECT c.creative_work_id, f.media_asset_id, c.depth + 1
+                   FROM chain c
+                   JOIN media_asset m ON m.media_asset_id = c.media_asset_id AND m.origin_kind NOT IN (0, 1)
+                   JOIN first_input f ON f.creative_work_id = (
+                     SELECT l.creative_work_id FROM creative_work_asset l
+                     WHERE l.media_asset_id = c.media_asset_id AND l.asset_role = 2
+                     ORDER BY l.creative_work_id LIMIT 1)
+                   WHERE c.depth < 100
+                 )
+               SELECT c.creative_work_id, m.media_asset_id
+               FROM chain c JOIN media_asset m ON m.media_asset_id = c.media_asset_id AND m.origin_kind IN (0, 1)""",
+            """UPDATE creative_work SET photo_set_id = (
+                 SELECT r.photo_set_id FROM temp.work_root r WHERE r.creative_work_id = creative_work.creative_work_id)""",
+            "DROP TABLE temp.work_root",
+            // Works whose input is gone keep a set of their own.
+            """INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, last_activity_at, created_at)
+               SELECT 1000000000 + creative_work_id, NULL, NULL, created_at, created_at
+               FROM creative_work WHERE photo_set_id IS NULL""",
+            "UPDATE creative_work SET photo_set_id = 1000000000 + creative_work_id WHERE photo_set_id IS NULL",
+            """UPDATE media_asset SET photo_set_id = (
+                 SELECT w.photo_set_id FROM creative_work_asset l JOIN creative_work w ON w.creative_work_id = l.creative_work_id
+                 WHERE l.media_asset_id = media_asset.media_asset_id AND l.asset_role = 2 LIMIT 1)
+               WHERE photo_set_id IS NULL""",
+            """UPDATE photo_set SET last_activity_at = MAX(last_activity_at, COALESCE(
+                 (SELECT MAX(w.created_at) FROM creative_work w WHERE w.photo_set_id = photo_set.photo_set_id), 0))""",
+            """UPDATE photo_set SET cover_media_asset_id = COALESCE(
+                 (SELECT l.media_asset_id FROM creative_work w
+                    JOIN creative_work_asset l ON l.creative_work_id = w.creative_work_id AND l.position = 0
+                      AND l.asset_role = CASE WHEN w.work_kind = 4 THEN 1 ELSE 2 END
+                  WHERE w.photo_set_id = photo_set.photo_set_id AND w.status = 2
+                  ORDER BY w.created_at DESC, w.creative_work_id DESC LIMIT 1),
+                 root_media_asset_id)""",
+            """INSERT OR IGNORE INTO album_photo_set (album_id, photo_set_id, added_at)
+               SELECT a.album_id, w.photo_set_id, MAX(w.created_at)
+               FROM creative_work w
+               JOIN camera_profile p ON p.camera_profile_id = w.camera_profile_id
+               JOIN album a ON a.album_key = p.style_key
+               WHERE w.status = 2 AND w.photo_set_id IS NOT NULL
+               GROUP BY a.album_id, w.photo_set_id""",
+        ),
+        // v3 -> v4: official style albums removed; every set belongs to at most one user album.
+        3L to listOf(
+            "DELETE FROM album_photo_set WHERE album_id IN (SELECT album_id FROM album WHERE album_origin = 0)",
+            "DELETE FROM album WHERE album_origin = 0",
+            // Keep only the newest membership of each set: latest added_at, then the higher album_id.
+            """DELETE FROM album_photo_set WHERE EXISTS (
+                 SELECT 1 FROM album_photo_set n
+                 WHERE n.photo_set_id = album_photo_set.photo_set_id
+                   AND (n.added_at > album_photo_set.added_at
+                        OR (n.added_at = album_photo_set.added_at AND n.album_id > album_photo_set.album_id)))""",
+            "DROP INDEX idx_album_photo_set_set",
+            "CREATE UNIQUE INDEX idx_album_photo_set_one ON album_photo_set (photo_set_id)",
+            "ALTER TABLE camera_profile DROP COLUMN style_key",
+        ),
+        // v4 -> v5: camera unlock flag (every existing camera stays unlocked); built-in and user cameras share one order.
+        4L to listOf(
+            "ALTER TABLE camera_profile ADD COLUMN is_unlocked INTEGER NOT NULL DEFAULT 1 CHECK (is_unlocked IN (0, 1))",
+            "DROP INDEX idx_camera_profile_display",
+            "CREATE INDEX idx_camera_profile_display ON camera_profile (is_enabled, sort_order, camera_profile_id)",
+        ),
+    )
+}

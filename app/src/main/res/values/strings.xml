@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Luma</string>
+    <string name="tab_cameras">Cameras</string>
+    <string name="tab_shoot">Shoot</string>
+    <string name="tab_gallery">Gallery</string>
+    <string name="tab_moments">Moments</string>
+    <string name="tab_profile">Me</string>
+    <string name="preferences_save_failed">Couldn’t save your setting. Try again.</string>
+</resources>

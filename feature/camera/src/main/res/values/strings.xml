@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_permission_needed">Luma needs camera access to shoot</string>
+    <string name="camera_permission_grant">Allow camera</string>
+    <string name="camera_gallery">Gallery</string>
+    <string name="camera_settings_title">Camera settings</string>
+    <string name="camera_settings_stop_recording">Stop recording before changing camera settings.</string>
+    <string name="camera_settings_done">Done</string>
+    <string name="camera_settings_ratio">Photo framing</string>
+    <string name="camera_ratio_full">Full preview</string>
+    <string name="camera_ratio_three_four" translatable="false">3:4</string>
+    <string name="camera_ratio_square" translatable="false">1:1</string>
+    <string name="camera_ratio_nine_sixteen" translatable="false">9:16</string>
+    <string name="camera_settings_grid">Grid lines</string>
+    <string name="camera_settings_level">Level</string>
+    <string name="camera_settings_timer">Shutter timer</string>
+    <string name="camera_timer_off">Off</string>
+    <string name="camera_timer_seconds">%1$d seconds</string>
+    <string name="camera_countdown_cancel">Cancel timer (%1$d seconds remaining)</string>
+    <string name="camera_capture_failed">Couldn\'t take the photo. Please try again.</string>
+    <string name="camera_save_failed">Couldn\'t save. Please try again.</string>
+    <string name="camera_record_failed">Recording failed</string>
+    <string name="camera_gif_failed">Couldn\'t capture the GIF. Please try again.</string>
+    <string name="camera_generate_failed">%1$s didn\'t work out. Retry it in the gallery.</string>
+    <string name="camera_front">Front camera</string>
+    <string name="camera_back">Back camera</string>
+    <string name="camera_manage_title">Cameras</string>
+    <string name="camera_manage_subtitle">Your dial, your rules.</string>
+    <string name="camera_manage_dial">On your dial</string>
+    <string name="camera_manage_dial_count">%1$d ready</string>
+    <string name="camera_manage_hint">Flip a switch to put a camera on the dial. Press and hold a card, then drag to reshuffle.</string>
+    <string name="camera_manage_unlock">Unlock</string>
+    <string name="camera_manage_custom_count">%1$d of %2$d homemade</string>
+    <string name="camera_manage_move_up">Move up</string>
+    <string name="camera_manage_move_down">Move down</string>
+    <string name="camera_unlock_title">Unlock %1$s</string>
+    <string name="camera_unlock_message">Watch a short ad to unlock this camera for good.</string>
+    <string name="camera_unlock_watch">Watch ad</string>
+    <string name="camera_unlock_playing">Ad playing · %1$d</string>
+    <string name="camera_unlock_done">%1$s unlocked</string>
+</resources>

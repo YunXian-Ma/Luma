@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_title">Gallery</string>
+    <string name="photos_title">Photos</string>
+    <string name="photos_empty">No photos yet. Take or import a photo to see it here.</string>
+    <string name="photos_error">Couldn’t load your photos.</string>
+    <string name="photos_retry">Retry</string>
+    <string name="photos_original_unavailable">This original photo is no longer available.</string>
+    <plurals name="photos_day_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <string name="moments_title">Moments</string>
+    <string name="moments_empty">No moments yet. Photos will be grouped here as you take them.</string>
+    <string name="moments_error">Couldn’t load your moments.</string>
+    <string name="moments_retry">Retry</string>
+    <string name="moments_unavailable">This moment is no longer available.</string>
+    <string name="moments_years">Years</string>
+    <string name="moments_weekends">Weekends</string>
+    <string name="moments_continuous">Continuous shots</string>
+    <string name="moments_open_event">Open %1$s, %2$s</string>
+    <string name="moments_open_photo">Open photo from %1$s</string>
+    <plurals name="moments_photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+
+    <string name="gallery_import">Import</string>
+    <string name="gallery_empty">Nothing here yet. Go shoot something!</string>
+    <string name="gallery_import_done">Imported</string>
+    <string name="gallery_import_failed">Import failed: %1$s</string>
+    <string name="album_card_new">New album</string>
+    <string name="album_empty_user">Move photos here from All</string>
+    <string name="album_selected_count">%1$d selected</string>
+    <string name="album_select_all">Select all</string>
+    <string name="album_action_move">Move</string>
+    <string name="album_action_share">Share</string>
+    <string name="album_action_delete">Delete</string>
+    <string name="album_move_title">Move to</string>
+    <string name="album_move_new">＋ New album…</string>
+    <string name="album_move_out">Remove from album</string>
+    <string name="album_moved">Moved</string>
+    <string name="album_share_empty">Nothing to share yet</string>
+    <string name="sets_delete_body">The originals and everything made from them will be gone.</string>
+    <string name="sets_deleted_partial">%1$d couldn\'t be deleted</string>
+    <plurals name="sets_delete_title">
+        <item quantity="one">Delete this set?</item>
+        <item quantity="other">Delete %1$d sets?</item>
+    </plurals>
+    <string name="set_share">Share</string>
+    <string name="set_share_save">Save to photos</string>
+    <string name="set_share_to">Share to…</string>
+    <string name="set_saved">Saved to your photos</string>
+    <string name="set_save_failed">Couldn\'t save: %1$s</string>
+    <string name="set_deleted">Deleted</string>
+    <string name="set_undo">Undo</string>
+    <string name="set_recreating">Making your %1$s…</string>
+    <string name="set_swipe_hint">Swipe up to delete</string>
+    <string name="set_play">Play</string>
+    <string name="album_create_title">New album</string>
+    <string name="album_rename_title">Rename album</string>
+    <string name="album_name_hint">Album name</string>
+    <string name="album_save">Save</string>
+    <string name="album_delete">Delete album</string>
+
+    <string name="create_camera_title">New camera</string>
+    <string name="create_camera_base">Base camera</string>
+    <string name="create_camera_name">Name</string>
+    <string name="create_camera_name_hint">Up to %1$d characters</string>
+    <string name="create_camera_desc">Description (optional)</string>
+    <string name="create_camera_desc_hint">Describe the look in one line</string>
+    <string name="create_camera_action">Create</string>
+    <string name="create_camera_done">Camera created</string>
+</resources>
