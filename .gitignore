@@ -4,5 +4,6 @@
 .kotlin/
 .superpowers/
 build/
+.worktrees/
 local.properties
 *.iml
