@@ -4,7 +4,7 @@
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Local-first: ML Kit's bundled models work offline; drop the network access it pulls in. -->
+    <!-- Release stays offline; only the Debug manifest re-adds network access for opted-in model tests. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 

@@ -8,6 +8,7 @@ import com.luma.core.data.repository.MediaRepository
 import com.luma.core.data.repository.PhotoSetRepository
 import com.luma.core.data.repository.WorkRepository
 import com.luma.core.storage.LumaFileStore
+import kotlinx.coroutines.flow.StateFlow
 
 /** Dependency graph handed from :app to feature screens (manual DI; features never see :app). */
 interface LumaGraph {
@@ -19,4 +20,8 @@ interface LumaGraph {
     val store: LumaFileStore
     val creation: CameraCreation
     val assets: AssetManager
+    val remoteAiAvailable: Boolean
+    val remoteAiConsent: StateFlow<Boolean>
+
+    suspend fun updateRemoteAiConsent(enabled: Boolean): Boolean
 }

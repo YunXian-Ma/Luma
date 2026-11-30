@@ -13,7 +13,10 @@ import kotlinx.serialization.json.long
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private val KNOWN_PLACEHOLDERS = setOf("user_locale", "max_nodes", "max_assets", "style", "description", "aspect")
+private val KNOWN_PLACEHOLDERS = setOf(
+    "user_locale", "max_nodes", "max_assets", "style", "description", "aspect",
+    "camera_name", "camera_description", "workflow_json",
+)
 
 private fun markdownFiles(dir: File): List<File> = dir.listFiles().orEmpty().flatMap {
     if (it.isDirectory) markdownFiles(it) else if (it.extension == "md") listOf(it) else emptyList()
@@ -43,6 +46,15 @@ class PromptFilesTest {
     }
 
     @Test
+    fun architectSystemRequiresQuestionOrFinalJsonEnvelope() {
+        val rendered = prompts.architectSystem("zh-CN")
+
+        assertTrue(rendered.contains("\"type\":\"question\""))
+        assertTrue(rendered.contains("\"type\":\"final\""))
+        assertTrue(rendered.contains("\"workflow\""))
+    }
+
+    @Test
     fun assetPromptsRenderForEveryKind() {
         AssetKind.entries.forEach { kind ->
             val rendered = prompts.assetPrompt(kind, style = "anime", description = "sakura petals drifting", aspect = "9:16")
@@ -60,6 +72,17 @@ class PromptFilesTest {
 
         assertTrue(decoration.contains("transparent", ignoreCase = true))
         assertTrue(glow.contains("black", ignoreCase = true))
+    }
+
+    @Test
+    fun cameraRenderPromptIncludesTheNamedCameraAndWorkflow() {
+        val workflow = """{"version":1,"nodes":[{"type":"grade"}],"output":"grade"}"""
+
+        val rendered = prompts.cameraRenderPrompt("Sakura portrait", "soft pink petals", workflow)
+
+        assertTrue(rendered.contains("Sakura portrait"))
+        assertTrue(rendered.contains("soft pink petals"))
+        assertTrue(rendered.contains(workflow))
     }
 
     @Test

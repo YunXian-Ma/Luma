@@ -41,7 +41,13 @@
     <string name="camera_unlock_done">「%1$s」已解锁</string>
 
     <string name="create_camera_chat_title">设计一台相机</string>
-    <string name="create_camera_demo_badge">演示模式</string>
+    <string name="create_camera_demo_badge">演示 · 点击启用 AI</string>
+    <string name="create_camera_remote_badge">在线 AI · 点击关闭</string>
+    <string name="create_camera_remote_consent_title">启用在线 AI？</string>
+    <string name="create_camera_remote_consent_message">你的提示词和附加参考图片会发送给已配置的 AI 服务商。使用自建 AI 工作流相机拍摄时，照片及其生成素材也会发送给模型进行最终成片。内置相机效果和 GIF 仍只在本机处理。你可以随时关闭在线 AI。</string>
+    <string name="create_camera_remote_consent_accept">启用在线 AI</string>
+    <string name="create_camera_remote_consent_cancel">继续演示模式</string>
+    <string name="create_camera_remote_consent_unavailable">无法保存在线 AI 设置。</string>
     <string name="create_camera_input_hint">描述一下你想要的相机…</string>
     <string name="create_camera_send">发送</string>
     <string name="create_camera_attach_image">添加参考图</string>

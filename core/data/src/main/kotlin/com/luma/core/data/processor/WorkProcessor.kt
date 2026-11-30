@@ -40,6 +40,8 @@ class WorkProcessor(
     private val media: MediaRepository,
     private val store: LumaFileStore,
     private val engine: WorkflowEngine,
+    private val remoteWorkflowRenderer: WorkflowImageRenderer? = null,
+    private val remoteProcessingEnabled: () -> Boolean = { false },
 ) {
     /** One run of a work; remembers the outputs registered so far so a failed run can discard them. */
     private class Attempt(val w: WorkWithAssets) {
@@ -150,8 +152,21 @@ class WorkProcessor(
         val workflow = parseWorkflow(a.w.work.cameraConfigSnapshotJson) ?: fail(LumaError.WORKFLOW_INVALID)
         val p = LumaJson.decodeFromString(CutoutParams.serializer(), a.w.work.parametersJson)
         val source = a.w.inputs.firstOrNull { it.id == p.sourceAssetId } ?: a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
-        val rendered = engine.render(still(source, 2048), workflow)
-        return saveJpeg(a, rendered, "wf_")
+        val captured = still(source, 2048)
+        var rendered: Bitmap? = null
+        return try {
+            val result = if (remoteProcessingEnabled()) {
+                remoteWorkflowRenderer?.render(captured, workflow, a.w.work.cameraNameSnapshot.orEmpty())
+                    ?: fail(LumaError.AI_SERVICE_FAILED)
+            } else {
+                engine.render(captured, workflow)
+            }
+            rendered = result
+            saveJpeg(a, result, "wf_")
+        } finally {
+            rendered?.takeIf { it !== captured }?.recycle()
+            captured.recycle()
+        }
     }
 
     private suspend fun effect(a: Attempt): MediaAsset {

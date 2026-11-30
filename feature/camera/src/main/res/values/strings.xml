@@ -44,7 +44,13 @@
     <string name="camera_unlock_done">%1$s unlocked</string>
 
     <string name="create_camera_chat_title">Design a camera</string>
-    <string name="create_camera_demo_badge">Demo mode</string>
+    <string name="create_camera_demo_badge">Demo · tap for AI</string>
+    <string name="create_camera_remote_badge">Online AI · tap to turn off</string>
+    <string name="create_camera_remote_consent_title">Enable online AI?</string>
+    <string name="create_camera_remote_consent_message">Your prompts and attached reference photos will be sent to the configured AI provider. Capturing with a custom AI workflow camera also sends that photo and its generated materials for final rendering. Built-in camera effects and GIFs stay on this device. You can turn online AI off at any time.</string>
+    <string name="create_camera_remote_consent_accept">Enable online AI</string>
+    <string name="create_camera_remote_consent_cancel">Keep demo mode</string>
+    <string name="create_camera_remote_consent_unavailable">Online AI settings could not be saved.</string>
     <string name="create_camera_input_hint">Describe the camera you want\u2026</string>
     <string name="create_camera_send">Send</string>
     <string name="create_camera_attach_image">Attach a reference photo</string>

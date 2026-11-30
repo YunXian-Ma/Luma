@@ -9,6 +9,14 @@ import com.luma.core.creation.architect.ScriptedArchitect
 import com.luma.core.creation.assets.ProceduralAssetService
 import com.luma.core.creation.prompt.AssetPromptSource
 import com.luma.core.creation.prompt.Prompts
+import com.luma.core.creation.provider.ConsentAwareAssetProcessingService
+import com.luma.core.creation.provider.ImageModelAssetProcessingService
+import com.luma.core.creation.provider.ModelEndpointSettings
+import com.luma.core.creation.provider.OpenAiCompatibleChatClient
+import com.luma.core.creation.provider.InlineReferenceImageClient
+import com.luma.core.creation.remote.ConsentAwareCameraArchitect
+import com.luma.core.creation.remote.LocalReferenceImageDataSource
+import com.luma.core.creation.remote.RemoteCameraArchitect
 import com.luma.core.creation.tools.GenerateAssetTool
 import com.luma.core.creation.tools.ListAssetsTool
 import com.luma.core.creation.tools.ToolRegistry
@@ -22,6 +30,8 @@ import com.luma.core.data.repository.CameraRepository
 import com.luma.core.data.repository.MediaRepository
 import com.luma.core.data.repository.PhotoSetRepository
 import com.luma.core.data.repository.WorkRepository
+import com.luma.core.data.processor.LocalWorkflowImageEncoder
+import com.luma.core.data.processor.RemoteWorkflowImageRenderer
 import com.luma.core.database.LumaDatabase
 import com.luma.core.database.dao.AlbumDao
 import com.luma.core.database.dao.CameraAssetDao
@@ -45,6 +55,16 @@ import kotlinx.coroutines.launch
 class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val preferences by lazy { LumaPreferences(this) }
+    private val textEndpoint by lazy {
+        ModelEndpointSettings(BuildConfig.AI_TEXT_BASE_URL, BuildConfig.AI_TEXT_API_KEY, BuildConfig.AI_TEXT_MODEL)
+    }
+    private val imageEndpoint by lazy {
+        ModelEndpointSettings(BuildConfig.AI_IMAGE_BASE_URL, BuildConfig.AI_IMAGE_API_KEY, BuildConfig.AI_IMAGE_MODEL)
+    }
+    override val remoteAiAvailable: Boolean
+        get() = textEndpoint.isConfigured && imageEndpoint.isConfigured
+    override val remoteAiConsent
+        get() = preferences.remoteAiConsent
 
     override lateinit var store: LumaFileStore
         private set
@@ -62,6 +82,11 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         private set
     override lateinit var assets: AssetManager
         private set
+
+    override suspend fun updateRemoteAiConsent(enabled: Boolean): Boolean {
+        if (enabled && !remoteAiAvailable) return false
+        return preferences.updateRemoteAiConsent(enabled)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -82,12 +107,33 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         val prompts = Prompts(AssetPromptSource(this))
         val book = RecipeBook.load(AssetPromptSource(this))
         val fallback = book.recipes.first { it.id == "fallback" }
-        val architect = ScriptedArchitect(book, fallback)
-        val registry = ToolRegistry(listOf(GenerateAssetTool(prompts, ProceduralAssetService(), assets), ListAssetsTool(prompts, assets)))
+        val remoteConsentEnabled = { remoteAiAvailable && preferences.remoteAiConsent.value }
+        val remoteTextClient = if (remoteAiAvailable) OpenAiCompatibleChatClient(textEndpoint) else null
+        val remoteImageClient = if (remoteAiAvailable) InlineReferenceImageClient(imageEndpoint) else null
+        val localAssetService = ProceduralAssetService()
+        val remoteAssetService = remoteImageClient?.let(::ImageModelAssetProcessingService)
+        val assetService = ConsentAwareAssetProcessingService(localAssetService, remoteAssetService, remoteConsentEnabled)
+        val architect = ConsentAwareCameraArchitect(
+            local = ScriptedArchitect(book, fallback),
+            remote = remoteTextClient?.let { RemoteCameraArchitect(it, prompts, LocalReferenceImageDataSource(store)) },
+            remoteConsentEnabled = remoteConsentEnabled,
+        )
+        val registry = ToolRegistry(listOf(GenerateAssetTool(prompts, assetService, assets), ListAssetsTool(prompts, assets)))
         val creationRepository = CameraCreationRepository(cameraDao, assetDao)
         creation = CameraCreation(architect, registry, assets, creationRepository, { segmenter -> WorkflowEngine(segmenter, assets) }, media)
 
-        WorkerDependencies.processor = WorkProcessor(workDao, media, store, WorkflowEngine(MlKitSubjectSegmenter, assets))
+        val finalRenderer = remoteImageClient?.let { imageClient ->
+            val encoder = LocalWorkflowImageEncoder(assets)
+            RemoteWorkflowImageRenderer(imageClient, prompts, encoder, encoder)
+        }
+        WorkerDependencies.processor = WorkProcessor(
+            workDao,
+            media,
+            store,
+            WorkflowEngine(MlKitSubjectSegmenter, assets),
+            remoteWorkflowRenderer = finalRenderer,
+            remoteProcessingEnabled = remoteConsentEnabled,
+        )
         appScope.launch {
             // Housekeeping must never take the app down; a failed step simply runs again next start.
             runCatching { store.clearTemp() }

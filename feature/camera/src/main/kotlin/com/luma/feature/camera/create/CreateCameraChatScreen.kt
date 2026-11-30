@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +76,7 @@ import com.luma.core.ui.R as UiR
 import com.luma.feature.camera.R
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -89,9 +93,12 @@ fun CreateCameraChatScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: () -
     val trial by vm.trial.collectAsState()
     val referenceImagePath by vm.referenceImagePath.collectAsState()
     val saving by vm.saving.collectAsState()
+    val remoteAiConsent by graph.remoteAiConsent.collectAsState()
     var input by remember { mutableStateOf("") }
     var cameraName by remember { mutableStateOf("") }
+    var showRemoteAiConsent by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(state.design) { state.design?.let { cameraName = it.name.take(Limits.CAMERA_NAME_MAX) } }
     LaunchedEffect(state.items.size) { if (state.items.isNotEmpty()) listState.animateScrollToItem(state.items.lastIndex) }
@@ -106,7 +113,18 @@ fun CreateCameraChatScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: () -
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-        ChatTopBar(onBack)
+        ChatTopBar(
+            onBack = onBack,
+            remoteAiEnabled = remoteAiConsent,
+            remoteAiAvailable = graph.remoteAiAvailable,
+            onRemoteAiClick = {
+                if (remoteAiConsent) {
+                    scope.launch { graph.updateRemoteAiConsent(false) }
+                } else {
+                    showRemoteAiConsent = true
+                }
+            },
+        )
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -141,10 +159,37 @@ fun CreateCameraChatScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: () -
         }
         ManualEntryLink(onManual)
     }
+    if (showRemoteAiConsent) {
+        AlertDialog(
+            onDismissRequest = { showRemoteAiConsent = false },
+            title = { Text(stringResource(R.string.create_camera_remote_consent_title)) },
+            text = { Text(stringResource(R.string.create_camera_remote_consent_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRemoteAiConsent = false
+                    scope.launch {
+                        if (!graph.updateRemoteAiConsent(true)) {
+                            toast.show(ctx.getString(R.string.create_camera_remote_consent_unavailable))
+                        }
+                    }
+                }) { Text(stringResource(R.string.create_camera_remote_consent_accept)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoteAiConsent = false }) {
+                    Text(stringResource(R.string.create_camera_remote_consent_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
-private fun ChatTopBar(onBack: () -> Unit) {
+private fun ChatTopBar(
+    onBack: () -> Unit,
+    remoteAiEnabled: Boolean,
+    remoteAiAvailable: Boolean,
+    onRemoteAiClick: () -> Unit,
+) {
     val palette = LocalLumaPalette.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -153,16 +198,21 @@ private fun ChatTopBar(onBack: () -> Unit) {
     ) {
         LumaIconButton(LumaIcon.Back, stringResource(UiR.string.action_back), onBack, background = palette.glass, tint = palette.ink)
         Text(stringResource(R.string.create_camera_chat_title), style = LumaType.PageTitle, color = palette.ink, modifier = Modifier.weight(1f))
-        DemoModeBadge()
+        AiModeBadge(remoteAiEnabled, remoteAiAvailable, onRemoteAiClick)
     }
 }
 
-/** Always shown: this page never calls a real model, so the user must never mistake it for one. */
 @Composable
-private fun DemoModeBadge() {
+private fun AiModeBadge(remoteAiEnabled: Boolean, remoteAiAvailable: Boolean, onClick: () -> Unit) {
     val palette = LocalLumaPalette.current
-    Box(Modifier.clip(LumaShapes.Pill).background(palette.accent.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 5.dp)) {
-        Text(stringResource(R.string.create_camera_demo_badge), style = LumaType.Tiny, color = palette.accent)
+    val label = if (remoteAiEnabled) R.string.create_camera_remote_badge else R.string.create_camera_demo_badge
+    Box(
+        Modifier.clip(LumaShapes.Pill)
+            .background(palette.accent.copy(alpha = 0.14f))
+            .clickable(enabled = remoteAiAvailable, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    ) {
+        Text(stringResource(label), style = LumaType.Tiny, color = palette.accent)
     }
 }
 

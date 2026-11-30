@@ -26,6 +26,8 @@ enum class LumaError {
     BAD_TOOL_ARGS,
     ASSET_FAILED,
     CAMERA_BUILT_IN,
+    AI_SERVICE_FAILED,
+    AI_RESPONSE_INVALID,
     ;
 
     companion object {

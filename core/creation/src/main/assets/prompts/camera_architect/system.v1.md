@@ -51,5 +51,14 @@ own request.
 
 # Output contract
 
-Your final answer is a `CameraWorkflow` encoded as JSON, following the format above exactly, with
-no extra commentary mixed into that JSON.
+Every response must be exactly one JSON object, with no markdown fences or commentary outside it.
+When asking a clarifying question, use this envelope:
+
+{"type":"question","text":"What mood should the camera create?","choices":["Dreamy","Dramatic"]}
+
+When the design is ready, use this envelope and place the complete `CameraWorkflow` in `workflow`:
+
+{"type":"final","name":"Sakura Glow","description":"Soft pink petals and a gentle glow.","workflow":{"version":1,"nodes":[{"type":"grade","id":"grade","inputs":["photo"],"effect":{}}],"output":"grade"}}
+
+The final workflow must follow the format and limits above exactly. Never return only the workflow
+without the `"type":"final"` envelope.

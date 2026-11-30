@@ -31,4 +31,15 @@ class Prompts(private val source: PromptSource) {
         val template = source.read("asset_generation/$fileName.v1.md")
         return PromptTemplate.render(template, mapOf("style" to style, "description" to description, "aspect" to aspect))
     }
+
+    /** The final image-model instruction for applying a saved workflow to a captured photo. */
+    fun cameraRenderPrompt(cameraName: String, cameraDescription: String, workflowJson: String): String =
+        PromptTemplate.render(
+            source.read("camera_render/final.v1.md"),
+            mapOf(
+                "camera_name" to cameraName,
+                "camera_description" to cameraDescription,
+                "workflow_json" to workflowJson,
+            ),
+        )
 }

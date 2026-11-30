@@ -70,6 +70,8 @@ fun LumaError.localizedText(context: Context): String = when (this) {
     LumaError.BAD_TOOL_ARGS -> context.getString(R.string.error_bad_tool_args)
     LumaError.ASSET_FAILED -> context.getString(R.string.error_asset_failed)
     LumaError.CAMERA_BUILT_IN -> context.getString(R.string.error_camera_built_in)
+    LumaError.AI_SERVICE_FAILED -> context.getString(R.string.error_ai_service_failed)
+    LumaError.AI_RESPONSE_INVALID -> context.getString(R.string.error_ai_response_invalid)
 }
 
 @Composable
