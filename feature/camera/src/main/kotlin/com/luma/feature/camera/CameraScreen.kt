@@ -5,11 +5,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.util.Log
+import android.util.Size
 import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +17,8 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ZoomState
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.Recording
 import androidx.camera.video.VideoRecordEvent
@@ -110,6 +112,7 @@ import com.luma.core.ui.camera.ArcCenterY
 import com.luma.core.ui.localizedDescription
 import com.luma.core.ui.localizedName
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,22 +123,16 @@ private val RecBadgeTop = 102.dp
 private val CamLabelTop = 158.dp
 
 /** Length of the silent clip the GIF camera records per tap before turning it into a GIF. */
-private const val GIF_CLIP_MS = 2500L
-private const val GIF_FRAME_MS = 100L
-private const val GIF_MAX_SIDE = 480
+private const val GIF_CLIP_MS = 2000L
+
+/** One frame every 200 ms (about 10 per clip): rougher motion, but roughly half the encoding time of 10 fps. */
+private const val GIF_FRAME_MS = 200L
+private const val GIF_MAX_SIDE = 640
 
 /** Front-camera screen flash kicks in below DARK_LUX and turns off again above BRIGHT_LUX. */
 private const val DARK_LUX = 10f
 private const val BRIGHT_LUX = 25f
 private const val ZOOM_BAR_HIDE_MS = 1500L
-
-private fun Bitmap.scaledToMaxSide(maxSide: Int): Bitmap {
-    val scale = maxSide.toFloat() / maxOf(width, height)
-    if (scale >= 1f) return this
-    val scaled = Bitmap.createScaledBitmap(this, (width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1), true)
-    if (scaled !== this) recycle()
-    return scaled
-}
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -175,9 +172,16 @@ fun CameraScreen(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val gifSampler = remember { GifFrameSampler(GIF_MAX_SIDE, GIF_FRAME_MS) }
     val controller = remember {
         LifecycleCameraController(ctx).apply {
             setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
+            setImageAnalysisResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setResolutionStrategy(ResolutionStrategy(Size(GIF_MAX_SIDE, GIF_MAX_SIDE * 9 / 16), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                    .build(),
+            )
+            setImageAnalysisAnalyzer(Executors.newSingleThreadExecutor(), gifSampler)
         }
     }
     LaunchedEffect(granted, lifecycleOwner) {
@@ -185,6 +189,13 @@ fun CameraScreen(
     }
 
     val camera = cameras.getOrNull(selected)
+    // The GIF camera swaps still capture for image analysis; devices can't run all of them at once.
+    val gifMode = camera?.kind == CameraKind.GIF
+    LaunchedEffect(gifMode) {
+        controller.setEnabledUseCases(
+            (if (gifMode) CameraController.IMAGE_ANALYSIS else CameraController.IMAGE_CAPTURE) or CameraController.VIDEO_CAPTURE,
+        )
+    }
     val deviceRotation by rememberDeviceRotation()
     val upright = rememberUprightRotation()
     val landscape = deviceRotation == 90 || deviceRotation == 270
@@ -341,8 +352,8 @@ fun CameraScreen(
         val temp = vm.newTempFile("mp4")
         val hasAudio = !gifClip &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val frames = mutableListOf<Bitmap>()
         recordingMs = 0
+        if (gifClip) gifSampler.start()
         val active = controller.startRecording(
             FileOutputOptions.Builder(temp).build(),
             androidx.camera.view.video.AudioConfig.create(hasAudio),
@@ -351,26 +362,22 @@ fun CameraScreen(
             if (event is VideoRecordEvent.Finalize) {
                 recording = null
                 recordingMs = -1
+                val clip = if (gifClip) gifSampler.stop() else null
                 when {
                     event.hasError() -> {
-                        frames.forEach { it.recycle() }
+                        clip?.frames?.forEach { it.recycle() }
                         toast.show(ctx.getString(if (gifClip) R.string.camera_gif_failed else R.string.camera_record_failed))
                     }
-                    gifClip -> { playGenie(); vm.onGifClip(temp, cam, frames.toList(), GIF_FRAME_MS.toInt()) { r -> onCaptured(r, cam) } }
+                    clip != null -> { playGenie(); vm.onGifClip(temp, cam, clip.frames, clip.delaysMs) { r -> onCaptured(r, cam) } }
                     else -> { playGenie(); vm.onVideo(temp) { r -> if (r == null) toast.show(ctx.getString(R.string.camera_save_failed)) } }
                 }
             }
         }
         recording = active
         if (gifClip) {
-            // Sample the live preview while the clip records so the GIF needs no video decoding.
             scope.launch {
-                val end = System.currentTimeMillis() + GIF_CLIP_MS
-                while (System.currentTimeMillis() < end && recording === active) {
-                    previewView?.bitmap?.let { raw -> frames += raw.scaledToMaxSide(GIF_MAX_SIDE) }
-                    delay(GIF_FRAME_MS)
-                }
-                active.stop()
+                delay(GIF_CLIP_MS)
+                if (recording === active) active.stop()
             }
         }
     }

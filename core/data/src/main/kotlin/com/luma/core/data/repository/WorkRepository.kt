@@ -1,11 +1,11 @@
 package com.luma.core.data.repository
 
-import android.graphics.Bitmap
 import com.luma.core.common.LumaError
 import com.luma.core.common.LumaResult
 import com.luma.core.common.ensure
 import com.luma.core.common.fail
 import com.luma.core.common.runLuma
+import android.graphics.Bitmap
 import com.luma.core.data.scheduler.WorkScheduler
 import com.luma.core.database.dao.CreativeWorkDao
 import com.luma.core.database.dao.PhotoSetDao
@@ -73,21 +73,21 @@ class WorkRepository(
     }
 
     /**
-     * Keeps a GIF-camera clip as the set's original. When live preview [frames] were captured the
-     * GIF is encoded right away; otherwise a background work extracts frames from the clip.
+     * Keeps a GIF-camera clip as the set's original. The live [frames] (each shown for its entry in
+     * [delaysMs]) are encoded right away; without enough of them a background work cuts frames from the clip.
      */
-    suspend fun finishGifClip(tempFile: File, camera: CameraProfile, frames: List<Bitmap>, frameDelayMs: Int): LumaResult<CaptureResult> = runLuma {
+    suspend fun finishGifClip(tempFile: File, camera: CameraProfile, frames: List<Bitmap>, delaysMs: List<Int>): LumaResult<CaptureResult> = runLuma {
         withContext(Dispatchers.IO) {
             val video = saveOriginal(tempFile, "mp4", MediaKind.VIDEO, "video/mp4")
             val setId = sets.createForOriginal(video.id)
-            val params = GifParams(listOf(video.id), fps = 1000 / frameDelayMs.coerceAtLeast(50), maxSide = 480, loop = true)
+            val params = GifParams(listOf(video.id), fps = 5, maxSide = 640, loop = true)
             val json = LumaJson.encodeToString(GifParams.serializer(), params)
             if (frames.size < 2) return@withContext CaptureResult(setId, enqueue(WorkKind.GIF, setId, camera, json, listOf(video.id)))
 
             val (gifRel, gifFile) = store.newFile(StoreDir.OUTPUTS, "gif", "gif_")
             withContext(Dispatchers.Default) {
                 val enc = GifEncoder(gifFile, frames[0].width, frames[0].height, loop = true)
-                frames.forEach { enc.addFrame(it, frameDelayMs) }
+                frames.forEachIndexed { i, frame -> enc.addFrame(frame, delaysMs.getOrElse(i) { 100 }) }
                 enc.finish()
             }
             val gif = media.register(gifRel, MediaKind.GIF, OriginKind.GENERATED, "image/gif", photoSetId = setId, withThumbnail = false)

@@ -55,9 +55,9 @@ class CameraViewModel(private val graph: LumaGraph) : ViewModel() {
         viewModelScope.launch { done((graph.works.finishVideo(temp) as? LumaResult.Ok)?.value) }
     }
 
-    fun onGifClip(temp: File, camera: CameraProfile, frames: List<Bitmap>, frameDelayMs: Int, done: (CaptureResult?) -> Unit) {
+    fun onGifClip(temp: File, camera: CameraProfile, frames: List<Bitmap>, delaysMs: List<Int>, done: (CaptureResult?) -> Unit) {
         viewModelScope.launch {
-            val result = graph.works.finishGifClip(temp, camera, frames, frameDelayMs)
+            val result = graph.works.finishGifClip(temp, camera, frames, delaysMs)
             frames.forEach { it.recycle() }
             done((result as? LumaResult.Ok)?.value)
         }
