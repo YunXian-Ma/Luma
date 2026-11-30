@@ -237,7 +237,7 @@ private fun PreviewCard(trial: TrialState, name: String, onNameChange: (String) 
     Column(Modifier.fillMaxWidth().glass(LumaShapes.Sheet).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.create_camera_preview_title), style = LumaType.Section, color = palette.ink)
         Box(
-            Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(LumaShapes.Make).background(palette.glassEdge.copy(alpha = 0.3f)),
+            Modifier.fillMaxWidth().height(240.dp).clip(LumaShapes.Make).background(palette.glassEdge.copy(alpha = 0.3f)),
             contentAlignment = Alignment.Center,
         ) {
             when (trial) {
