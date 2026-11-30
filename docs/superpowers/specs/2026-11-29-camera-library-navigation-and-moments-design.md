@@ -2,7 +2,7 @@
 
 - 日期：2026-11-29
 - 状态：已审阅并通过
-- 关联：[Android 实现指南](../../develop/plan/android-implementation-guide.md)、[图库相册设计](2026-11-28-gallery-albums-v2-design.md)、[原型](../../prototype/v1.0.0.html)
+- 关联：[Android 实现指南](../../develop/archive/android-implementation-guide.md)、[图库相册设计](2026-11-28-gallery-albums-v2-design.md)、[原型](../../prototype/v1.0.0.html)
 
 ## 1. 目标与已确认理解
 

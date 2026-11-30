@@ -7,7 +7,7 @@ Luma is currently in its specification and architecture phase ahead of Android n
 - `docs/prd/`: Product requirement documents (`v1.0.0.md`, `v1.0.1.md`).
 - `docs/prototype/`: Interactive HTML prototype (`v1.0.0.html`) and approved design direction (`direction-approved.md`).
 - `docs/database/`: Local SQLite schema (`schema.sql`) and design documentation (`database-design.md`).
-- `docs/develop/plan/android-implementation-guide.md`: Phased Android implementation plan defining the upcoming Gradle multi-module layout (`build-logic/`, `app/`, `feature/*`, `core/*`, `service/*`).
+- `docs/develop/archive/android-implementation-guide.md`: Archived phased Android implementation plan (the Gradle multi-module layout it defined is now built; `docs/develop/plan/` is kept empty for the next plan).
 - `.agents/skills/`: Project-local Codex skills (such as `database-schema-designer`).
 
 ## Build, Test, and Development Commands
@@ -33,7 +33,7 @@ The Gradle wrapper (Gradle 9.6.0) is committed; toolchain is AGP 9.5.2, Kotlin 2
 
 - Run `sqlite3 :memory: < docs/database/schema.sql` and `python docs/database/verify_migrations.py` after any schema edit.
 - Keep `:core:model` and `:core:common` pure Kotlin without Android framework dependencies so domain logic remains unit-testable.
-- Validate camera capture, WorkManager background tasks, failure recovery, and `MediaStore` export flows against the Phase 6 checklist in `docs/develop/plan/android-implementation-guide.md`.
+- Validate camera capture, WorkManager background tasks, failure recovery, and `MediaStore` export flows against the Phase 6 checklist in `docs/develop/archive/android-implementation-guide.md`.
 
 ## Commit & Pull Request Guidelines
 

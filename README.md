@@ -89,5 +89,5 @@ Luma/
     ├── prd/                    # 产品需求文档（v1.0.0 / v1.0.1）
     ├── prototype/              # 交互式高保真 HTML 原型与视觉规范
     ├── database/               # SQLite 数据库 Schema 与设计文档
-    └── develop/                # Android 架构与分阶段实现指南
+    └── develop/                # plan/ 为当前计划占位；archive/ 存放已完成的 Android 实现指南
 ```
