@@ -1,6 +1,7 @@
 package com.luma.core.creation.prompt
 
-private val PLACEHOLDER = Regex("\\{\\{(\\w+)}}")
+// Android's regex engine rejects an unescaped closing brace that the JVM accepts, so both are escaped.
+private val PLACEHOLDER = Regex("\\{\\{(\\w+)\\}\\}")
 
 /** Renders `{{name}}` placeholders in prompt templates; ~20 lines as called for in the design doc. */
 object PromptTemplate {
