@@ -24,21 +24,24 @@ Luma 以手机相机为唯一默认入口，结合本地图像处理、移动传
 
 ---
 
-## 二、技术栈
+## 二、技术栈与上游源码
 
-| 领域 | 技术选型 |
-| :--- | :--- |
-| **开发语言** | Kotlin 2.4.10（Coroutines + Flow + Kotlinx Serialization） |
-| **构建工具** | Gradle 9.6.0（Kotlin DSL + Version Catalog + `build-logic` Convention Plugins）、AGP 9.5.2 |
-| **Target / Compile SDK** | `compileSdk = 37` |
-| **UI 框架** | Jetpack Compose（Compose BOM 2026.02.01、Material 3、自定义 `LumaTheme` 设计系统） |
-| **路由导航** | Jetpack Navigation Compose 2.10.2 |
-| **相机与多媒体** | AndroidX CameraX 1.7.0（Core / Camera2 / Lifecycle / Video / View）、Coil 3.6.3（Compose / GIF / Video） |
-| **GIF 编码** | Square gifencoder 0.10.1（纯 Java，Apache-2.0；每帧独立 256 色中值切分调色板 + Floyd-Steinberg 抖动） |
-| **端侧 AI** | Google ML Kit Selfie Segmentation 16.0.0-beta6（离线内置模型） |
-| **本地存储与数据库** | AndroidX SQLite Bundled 2.6.2（SQLite 3.37+ `STRICT` 表 + `WAL` 模式） |
-| **后台任务** | AndroidX WorkManager 2.12.0 |
-| **单元测试** | JUnit 4.13.2 |
+| 领域 | 技术选型 | 源码 / 官方文档 |
+| :--- | :--- | :--- |
+| **开发语言** | Kotlin 2.4.10、Coroutines 1.9.0、Kotlinx Serialization 1.8.1 | [Kotlin](https://github.com/JetBrains/kotlin)、[Coroutines](https://github.com/Kotlin/kotlinx.coroutines)、[Serialization](https://github.com/Kotlin/kotlinx.serialization) |
+| **构建工具** | Gradle 9.6.0（Kotlin DSL + Version Catalog + `build-logic` Convention Plugins）、AGP 9.5.2 | [Gradle](https://github.com/gradle/gradle)、[AGP 官方源码（Google Git）](https://android.googlesource.com/platform/tools/base/) |
+| **Target / Compile SDK** | `compileSdk = 37` | [Android SDK / API 参考](https://developer.android.com/tools/releases/platforms) |
+| **UI 框架** | Jetpack Compose（Compose BOM 2026.02.01、Material 3、自定义 `LumaTheme` 设计系统） | [AndroidX 源码仓库](https://github.com/androidx/androidx) |
+| **路由导航** | Jetpack Navigation Compose 2.10.2 | [AndroidX 源码仓库](https://github.com/androidx/androidx) |
+| **相机与多媒体** | AndroidX CameraX 1.7.0（Core / Camera2 / Lifecycle / Video / View）、Coil 3.6.3（Compose / GIF / Video） | [CameraX / AndroidX](https://github.com/androidx/androidx)、[Coil](https://github.com/coil-kt/coil) |
+| **GIF 编码** | Square gifencoder 0.10.1（纯 Java，Apache-2.0；每帧独立 256 色中值切分调色板 + Floyd-Steinberg 抖动） | [Square gifencoder](https://github.com/square/gifencoder) |
+| **端侧 AI** | Google ML Kit Selfie Segmentation 16.0.0-beta6（离线内置模型） | [官方 Android 文档](https://developers.google.com/ml-kit/vision/selfie-segmentation/android)；ML Kit SDK 为闭源发布物，无公开 GitHub 源码仓库 |
+| **本地存储与数据库** | AndroidX SQLite Bundled 2.6.2（SQLite 3.37+ `STRICT` 表 + `WAL` 模式） | [AndroidX SQLite 封装](https://github.com/androidx/androidx)、[SQLite 源码](https://github.com/sqlite/sqlite) |
+| **后台任务** | AndroidX WorkManager 2.12.0 | [AndroidX 源码仓库](https://github.com/androidx/androidx) |
+| **JSON Schema** | kotlinx-schema-generator-json 0.6.0（从 Kotlin Serialization descriptor 生成工具参数 schema） | [Kotlin kotlinx-schema](https://github.com/Kotlin/kotlinx-schema) |
+| **单元测试** | JUnit 4.13.2、Robolectric 4.18.1（`Canvas` / `Bitmap` JVM 测试） | [JUnit 4](https://github.com/junit-team/junit4)、[Robolectric](https://github.com/robolectric/robolectric) |
+
+> **AI 服务说明：** Agnes 文本与生图 API 尚未接入应用；当前自定义相机为本地演示实现，当前构建不包含模型客户端依赖或网络权限。模型和 API 配置确认后会单独实现并更新本表。
 
 ---
 
