@@ -240,6 +240,49 @@ if camera_keys(enabled_query.group(1)) != ["nine-grid", "native", "custom-b"]:
 if camera_keys(all_query.group(1)) != ["nine-grid", "native", "cutout", "custom-b", "gif"]:
     fail("the manager must list every camera in the shared sort_order")
 
+# CameraDeleteSql, the statements CameraProfileDao.deleteCustom runs: unlink works, then delete
+# the camera. A built-in camera must stay untouched, and reusing its freed rowid must not pull
+# old works back onto the new camera.
+def fresh_one(sql, *args):
+    return fresh.execute(sql, args).fetchone()[0]
+
+
+delete_sql_src = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/dao/CameraDeleteSql.kt")
+unlink_works = re.search(r'UNLINK_WORKS = "([^"]+)"', delete_sql_src)
+delete_custom = re.search(r'DELETE_CUSTOM = "([^"]+)"', delete_sql_src)
+if not unlink_works or not delete_custom:
+    fail("cannot find CameraDeleteSql constants in CameraDeleteSql.kt")
+fresh.execute(
+    "INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, base_camera_profile_id, sort_order) "
+    "VALUES ('custom-c', 1, 1, 'C', 1, 35)"
+)
+custom_c_id = fresh_one("SELECT last_insert_rowid()")
+fresh.executescript(
+    f"""
+    INSERT INTO creative_work (creative_work_id, work_kind, status, camera_profile_id, created_at) VALUES
+      (100, 0, 2, {custom_c_id}, 9000), (101, 0, 2, {custom_c_id}, 9100);
+    """
+)
+fresh.execute(unlink_works.group(1), (custom_c_id,))
+if fresh_one("SELECT COUNT(*) FROM creative_work WHERE creative_work_id IN (100, 101) AND camera_profile_id IS NULL") != 2:
+    fail("UNLINK_WORKS must null out camera_profile_id on every work pointing at the deleted camera")
+fresh.execute(delete_custom.group(1), (custom_c_id,))
+if fresh_one("SELECT COUNT(*) FROM camera_profile WHERE camera_profile_id = ?", custom_c_id) != 0:
+    fail("DELETE_CUSTOM must remove the camera row")
+fresh.execute(
+    "INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, base_camera_profile_id, sort_order) "
+    "VALUES ('custom-d', 1, 1, 'D', 1, 36)"
+)
+custom_d_id = fresh_one("SELECT last_insert_rowid()")
+if custom_d_id != custom_c_id:
+    fail(f"this scenario expects the deleted camera's rowid ({custom_c_id}) to be reused, got {custom_d_id}")
+if fresh_one("SELECT COUNT(*) FROM creative_work WHERE creative_work_id IN (100, 101) AND camera_profile_id IS NOT NULL") != 0:
+    fail("a new camera reusing a deleted camera's rowid must not inherit its old works")
+if fresh.execute(delete_custom.group(1), (1,)).rowcount != 0:
+    fail("DELETE_CUSTOM must affect 0 rows for a built-in camera id")
+if fresh_one("SELECT COUNT(*) FROM camera_profile WHERE camera_profile_id = 1") != 1:
+    fail("a built-in camera must survive DELETE_CUSTOM")
+
 fresh.executescript("""
 INSERT INTO media_asset (media_asset_id, media_kind, origin_kind, storage_path, thumbnail_path, mime_type, captured_at, created_at) VALUES
   (1, 1, 0, 'originals/a.jpg', NULL, 'image/jpeg', 100, 200),

@@ -32,6 +32,9 @@ class CamerasViewModel(private val graph: LumaGraph) : ViewModel() {
     fun reorder(orderedIds: List<Long>, onFailure: (LumaError) -> Unit) =
         launchChange(onFailure) { graph.cameras.reorder(orderedIds) }
 
+    fun delete(camera: CameraProfile, onFailure: (LumaError) -> Unit) =
+        launchChange(onFailure) { graph.cameras.deleteCustom(camera) }
+
     class Factory(private val graph: LumaGraph) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = CamerasViewModel(graph) as T

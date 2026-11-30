@@ -3,6 +3,7 @@ package com.luma.core.database.dao
 import com.luma.core.database.LumaDatabase
 import com.luma.core.common.LumaError
 import com.luma.core.common.ensure
+import com.luma.core.common.fail
 import com.luma.core.database.mapper.CAMERA_PROFILE_COLS
 import com.luma.core.database.mapper.toCameraProfile
 import com.luma.core.database.sql.insert
@@ -10,6 +11,7 @@ import com.luma.core.database.sql.query
 import com.luma.core.database.sql.queryOne
 import com.luma.core.database.sql.run
 import com.luma.core.database.sql.scalarLong
+import com.luma.core.model.camera.CameraDeletion
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 import kotlinx.coroutines.flow.Flow
@@ -77,7 +79,20 @@ class CameraProfileDao(private val db: LumaDatabase) {
         }
     }
 
+    /**
+     * Deletes a custom camera: fails with CAMERA_BUILT_IN for a built-in one and with
+     * CAMERA_LAST_APPLIED when it is the only applied, unlocked camera left; a missing camera is
+     * ignored. Works that pointed at it keep their snapshot but lose the live reference.
+     */
     suspend fun deleteCustom(id: Long) = db.write { c ->
-        c.run("DELETE FROM camera_profile WHERE camera_profile_id = ? AND profile_origin = 1", listOf(id))
+        val camera = c.queryOne("SELECT $CAMERA_PROFILE_COLS FROM camera_profile WHERE camera_profile_id = ?", listOf(id)) { it.toCameraProfile() }
+            ?: return@write
+        val others = c.scalarLong(
+            "SELECT COUNT(*) FROM camera_profile WHERE is_enabled = 1 AND is_unlocked = 1 AND camera_profile_id <> ?",
+            listOf(id),
+        )
+        CameraDeletion.check(camera, others.toInt())?.let { fail(it) }
+        c.run(CameraDeleteSql.UNLINK_WORKS, listOf(id))
+        c.run(CameraDeleteSql.DELETE_CUSTOM, listOf(id))
     }
 }
