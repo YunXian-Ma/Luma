@@ -15,12 +15,12 @@ list. There are exactly five node types:
 - `subject` — input: `photo` (exactly one input, which must be `photo`). Segments the person out
   of the photo into a layer with a transparent background.
 - `asset` — no inputs. Places a generated or picked image asset (`assetId`) with a fill mode
-  `fit`: `cover`, `contain`, or `stretch`.
+  `fit`: `COVER`, `CONTAIN`, or `STRETCH`.
 - `glow` — input: a `subject` node (exactly one input). Spreads a glow outward from the person's
   silhouette. Parameters: `color` (0xRRGGBB), `radius` (0.005–0.15, as a fraction of the short
   edge), `strength` (0–1).
 - `blend` — inputs: exactly two, `[base, top]`. Composites `top` onto `base`. Parameters: `mode`
-  (`normal`, `screen`, `add`, `multiply`), `opacity` (0–1), `placement` (`canvas` or `subject`,
+  (`NORMAL`, `SCREEN`, `ADD`, `MULTIPLY`), `opacity` (0–1), `placement` (`CANVAS` or `SUBJECT`,
   i.e. whether the anchor is relative to the full frame or to the person's bounding box),
   `anchorX` and `anchorY` (0–1), `scale` (0.05–4), `rotationDeg` (-180–180).
 - `grade` — input: exactly one node. Applies color grading with the same fields as the app's

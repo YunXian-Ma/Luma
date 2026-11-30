@@ -1,0 +1,86 @@
+{
+  "id": "anime-sakura",
+  "keywords": ["樱花", "动漫", "日系", "sakura", "anime"],
+  "name": "Anime Sakura",
+  "description": "A Japanese-anime sakura portrait camera: warm pastel background, falling cherry blossom petals, and a soft pink glow around the subject.",
+  "assets": [
+    {
+      "kind": "background",
+      "style": "anime sakura",
+      "description": "soft pastel sky gradient fading from warm pink to pale gold, faint cherry blossom branch silhouette in a corner"
+    },
+    {
+      "kind": "decoration",
+      "style": "anime sakura",
+      "description": "scattered falling sakura petals drifting across the frame, varied sizes, soft blur on the farthest petals"
+    }
+  ],
+  "workflow": {
+    "version": 1,
+    "nodes": [
+      { "type": "subject", "id": "subject", "inputs": ["photo"] },
+      { "type": "asset", "id": "bg", "assetId": 0, "fit": "COVER", "inputs": [] },
+      {
+        "type": "blend",
+        "id": "person_over_bg",
+        "inputs": ["bg", "subject"],
+        "mode": "NORMAL",
+        "opacity": 1.0,
+        "placement": "CANVAS",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "scale": 1.0,
+        "rotationDeg": 0.0
+      },
+      { "type": "asset", "id": "petals", "assetId": 1, "fit": "COVER", "inputs": [] },
+      {
+        "type": "blend",
+        "id": "petals_overlay",
+        "inputs": ["person_over_bg", "petals"],
+        "mode": "SCREEN",
+        "opacity": 1.0,
+        "placement": "SUBJECT",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "scale": 1.0,
+        "rotationDeg": 0.0
+      },
+      {
+        "type": "glow",
+        "id": "pink_glow",
+        "inputs": ["subject"],
+        "color": 16761035,
+        "radius": 0.05,
+        "strength": 0.6
+      },
+      {
+        "type": "blend",
+        "id": "glow_overlay",
+        "inputs": ["petals_overlay", "pink_glow"],
+        "mode": "SCREEN",
+        "opacity": 1.0,
+        "placement": "CANVAS",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "scale": 1.0,
+        "rotationDeg": 0.0
+      },
+      {
+        "type": "grade",
+        "id": "warm_grade",
+        "inputs": ["glow_overlay"],
+        "effect": {
+          "preset": "sakura-warm",
+          "temperature": 0.3,
+          "saturation": 1.05,
+          "contrast": 1.05,
+          "brightness": 0.05,
+          "vignette": 0.15,
+          "grain": 0.1,
+          "fade": 0.1
+        }
+      }
+    ],
+    "output": "warm_grade"
+  }
+}
