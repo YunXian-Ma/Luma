@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-Luma is currently in its specification and architecture phase ahead of Android native implementation. Existing assets live under `docs/` and `.agents/`:
+Luma has a running Android multi-module implementation. Product and architecture documents live under `docs/`; local contributor skills live under `.agents/`:
 
 - `docs/prd/`: Product requirement documents (`v1.0.0.md`, `v1.0.1.md`).
 - `docs/prototype/`: Interactive HTML prototype (`v1.0.0.html`) and approved design direction (`direction-approved.md`).
@@ -43,5 +43,5 @@ Pull requests should summarize the change, link the relevant PRD or implementati
 
 ## Product & Architecture Constraints
 
-- **Local-first**: No user accounts, community feeds, or backend sync.
+- **Local-first**: No user accounts, community feeds, or backend sync. The custom camera builder is currently a local-only mock (scripted architect + procedural assets); no model networking or API-key configuration is implemented yet.
 - **Non-destructive media**: Never overwrite original captured or imported files; copy picker imports into app-private storage instead of persisting temporary `content://` URIs.
