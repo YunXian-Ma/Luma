@@ -77,15 +77,17 @@
  WorkflowEngine（取景：调色；拍照后：完整合成）
 ```
 
-### 5.2 模块划分（我的决定）
+### 5.2 模块划分（我的决定；调研后修订）
 
 | 模块 | 类型 | 内容 |
 |---|---|---|
-| `:core:workflow`（新建） | 纯 Kotlin | 工作流格式与校验、`PixelBuffer` 像素运算（混合、缩放、模糊/膨胀、调色）、`WorkflowEngine`、`SubjectSegmenter` 与 `AssetSource` 接口 |
-| `:core:creation`（新建） | 纯 Kotlin | `CameraArchitect` 接口与 `ScriptedArchitect`（假 AI）、`ToolRegistry`/`ToolDispatcher`、`AssetProcessingService` 接口与 `ProceduralAssetService` |
-| `:core:image` | Android | `Bitmap` ↔ `PixelBuffer` 转换；用现有 ML Kit 抠图实现 `SubjectSegmenter` |
+| `:core:workflow`（新建） | 纯 Kotlin | 工作流格式、解析与校验、限额常量；不含任何图像运算 |
+| `:core:creation`（新建） | Android 库 | `CameraArchitect` 接口与 `ScriptedArchitect`（假 AI）、`ToolRegistry`/`ToolDispatcher`、`AssetProcessingService` 接口与 `ProceduralAssetService`（用 `Canvas` 画假素材）、`PromptSource` 与提示词渲染（见第七节） |
+| `:core:image` | Android | `WorkflowEngine`：用 `android.graphics.Canvas` 合成（`PorterDuffXfermode`、`Matrix`、`ColorMatrix`）；`SubjectSegmenter` 由现有 ML Kit 抠图实现 |
 | `:core:database` / `:core:data` | Android | `camera_asset` 表与 DAO；`AssetManager`、`CameraCreationRepository`；`WorkProcessor` 支持工作流相机 |
 | `:feature:camera` / `:feature:gallery` | Android | 取景运行时（调色、装饰叠加）；对话式创建界面 |
+
+调研前我计划用纯 Kotlin 写一套像素运算引擎，只为了能在 JVM 里测试。调研表明 Robolectric 的 `NATIVE` 图形模式可以在 JVM 里跑真正的 `Canvas` 与 `Bitmap`，所以改用平台自带的合成能力，不再自己写混合、缩放、模糊这些运算。
 
 ### 5.3 工作流格式（我的决定，细节留给实现者）
 
@@ -109,7 +111,7 @@
 
 ### 5.5 假素材适配器
 
-`ProceduralAssetService` 用代码按风格调色板生成图片：渐变背景、樱花花瓣、霓虹环与光斑、柔光贴图。同样的输入给出同样的结果（固定随机种子）。接口返回像素和尺寸，由 `AssetManager` 编码保存。以后换成图像模型或云端服务，只需要新增适配器。
+`ProceduralAssetService` 用 `Canvas` 按风格调色板画图：渐变背景、樱花花瓣、霓虹环与光斑、柔光贴图。同样的输入给出同样的结果（固定随机种子）。接口返回位图和尺寸，由 `AssetManager` 编码保存。其图像规格来自 `prompts/asset_generation/` 的模板渲染结果，这样假实现和以后的真实图像模型吃的是同一份请求。以后换成图像模型或云端服务，只需要新增适配器。
 
 ### 5.6 素材管理与数据库（我的决定）
 
@@ -129,14 +131,15 @@
 
 ### 5.9 测试（本阶段的验收线）
 
-全部为 JVM 单元测试，不依赖设备：
+全部为 JVM 单元测试，不依赖设备。逻辑类（校验、调度、假 AI、提示词）是普通 JUnit；用到 `Canvas` 的（引擎、假素材）用 Robolectric `@GraphicsMode(NATIVE)`：
 
 - 工作流：解析与序列化往返；非法引用、重复 id、缺失素材、参数越界、节点过多、没有输出节点等被拒绝。
-- 像素运算：各混合模式的数值、缩放与锚点位置、光晕随人物轮廓扩散、调色与现有色彩矩阵一致。
+- 合成：各混合模式在小尺寸位图上的像素值、缩放与锚点位置、光晕随人物轮廓扩散。
 - 引擎端到端：用小尺寸合成照片和假的矩形分割结果，断言"人物区域保留原图、其余区域显示背景素材、装饰素材落在人物外框的指定位置"。
 - 工具调度：未知工具、参数错误、成功结果的形状。
 - 假 AI：关键词到配方、兜底配方、提问路径；最终工作流能通过校验，其中引用的素材都由真实的 `generate_asset` 调用产生。
 - 假素材：尺寸正确、同输入同输出、带透明度的素材确有透明像素。
+- 提示词：每个占位符都有值、渲染后无残留；注册表里每个工具都有对应的描述文件；示例里的工作流都能通过校验器。
 - 数据库：`verify_migrations.py` 覆盖 v5 → v6 与新表；`schema.sql` 可在 SQLite 3.37+ 中执行。
 - 设备上的冒烟检查（不是自动化测试）：创建一台相机 → 在轮盘选中 → 取景看到调色 → 拍照得到成片 → 删除相机后素材文件消失。
 
@@ -148,8 +151,54 @@
 
 ### 5.11 以后再做（不在本阶段）
 
-接入 DeepSeek 与图像模型（新增 `CameraArchitect` 与 `AssetProcessingService` 的实现）、base_url/key 配置与安全存储、放开 `INTERNET` 权限并调整 Manifest 隐私检查（`verifyDebugPrivacy`/`verifyReleasePrivacy` 目前禁止网络权限）、云端适配器、GIF/视频工作流、取景时的实时人物分割、相机分享。
+接入 DeepSeek 与图像模型（新增 `CameraArchitect` 与 `AssetProcessingService` 的实现，选型见第六节；会用 Ktor 的测试引擎对着假服务器先测一遍请求与工具循环）、base_url/key 配置与安全存储、放开 `INTERNET` 权限并调整 Manifest 隐私检查（`verifyDebugPrivacy`/`verifyReleasePrivacy` 目前禁止网络权限）、云端适配器、GIF/视频工作流、取景时的实时人物分割、相机分享。
 
-## 六、留给实现者决定
+## 六、技术选型（调研结论）
 
-工作流 JSON 的具体字段名与版本号；`PixelBuffer` 的内存布局与缩放算法；假配方的具体配色与素材样式；示例人像的画法；成片输出为 JPEG 还是 PNG；对话界面的具体布局与动效；`camera_asset` 的索引。
+原则：能用现成的就不自己写。调研由独立调研完成，关键事实我已抽查（Maven Central 的版本、DeepSeek 视觉文档）。
+
+| 需要 | 选用 | 版本 | 许可 | 本阶段用吗 |
+|---|---|---|---|---|
+| 访问文本/视觉模型和图像生成接口（可自定义 base_url，支持工具调用、图片输入、流式、`/images`） | `com.aallam.openai:openai-client` + `io.ktor:ktor-client-okhttp` | 4.2.0 + Ktor 3.6.2 | MIT / Apache-2.0 | 否，接模型阶段加 |
+| 备选：自带 DeepSeek 推理内容处理的代理框架 | JetBrains Koog `prompt-executor-*` | 1.4.0（已在 Maven Central） | Apache-2.0 | 否 |
+| 合成、缩放、混合、调色 | `android.graphics`（`PorterDuffXfermode`、`Matrix`、`ColorMatrix`） | 平台自带 | — | 是 |
+| JVM 里测试 `Canvas`/`Bitmap` | Robolectric `@GraphicsMode(NATIVE)` | 4.18.1（稳定版） | Apache-2.0 | 是 |
+| 从 `@Serializable` 类生成工具参数的 JSON Schema | `org.jetbrains.kotlinx:kotlinx-schema-json` | 0.6.0 | 待核对 | 是（生成工具定义） |
+| 校验模型返回的 JSON | `kotlinx.serialization` 严格解码 + 自己的语义校验 | 已有 | — | 是 |
+| 用户 API key 的存放 | Android Keystore + Tink（`tink-android`）+ DataStore | 1.24.0 / 1.3.0 | Apache-2.0 | 否 |
+
+要点与取舍：
+- **客户端**：选 openai-client 而不是 Koog，因为它同时覆盖 chat 和 `/images`（Koog 没有图像生成封装），MIT，体积小；工具循环自己写一个带步数上限的小循环。Koog 要求更新的 Kotlin/协程/序列化版本，还会拉高现有依赖。已知风险：openai-client 对非 OpenAI 形状的响应反序列化较严格；发送 DeepSeek 专有参数（如关闭思考模式）需要 Ktor 拦截器。
+- **DeepSeek 事实**：`https://api.deepseek.com`，模型 `deepseek-flash` 支持图片输入（JPEG/PNG/GIF/WebP，data URL 或链接）和工具调用，`deepseek-v4-pro` 不支持图片。思考模式默认开启，带工具时必须把 `reasoning_content` 在后续请求里原样带回，否则返回 400。用户给的 base_url 可能是别家，接入时先探测能力，必要时用单独的视觉模型看参考图。
+- **图像生成**：`POST /v1/images/generations`，`background=transparent` 可要求透明背景 PNG，返回 `b64_json`；生成后要检查透明通道。生成光晕、花瓣时可以用纯黑底配合 `screen`/`add` 混合，不依赖透明；其他素材可要求纯色底再做色键抠除（以后再定）。
+- **人像分割**：继续用现有的 ML Kit 自拍分割（内置、离线）。ML Kit 的主体分割需要下载模型，MediaPipe 的模型按类别划分，都不换。
+- **取舍**：用 `Canvas` 合成换来的是少写很多代码和更快的原生运算，代价是测试依赖 Robolectric。若它在本机的 AGP 9 / JDK 17 下跑不通，退路是改成设备上的仪器测试，或回到纯 Kotlin 像素运算。**因此计划的第一步是一个很小的验证：Robolectric 跑通一次 `Canvas` 混合。**
+
+## 七、提示词目录（我的决定）
+
+提示词是产品的一部分，要像代码一样可审阅、可测试、可替换，所以放进专门的目录，不写死在 Kotlin 字符串里。Android 端读 `assets`（比从类路径读资源可靠），JVM 测试直接按路径读同一个目录：
+
+```text
+core/creation/src/main/assets/prompts/
+├── README.md                          约定：命名、占位符、版本、如何改
+├── camera_architect/                  编排者（DeepSeek）的提示词
+│   ├── system.v1.md                   角色、工作流格式与限额、工具使用规则、输出约定、{{user_locale}}
+│   ├── tools/generate_asset.v1.md     工具与各参数的描述（也是提示词）
+│   ├── tools/list_assets.v1.md
+│   └── examples/*.json                少样本：用户请求 → 工具调用 → 最终工作流
+├── asset_generation/                  图像模型的提示词模板
+│   ├── background.v1.md               {{style}} {{description}} {{aspect}} …
+│   ├── decoration.v1.md               含"透明背景"要求
+│   └── glow_texture.v1.md             含"纯黑底"要求
+└── recipes/*.json                     假 AI 的配方（关键词 → 素材规格 → 工作流），不发给任何模型
+```
+
+约定：
+- 提示词正文用英文，用户语言通过 `{{user_locale}}` 一行指令告诉模型；占位符写 `{{name}}`，渲染器约 20 行代码，缺值或残留都报错。
+- 文件名带版本号（`v1`）；修改语义时新增 `v2` 而不是原地改，便于回溯同一台相机是怎么生成的。
+- `PromptSource` 接口隔离读取方式，真实模型接入后不改调用方。
+- 测试（见 5.9）保证提示词、工具注册表和工作流校验器三者不脱节：示例里的工作流必须能通过校验器。
+
+## 八、留给实现者决定
+
+工作流 JSON 的具体字段名与版本号；缩放与模糊用 `Canvas`/`Matrix`/`BlurMaskFilter` 的具体组合；假配方的具体配色与素材样式；示例人像的画法；成片输出为 JPEG 还是 PNG；对话界面的具体布局与动效；`camera_asset` 的索引。
