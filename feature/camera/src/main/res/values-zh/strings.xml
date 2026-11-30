@@ -30,6 +30,10 @@
     <string name="camera_manage_custom_count">已自建 %1$d / %2$d 台</string>
     <string name="camera_manage_move_up">上移</string>
     <string name="camera_manage_move_down">下移</string>
+    <string name="camera_manage_delete">删除「%1$s」</string>
+    <string name="camera_delete_title">删除「%1$s」？</string>
+    <string name="camera_delete_message">用这台相机已经拍好的照片和视频会保留。</string>
+    <string name="camera_delete_confirm">删除</string>
     <string name="camera_unlock_title">解锁「%1$s」</string>
     <string name="camera_unlock_message">观看一段短广告，即可永久解锁这台相机。</string>
     <string name="camera_unlock_watch">观看广告</string>

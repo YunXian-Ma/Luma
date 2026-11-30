@@ -30,7 +30,7 @@ erDiagram
 
 ## Relationship overview
 
-- `camera_profile` 1:N `creative_work`：作品可选关联使用的相机配置；删除用户相机配置时，服务将历史作品的 `camera_profile_id` 置空，保留配置快照。
+- `camera_profile` 1:N `creative_work`：作品可选关联使用的相机配置；删除用户相机配置时，服务先将历史作品的 `camera_profile_id` 置空（保留配置快照），再删除该相机行；内置相机（`profile_origin = 0`）禁止删除，轮盘上唯一已应用且已解锁的相机也不能删除。删除后若主键被新相机复用，旧作品不会因此指回新相机。
 - `camera_profile` 1:N `camera_profile`：自定义相机基于一个内置配置；内置配置被引用时禁止物理删除，使用停用代替。
 - `creative_work` 1:N `creative_work_asset`：删除作品时由服务删除关联记录；作品的结果文件仅在没有其他引用时清理，输入原素材默认保留。
 - `media_asset` 1:N `creative_work_asset`：一个素材可被多个创作重复使用；删除素材前由服务检查关联。仍被作品引用时拒绝直接删除，要求用户先明确删除相关作品或解除引用。
@@ -98,7 +98,7 @@ erDiagram
   - `idx_camera_profile_display`：读取已应用的相机并按显示顺序排列。
   - `idx_camera_profile_base`：按基础配置查找其自定义相机。
   - `profile_key` 唯一键服务按稳定 key 查找配置。
-- **Notes:** 原型限制最多 8 台用户自定义相机，跨行数量限制由服务层在事务中检查；删除内置配置时，以其为基础的自定义相机改挂到 `native`，自身 `config_json` 保留原效果。相机轮盘只显示 `is_enabled = 1 AND is_unlocked = 1` 的相机，管理页列出全部相机；轮盘至少保留一台已应用的相机，重新排序时服务按新顺序把 `sort_order` 重写为 10、20、30……
+- **Notes:** 原型限制最多 8 台用户自定义相机，跨行数量限制由服务层在事务中检查；删除内置配置时，以其为基础的自定义相机改挂到 `native`，自身 `config_json` 保留原效果。相机轮盘只显示 `is_enabled = 1 AND is_unlocked = 1` 的相机，管理页列出全部相机；轮盘至少保留一台已应用的相机，重新排序时服务按新顺序把 `sort_order` 重写为 10、20、30……删除自定义相机（`CameraProfileDao.deleteCustom`）在一个写事务里先将引用它的 `creative_work.camera_profile_id` 置空，再物理删除该行；内置相机（`profile_origin = 0`）返回 `CAMERA_BUILT_IN`，删除后只剩它自己会让轮盘空掉时返回 `CAMERA_LAST_APPLIED`，两者均拒绝删除。
 
 ### `creative_work`（创作记录）
 

@@ -43,7 +43,5 @@ class CameraRepository(private val dao: CameraProfileDao) {
         dao.insertCustom("custom-${UUID.randomUUID()}", trimmed, description?.trim()?.ifEmpty { null }, base.id, prompt?.trim()?.ifEmpty { null }, config, base.kind)
     }
 
-    suspend fun deleteCustom(profile: CameraProfile) {
-        if (profile.isUserCreated) dao.deleteCustom(profile.id)
-    }
+    suspend fun deleteCustom(profile: CameraProfile): LumaResult<Unit> = runLuma { dao.deleteCustom(profile.id) }
 }

@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +72,8 @@ import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.LocalBottomBarInset
 import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalLumaToast
+import com.luma.core.designsystem.LumaIcon
+import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.glass
@@ -103,6 +106,7 @@ fun CamerasScreen(graph: LumaGraph, onCreateCamera: () -> Unit) {
     var draggedId by remember { mutableStateOf<Long?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var unlocking by remember { mutableStateOf<CameraProfile?>(null) }
+    var deleting by remember { mutableStateOf<CameraProfile?>(null) }
     val listState = rememberLazyListState()
 
     // Database changes replace the local order, except while a card is being dragged.
@@ -175,6 +179,7 @@ fun CamerasScreen(graph: LumaGraph, onCreateCamera: () -> Unit) {
                 onMove = { delta -> moveCard(camera.id, delta) },
                 onToggle = { applied -> vm.setApplied(camera, applied, ::onFailure) },
                 onUnlock = { unlocking = camera },
+                onDelete = if (camera.isUserCreated) ({ deleting = camera }) else null,
                 modifier = Modifier
                     .then(if (dragging) Modifier.zIndex(1f) else Modifier)
                     .graphicsLayer {
@@ -217,6 +222,17 @@ fun CamerasScreen(graph: LumaGraph, onCreateCamera: () -> Unit) {
                 unlocking = null
             },
             onDismiss = { unlocking = null },
+        )
+    }
+
+    deleting?.let { camera ->
+        DeleteCameraDialog(
+            camera = camera,
+            onConfirm = {
+                vm.delete(camera, ::onFailure)
+                deleting = null
+            },
+            onDismiss = { deleting = null },
         )
     }
 }
@@ -264,6 +280,7 @@ private fun CameraCard(
     onMove: (Int) -> Unit,
     onToggle: (Boolean) -> Unit,
     onUnlock: () -> Unit,
+    onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLumaPalette.current
@@ -313,6 +330,15 @@ private fun CameraCard(
                     .clickable(role = Role.Button, onClick = onUnlock)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) { Text(stringResource(R.string.camera_manage_unlock), style = LumaType.Tiny, color = Color.White) }
+        }
+        if (onDelete != null) {
+            val description = stringResource(R.string.camera_manage_delete, camera.localizedName())
+            Box(
+                Modifier.size(28.dp).clip(LumaShapes.Circle)
+                    .clickable(role = Role.Button, onClick = onDelete)
+                    .semantics { contentDescription = description },
+                contentAlignment = Alignment.Center,
+            ) { LumaIconGlyph(LumaIcon.Close, palette.mute, size = 16.dp) }
         }
     }
 }
@@ -376,6 +402,17 @@ private fun UnlockDialog(camera: CameraProfile, onUnlocked: () -> Unit, onDismis
         confirmButton = {
             TextButton(onClick = { playing = true }, enabled = !playing) { Text(stringResource(R.string.camera_unlock_watch)) }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(UiR.string.action_cancel)) } },
+    )
+}
+
+@Composable
+private fun DeleteCameraDialog(camera: CameraProfile, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.camera_delete_title, camera.localizedName())) },
+        text = { Text(stringResource(R.string.camera_delete_message)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.camera_delete_confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(UiR.string.action_cancel)) } },
     )
 }

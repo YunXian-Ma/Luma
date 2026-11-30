@@ -33,6 +33,10 @@
     <string name="camera_manage_custom_count">%1$d of %2$d homemade</string>
     <string name="camera_manage_move_up">Move up</string>
     <string name="camera_manage_move_down">Move down</string>
+    <string name="camera_manage_delete">Delete %1$s</string>
+    <string name="camera_delete_title">Delete %1$s?</string>
+    <string name="camera_delete_message">Photos and videos you already took with this camera are kept.</string>
+    <string name="camera_delete_confirm">Delete</string>
     <string name="camera_unlock_title">Unlock %1$s</string>
     <string name="camera_unlock_message">Watch a short ad to unlock this camera for good.</string>
     <string name="camera_unlock_watch">Watch ad</string>
