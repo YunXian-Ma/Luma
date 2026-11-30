@@ -8,6 +8,9 @@
 5. Compares table columns of the migrated and the fresh database.
 6. Runs the moments query against captured, imported, and deleted-root fixtures.
 7. Runs the original-photo query against camera, picker, generated, video, and GIF fixtures.
+8. Checks the v6 camera_asset table (asset_kind CHECK, unique storage_path) and runs the real
+   deleteUnused SQL from CameraAssetDao.kt against processing/failed/completed references, fresh
+   and stale drafts, and a camera-attached asset.
 Run from the repository root: python docs/database/verify_migrations.py
 """
 import io
@@ -17,7 +20,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 5
+CURRENT = 6
 
 
 def read(path):
@@ -276,5 +279,65 @@ original_photos = [(row[0], row[13], row[14]) for row in fresh.execute(asset_sql
 expected_originals = [(2, 2, 400), (1, 1, 100)]
 if original_photos != expected_originals:
     fail(f"original-photo query returned unexpected roots: {original_photos}")
+
+# v6: camera_asset table (generated assets), its CHECK/unique constraints, and the orphan-safe
+# deleteUnused cleanup query from CameraAssetDao.kt.
+if "camera_asset" not in columns(fresh):
+    fail("schema.sql must create camera_asset for v6")
+try:
+    fresh.execute(
+        "INSERT INTO camera_asset (asset_kind, storage_path, width, height, description, adapter_key) "
+        "VALUES (9, 'assets/bad.png', 10, 10, 'd', 'mock')"
+    )
+    fail("asset_kind must only accept 0, 1 or 2")
+except sqlite3.IntegrityError:
+    pass
+fresh.execute(
+    "INSERT INTO camera_asset (asset_kind, storage_path, width, height, description, adapter_key) "
+    "VALUES (0, 'assets/dup.png', 10, 10, 'd', 'mock')"
+)
+try:
+    fresh.execute(
+        "INSERT INTO camera_asset (asset_kind, storage_path, width, height, description, adapter_key) "
+        "VALUES (1, 'assets/dup.png', 20, 20, 'd2', 'mock')"
+    )
+    fail("camera_asset.storage_path must be unique")
+except sqlite3.IntegrityError:
+    pass
+fresh.execute("DELETE FROM camera_asset")
+fresh.commit()
+
+camera_asset_dao = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/dao/CameraAssetDao.kt")
+delete_unused_query = re.search(r'fun deleteUnused\(cutoffMs: Long\): List<String> = db\.write.*?"""(.*?)"""', camera_asset_dao, re.S)
+if not delete_unused_query:
+    fail("cannot find the deleteUnused query in CameraAssetDao.kt")
+
+NOW = 100_000_000
+DAY_MS = 86_400_000
+STALE = NOW - 2 * DAY_MS
+fresh.executescript(f"""
+INSERT INTO creative_work (creative_work_id, work_kind, status, camera_config_snapshot_json, created_at) VALUES
+  (100, 1, 1, '{{"assetId":1}}', {NOW}),
+  (101, 1, 2, '{{"assetId":2}}', {NOW});
+INSERT INTO camera_asset (camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key, created_at) VALUES
+  (1, NULL, 'draft-a', 0, 'assets/kept-processing.png', 10, 10, 'd', 'mock', {STALE}),
+  (2, NULL, 'draft-b', 0, 'assets/deleted-completed-ref.png', 10, 10, 'd', 'mock', {STALE}),
+  (3, NULL, 'draft-c', 0, 'assets/kept-new-draft.png', 10, 10, 'd', 'mock', {NOW}),
+  (4, NULL, 'draft-d', 0, 'assets/deleted-stale-draft.png', 10, 10, 'd', 'mock', {STALE}),
+  (5, 1, NULL, 0, 'assets/kept-on-camera.png', 10, 10, 'd', 'mock', {STALE});
+""")
+fresh.commit()
+cutoff = NOW - DAY_MS
+deleted = sorted(r[0] for r in fresh.execute(delete_unused_query.group(1), (cutoff,)).fetchall())
+expected_deleted = sorted(["assets/deleted-completed-ref.png", "assets/deleted-stale-draft.png"])
+if deleted != expected_deleted:
+    fail(f"deleteUnused must remove only assets not referenced by a processing/failed work: {deleted}")
+remaining = sorted(r[0] for r in fresh.execute("SELECT storage_path FROM camera_asset").fetchall())
+expected_remaining = sorted(["assets/kept-processing.png", "assets/kept-new-draft.png", "assets/kept-on-camera.png"])
+if remaining != expected_remaining:
+    fail(f"deleteUnused left unexpected rows: {remaining}")
+fresh.execute("DELETE FROM camera_asset")
+fresh.execute("DELETE FROM creative_work WHERE creative_work_id IN (100, 101)")
+fresh.commit()
 
 print(f"OK: schema v{CURRENT} and migrations agree")
