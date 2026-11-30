@@ -100,11 +100,9 @@ class WorkProcessor(
         }
         ensure(frames.isNotEmpty(), LumaError.NO_FRAMES)
         val (rel, file) = store.newFile(StoreDir.OUTPUTS, "gif", "gif_")
-        file.outputStream().buffered().use { os ->
-            val enc = GifEncoder(os, frames[0].width, frames[0].height, p.loop)
-            frames.forEach { enc.addFrame(it, delay) }
-            enc.finish()
-        }
+        val enc = GifEncoder(file, frames[0].width, frames[0].height, p.loop)
+        frames.forEach { enc.addFrame(it, delay) }
+        enc.finish()
         return output(a, rel, MediaKind.GIF, "image/gif")
     }
 

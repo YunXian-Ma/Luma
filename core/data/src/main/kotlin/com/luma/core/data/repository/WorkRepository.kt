@@ -86,11 +86,9 @@ class WorkRepository(
 
             val (gifRel, gifFile) = store.newFile(StoreDir.OUTPUTS, "gif", "gif_")
             withContext(Dispatchers.Default) {
-                gifFile.outputStream().buffered().use { os ->
-                    val enc = GifEncoder(os, frames[0].width, frames[0].height, loop = true)
-                    frames.forEach { enc.addFrame(it, frameDelayMs) }
-                    enc.finish()
-                }
+                val enc = GifEncoder(gifFile, frames[0].width, frames[0].height, loop = true)
+                frames.forEach { enc.addFrame(it, frameDelayMs) }
+                enc.finish()
             }
             val gif = media.register(gifRel, MediaKind.GIF, OriginKind.GENERATED, "image/gif", photoSetId = setId, withThumbnail = false)
             val id = dao.insert(NewWork(setId, WorkKind.GIF, WorkStatus.COMPLETED, camera.id, camera.name, camera.configJson, json), listOf(video.id))
