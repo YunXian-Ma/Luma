@@ -46,8 +46,9 @@ import com.luma.core.common.LumaResult
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalMedia
+import com.luma.core.designsystem.LocalBottomBarInset
 import com.luma.core.designsystem.LumaIcon
-import com.luma.core.designsystem.LumaIconButton
+import com.luma.core.designsystem.glass
 import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
@@ -63,12 +64,10 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
-import com.luma.core.ui.R as UiR
 
 @Composable
 fun MomentsScreen(
     graph: LumaGraph,
-    onBack: () -> Unit,
     onOpenMoment: (key: String) -> Unit,
 ) {
     val palette = LocalLumaPalette.current
@@ -92,25 +91,17 @@ fun MomentsScreen(
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
-        modifier = Modifier.fillMaxSize().background(palette.background).statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 24.dp),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp + LocalBottomBarInset.current),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                LumaIconButton(
-                    LumaIcon.Back,
-                    stringResource(UiR.string.action_back),
-                    onBack,
-                    background = palette.card,
-                    tint = palette.ink,
-                )
                 Text(
                     stringResource(R.string.moments_title),
-                    style = LumaType.PageTitle.copy(fontSize = 28.sp, fontWeight = FontWeight.Black),
+                    style = LumaType.PageTitle.copy(fontSize = 22.sp, fontWeight = FontWeight.ExtraBold),
                     color = palette.ink,
-                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
         }
@@ -197,7 +188,7 @@ private fun AnnualMomentCard(graph: LumaGraph, moment: TimeMoment, label: String
     val count = pluralStringResource(R.plurals.moments_photo_count, moment.photos.size, moment.photos.size)
     val description = stringResource(R.string.moments_open_event, label, count)
     Column(
-        Modifier.fillMaxWidth().clip(LumaShapes.WorkCover).background(palette.card)
+        Modifier.fillMaxWidth().glass(LumaShapes.WorkCover, elevation = 4.dp)
             .semantics { contentDescription = description }
             .clickable(role = Role.Button, onClick = onClick),
     ) {
@@ -212,7 +203,7 @@ private fun WeekendMomentCard(graph: LumaGraph, moment: TimeMoment, label: Strin
     val count = pluralStringResource(R.plurals.moments_photo_count, moment.photos.size, moment.photos.size)
     val description = stringResource(R.string.moments_open_event, label, count)
     Column(
-        Modifier.fillMaxWidth().clip(LumaShapes.WorkCover).background(palette.card)
+        Modifier.fillMaxWidth().glass(LumaShapes.WorkCover, elevation = 4.dp)
             .semantics { contentDescription = description }
             .clickable(role = Role.Button, onClick = onClick),
     ) {
@@ -227,7 +218,7 @@ private fun ContinuousMomentCard(graph: LumaGraph, moment: TimeMoment, label: St
     val count = pluralStringResource(R.plurals.moments_photo_count, moment.photos.size, moment.photos.size)
     val description = stringResource(R.string.moments_open_event, label, count)
     Row(
-        Modifier.fillMaxWidth().clip(LumaShapes.WorkCover).background(palette.card)
+        Modifier.fillMaxWidth().glass(LumaShapes.WorkCover, elevation = 4.dp)
             .semantics { contentDescription = description }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(10.dp),

@@ -1,14 +1,52 @@
 package com.luma.app
 
 import android.net.Uri
+import android.content.Context
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.sp
+import com.luma.core.designsystem.GlassBackdrop
+import com.luma.core.designsystem.LocalBottomBarInset
+import com.luma.core.designsystem.LumaType
+import com.luma.core.designsystem.glass
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -28,24 +66,24 @@ import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.model.album.AlbumRef
+import com.luma.feature.camera.CamerasScreen
 import com.luma.feature.gallery.GalleryScreen
 import com.luma.feature.gallery.MomentDetailScreen
 import com.luma.feature.gallery.MomentsScreen
-import com.luma.feature.gallery.PhotosScreen
 import com.luma.feature.gallery.album.AlbumScreen
 import com.luma.feature.gallery.set.PhotoSetScreen
 import com.luma.feature.settings.ProfileScreen
 
 private object LibraryRoutes {
     const val GALLERY = "gallery"
-    const val PHOTOS = "photos"
+    const val CAMERAS = "cameras"
     const val MOMENTS = "moments"
     const val PROFILE = "profile"
     const val ALBUM = "album/{ref}"
     const val SET = "set/{id}?assetId={assetId}"
     const val MOMENT = "moment/{key}"
 
-    val roots = setOf(GALLERY, PHOTOS, MOMENTS, PROFILE)
+    val roots = setOf(CAMERAS, GALLERY, MOMENTS, PROFILE)
 
     fun album(ref: AlbumRef) = "album/${ref.routeArg()}"
     fun set(id: Long, assetId: Long? = null) =
@@ -54,8 +92,9 @@ private object LibraryRoutes {
     fun moment(key: String) = "moment/${Uri.encode(key)}"
 }
 
+/** The shoot button sits between [GALLERY] and [MOMENTS] in the bar. */
 private enum class LibraryTab(val route: String, val label: Int, val icon: LumaIcon) {
-    PHOTOS(LibraryRoutes.PHOTOS, R.string.tab_photo, LumaIcon.Photo),
+    CAMERAS(LibraryRoutes.CAMERAS, R.string.tab_cameras, LumaIcon.Camera),
     GALLERY(LibraryRoutes.GALLERY, R.string.tab_gallery, LumaIcon.Gallery),
     MOMENTS(LibraryRoutes.MOMENTS, R.string.tab_moments, LumaIcon.Moments),
     PROFILE(LibraryRoutes.PROFILE, R.string.tab_profile, LumaIcon.Person),
@@ -88,107 +127,177 @@ fun LibraryNavHost(
         }
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (atLibraryRoot && activeTab != null) {
-                LibraryBottomBar(activeTab, ::selectTab)
+    val showBar = atLibraryRoot && activeTab != null
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val barInset = if (showBar) navInset + BAR_GAP + BAR_HEIGHT + 14.dp else 0.dp
+    GlassBackdrop {
+        CompositionLocalProvider(LocalBottomBarInset provides barInset) {
+            NavHost(
+                navController = nav,
+                startDestination = LibraryRoutes.GALLERY,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                composable(LibraryRoutes.GALLERY) {
+                    GalleryScreen(
+                        graph = app,
+                        onOpenAlbum = { nav.navigate(LibraryRoutes.album(it)) },
+                    )
+                }
+                composable(LibraryRoutes.CAMERAS) {
+                    CamerasScreen(graph = app, onCreateCamera = onCreateCamera)
+                }
+                composable(LibraryRoutes.MOMENTS) {
+                    MomentsScreen(
+                        graph = app,
+                        onOpenMoment = { nav.navigate(LibraryRoutes.moment(it)) },
+                    )
+                }
+                composable(LibraryRoutes.PROFILE) {
+                    ProfileScreen()
+                }
+                composable(
+                    LibraryRoutes.ALBUM,
+                    arguments = listOf(navArgument("ref") { type = NavType.StringType }),
+                ) { destination ->
+                    AlbumScreen(
+                        graph = app,
+                        ref = AlbumRef.parse(destination.arguments?.getString("ref")),
+                        onBack = { nav.popBackStack() },
+                        onOpenSet = { nav.navigate(LibraryRoutes.set(it)) },
+                    )
+                }
+                composable(
+                    LibraryRoutes.SET,
+                    arguments = listOf(
+                        navArgument("id") { type = NavType.LongType },
+                        navArgument("assetId") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                    ),
+                ) { destination ->
+                    PhotoSetScreen(
+                        graph = app,
+                        setId = destination.arguments!!.getLong("id"),
+                        onBack = { nav.popBackStack() },
+                        onCreateCamera = onCreateCamera,
+                        initialAssetId = destination.arguments?.getString("assetId")?.toLongOrNull(),
+                    )
+                }
+                composable(
+                    LibraryRoutes.MOMENT,
+                    arguments = listOf(navArgument("key") { type = NavType.StringType }),
+                ) { destination ->
+                    MomentDetailScreen(
+                        graph = app,
+                        momentKey = Uri.decode(destination.arguments?.getString("key").orEmpty()),
+                        onBack = { nav.popBackStack() },
+                        onOpenPhoto = { setId, assetId -> nav.navigate(LibraryRoutes.set(setId, assetId)) },
+                    )
+                }
             }
-        },
-    ) { padding ->
-        NavHost(
-            navController = nav,
-            startDestination = LibraryRoutes.GALLERY,
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
-            composable(LibraryRoutes.GALLERY) {
-                GalleryScreen(
-                    graph = app,
-                    onBack = onBackToCamera,
-                    onOpenAlbum = { nav.navigate(LibraryRoutes.album(it)) },
-                )
-            }
-            composable(LibraryRoutes.PHOTOS) {
-                PhotosScreen(
-                    graph = app,
-                    onBack = onBackToCamera,
-                    onOpenPhoto = { setId, assetId -> nav.navigate(LibraryRoutes.set(setId, assetId)) },
-                )
-            }
-            composable(LibraryRoutes.MOMENTS) {
-                MomentsScreen(
-                    graph = app,
-                    onBack = onBackToCamera,
-                    onOpenMoment = { nav.navigate(LibraryRoutes.moment(it)) },
-                )
-            }
-            composable(LibraryRoutes.PROFILE) {
-                ProfileScreen(onBack = onBackToCamera)
-            }
-            composable(
-                LibraryRoutes.ALBUM,
-                arguments = listOf(navArgument("ref") { type = NavType.StringType }),
-            ) { destination ->
-                AlbumScreen(
-                    graph = app,
-                    ref = AlbumRef.parse(destination.arguments?.getString("ref")),
-                    onBack = { nav.popBackStack() },
-                    onOpenSet = { nav.navigate(LibraryRoutes.set(it)) },
-                )
-            }
-            composable(
-                LibraryRoutes.SET,
-                arguments = listOf(
-                    navArgument("id") { type = NavType.LongType },
-                    navArgument("assetId") {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    },
-                ),
-            ) { destination ->
-                PhotoSetScreen(
-                    graph = app,
-                    setId = destination.arguments!!.getLong("id"),
-                    onBack = { nav.popBackStack() },
-                    onCreateCamera = onCreateCamera,
-                    initialAssetId = destination.arguments?.getString("assetId")?.toLongOrNull(),
-                )
-            }
-            composable(
-                LibraryRoutes.MOMENT,
-                arguments = listOf(navArgument("key") { type = NavType.StringType }),
-            ) { destination ->
-                MomentDetailScreen(
-                    graph = app,
-                    momentKey = Uri.decode(destination.arguments?.getString("key").orEmpty()),
-                    onBack = { nav.popBackStack() },
-                    onOpenPhoto = { setId, assetId -> nav.navigate(LibraryRoutes.set(setId, assetId)) },
-                )
-            }
+        }
+        if (showBar && activeTab != null) {
+            LibraryBottomBar(
+                active = activeTab,
+                onTabSelected = ::selectTab,
+                onShoot = onBackToCamera,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + BAR_GAP),
+            )
         }
     }
 }
 
+/**
+ * Floating glass bar. The shoot button is the app's own icon, standing 30% above the bar's top edge
+ * and 70% inside it, between the second and third tab.
+ */
 @Composable
-private fun LibraryBottomBar(active: LibraryTab, onTabSelected: (LibraryTab) -> Unit) {
-    val palette = LocalLumaPalette.current
-    val colors = NavigationBarItemDefaults.colors(
-        selectedIconColor = palette.accent,
-        selectedTextColor = palette.ink,
-        indicatorColor = palette.accent.copy(alpha = 0.14f),
-        unselectedIconColor = palette.mute,
-        unselectedTextColor = palette.mute,
-    )
-    NavigationBar(containerColor = palette.card, tonalElevation = 0.dp) {
-        LibraryTab.entries.forEach { tab ->
-            NavigationBarItem(
-                selected = tab == active,
-                onClick = { onTabSelected(tab) },
-                icon = { LumaIconGlyph(tab.icon, androidx.compose.material3.LocalContentColor.current, size = 22.dp) },
-                label = { Text(stringResource(tab.label), maxLines = 1) },
-                colors = colors,
-            )
+private fun LibraryBottomBar(
+    active: LibraryTab,
+    onTabSelected: (LibraryTab) -> Unit,
+    onShoot: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxWidth().padding(horizontal = 18.dp).height(BAR_HEIGHT)) {
+        Row(
+            Modifier.fillMaxSize().glass(RoundedCornerShape(BAR_HEIGHT / 2), elevation = 10.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LibraryTab.entries.forEachIndexed { index, tab ->
+                if (index == 2) Spacer(Modifier.weight(1f))
+                BarTab(tab, selected = tab == active, onClick = { onTabSelected(tab) }, modifier = Modifier.weight(1f))
+            }
         }
+        ShootButton(
+            onShoot,
+            Modifier.align(Alignment.BottomCenter).offset(y = -(BAR_HEIGHT - SHOOT_HALO * (1 - SHOOT_ABOVE))),
+        )
     }
+}
+
+@Composable
+private fun BarTab(tab: LibraryTab, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalLumaPalette.current
+    val tint by animateColorAsState(if (selected) palette.accent else palette.mute, label = "tabTint")
+    Column(
+        modifier.fillMaxHeight().selectable(selected, role = Role.Tab, onClick = onClick, interactionSource = null, indication = null),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier.clip(CircleShape).background(if (selected) palette.accent.copy(alpha = 0.14f) else Color.Transparent)
+                .padding(horizontal = 14.dp, vertical = 3.dp),
+        ) { LumaIconGlyph(tab.icon, tint, size = 18.dp) }
+        Text(stringResource(tab.label), style = LumaType.Tiny.copy(fontSize = 10.sp), color = tint, maxLines = 1)
+    }
+}
+
+/** The app's own icon on a glass halo: one tap back to the viewfinder. */
+@Composable
+private fun ShootButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalLumaPalette.current
+    val context = LocalContext.current
+    val icon = remember(context) { context.appIconBitmap(ICON_PX) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.9f else 1f,
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "shootScale",
+    )
+    Box(
+        modifier
+            .size(SHOOT_HALO)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .shadow(12.dp, CircleShape, clip = false, ambientColor = palette.accent.copy(alpha = 0.45f), spotColor = palette.accent.copy(alpha = 0.45f))
+            .background(Color.White, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            bitmap = icon,
+            contentDescription = stringResource(R.string.tab_shoot),
+            modifier = Modifier
+                .size(SHOOT_ICON)
+                .clip(CircleShape)
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
+        )
+    }
+}
+
+private const val ICON_PX = 240
+
+private val BAR_HEIGHT = 58.dp
+private val BAR_GAP = 10.dp
+private val SHOOT_HALO = 66.dp
+private val SHOOT_ICON = 58.dp
+
+/** Share of the halo that stands above the bar's top edge. */
+private const val SHOOT_ABOVE = 0.3f
+
+/** Renders the launcher icon (adaptive on API 26+) so it can be drawn like any image. */
+private fun Context.appIconBitmap(sizePx: Int): ImageBitmap {
+    val drawable = checkNotNull(ContextCompat.getDrawable(this, R.mipmap.ic_launcher))
+    return drawable.toBitmap(sizePx, sizePx).asImageBitmap()
 }

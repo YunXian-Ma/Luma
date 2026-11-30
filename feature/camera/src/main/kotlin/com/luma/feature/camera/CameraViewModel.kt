@@ -28,9 +28,21 @@ class CameraViewModel(private val graph: LumaGraph) : ViewModel() {
 
     private val _selected = MutableStateFlow(0)
     val selected = _selected.asStateFlow()
+    private var selectedId: Long? = null
+
+    init {
+        // Managing cameras can reorder or hide them; keep the dial on the same camera.
+        viewModelScope.launch {
+            cameras.collect { list ->
+                val index = selectedId?.let { id -> list.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+                _selected.value = index ?: _selected.value.coerceIn(0, list.size)
+            }
+        }
+    }
 
     fun select(index: Int) {
         _selected.value = index.coerceIn(0, cameras.value.size)
+        selectedId = cameras.value.getOrNull(_selected.value)?.id
     }
 
     fun newTempFile(ext: String): File = graph.store.newFile(StoreDir.TEMP, ext, "cap_").second

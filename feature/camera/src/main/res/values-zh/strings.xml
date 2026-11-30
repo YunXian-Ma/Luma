@@ -21,4 +21,18 @@
     <string name="camera_generate_failed">「%1$s」生成失败，可在图库重试</string>
     <string name="camera_front">前置镜头</string>
     <string name="camera_back">后置镜头</string>
+    <string name="camera_manage_title">相机</string>
+    <string name="camera_manage_subtitle">你的轮盘，你说了算</string>
+    <string name="camera_manage_dial">我的轮盘</string>
+    <string name="camera_manage_dial_count">%1$d 台待命</string>
+    <string name="camera_manage_hint">拨开开关，相机就上轮盘；长按卡片拖一拖，顺序马上就变。</string>
+    <string name="camera_manage_unlock">解锁</string>
+    <string name="camera_manage_custom_count">已自建 %1$d / %2$d 台</string>
+    <string name="camera_manage_move_up">上移</string>
+    <string name="camera_manage_move_down">下移</string>
+    <string name="camera_unlock_title">解锁「%1$s」</string>
+    <string name="camera_unlock_message">观看一段短广告，即可永久解锁这台相机。</string>
+    <string name="camera_unlock_watch">观看广告</string>
+    <string name="camera_unlock_playing">广告播放中 · %1$d</string>
+    <string name="camera_unlock_done">「%1$s」已解锁</string>
 </resources>

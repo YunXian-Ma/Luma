@@ -24,4 +24,18 @@
     <string name="camera_generate_failed">%1$s didn\'t work out. Retry it in the gallery.</string>
     <string name="camera_front">Front camera</string>
     <string name="camera_back">Back camera</string>
+    <string name="camera_manage_title">Cameras</string>
+    <string name="camera_manage_subtitle">Your dial, your rules.</string>
+    <string name="camera_manage_dial">On your dial</string>
+    <string name="camera_manage_dial_count">%1$d ready</string>
+    <string name="camera_manage_hint">Flip a switch to put a camera on the dial. Press and hold a card, then drag to reshuffle.</string>
+    <string name="camera_manage_unlock">Unlock</string>
+    <string name="camera_manage_custom_count">%1$d of %2$d homemade</string>
+    <string name="camera_manage_move_up">Move up</string>
+    <string name="camera_manage_move_down">Move down</string>
+    <string name="camera_unlock_title">Unlock %1$s</string>
+    <string name="camera_unlock_message">Watch a short ad to unlock this camera for good.</string>
+    <string name="camera_unlock_watch">Watch ad</string>
+    <string name="camera_unlock_playing">Ad playing · %1$d</string>
+    <string name="camera_unlock_done">%1$s unlocked</string>
 </resources>

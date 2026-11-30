@@ -29,6 +29,7 @@ import com.luma.core.designsystem.LocalMedia
 import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaType
+import com.luma.core.designsystem.glass
 import com.luma.core.model.album.AlbumSummary
 import com.luma.core.model.media.MediaAsset
 import com.luma.core.ui.localizedName
@@ -96,8 +97,8 @@ internal fun NewAlbumCard(onClick: () -> Unit) {
     val palette = LocalLumaPalette.current
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height(TileHeight + Step * 2), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(64.dp).background(palette.card, TileShape), contentAlignment = Alignment.Center) {
-                LumaIconGlyph(LumaIcon.Add, palette.accent, size = 28.dp)
+            Box(Modifier.size(52.dp).glass(TileShape, elevation = 4.dp), contentAlignment = Alignment.Center) {
+                LumaIconGlyph(LumaIcon.Add, palette.accent, size = 22.dp)
             }
         }
         Text(stringResource(R.string.album_card_new), style = LumaType.Button, color = palette.mute, modifier = Modifier.padding(top = 4.dp))

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -25,10 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -40,6 +37,7 @@ import com.luma.core.common.LumaResult
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalLumaToast
+import com.luma.core.designsystem.LocalBottomBarInset
 import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconButton
 import com.luma.core.model.album.AlbumRef
@@ -55,7 +53,7 @@ private sealed interface AlbumNameRequest {
 
 /** Album-first gallery: All, Recent and the user's albums as stacked cards. Tap an album to open it. */
 @Composable
-fun GalleryScreen(graph: LumaGraph, onBack: () -> Unit, onOpenAlbum: (AlbumRef) -> Unit) {
+fun GalleryScreen(graph: LumaGraph, onOpenAlbum: (AlbumRef) -> Unit) {
     val vm: GalleryViewModel = viewModel(factory = GalleryViewModel.Factory(graph))
     val ctx = LocalContext.current
     val toast = LocalLumaToast.current
@@ -76,42 +74,25 @@ fun GalleryScreen(graph: LumaGraph, onBack: () -> Unit, onOpenAlbum: (AlbumRef) 
         }
     }
 
-    Box(
-        Modifier.fillMaxSize().background(palette.background).drawBehind {
-            drawRect(
-                Brush.radialGradient(
-                    listOf(palette.backgroundTint, Color.Transparent),
-                    center = Offset(size.width * 0.3f, 0f),
-                    radius = size.width * 0.9f,
-                ),
-            )
-        },
-    ) {
+    Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + LocalBottomBarInset.current),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(span = { GridItemSpan(2) }) {
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LumaIconButton(
-                        LumaIcon.Back,
-                        stringResource(com.luma.core.ui.R.string.action_back),
-                        onBack,
-                        background = palette.card,
-                        tint = palette.ink,
-                    )
                     Text(
                         stringResource(R.string.gallery_title),
-                        style = TextStyle(color = palette.ink, fontSize = 28.sp, fontWeight = FontWeight.Black),
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        style = TextStyle(color = palette.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold),
+                        modifier = Modifier.weight(1f),
                     )
                     LumaIconButton(
                         LumaIcon.Add, stringResource(R.string.gallery_import),
                         { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-                        background = palette.card, tint = palette.ink,
+                        modifier = Modifier.size(36.dp), background = palette.glass, tint = palette.ink,
                     )
                 }
             }
