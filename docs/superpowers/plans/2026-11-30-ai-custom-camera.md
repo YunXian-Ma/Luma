@@ -29,6 +29,7 @@
 3. 照片里没有人物：含 `subject` 节点的工作流以 `NO_PERSON` 失败，不静默降级（Task 7 测试）。
 4. 素材文件被清掉或损坏：引擎以 `READ_FAILED` 失败，不崩溃（Task 7 测试）。
 5. 现有孤儿文件清理会把 `assets/` 里的素材当孤儿删掉；删相机时仍被处理中/失败作品引用的素材必须保留（Task 8 测试与 SQL 场景）。
+6. 内置的四台相机不可删除；删除自定义相机后，历史作品的 `camera_profile_id` 必须置空（主键会被复用，不置空会让新相机继承旧作品）；轮盘上唯一的相机不能删（Task 12 测试与 SQL 场景）。
 
 ---
 
@@ -204,7 +205,7 @@
 
 **Files:**
 - Create: `core/data/src/main/kotlin/com/luma/core/data/repository/CameraCreationRepository.kt`、`core/data/src/main/kotlin/com/luma/core/data/creation/CameraCreation.kt`、`core/creation/src/main/kotlin/com/luma/core/creation/sample/SamplePortrait.kt`
-- Modify: `CameraProfileDao.kt`（`getByKey(key)`）、`CameraRepository.kt`（`deleteCustom` 同时调用 `assetDao.detachCamera`，构造函数加 `CameraAssetDao`）、`WorkRepository.kt`（`startCreation` 加工作流分支）、`WorkProcessor.kt`（构造函数加 `engine: WorkflowEngine`；`AI_STILL` 按快照分流）、`core/model/.../RecreateRules.kt`、`core/data/.../di/LumaGraph.kt`、`app/.../LumaApplication.kt`
+- Modify: `CameraProfileDao.kt`（`getByKey(key)`）、`WorkRepository.kt`（`startCreation` 加工作流分支）、`WorkProcessor.kt`（构造函数加 `engine: WorkflowEngine`；`AI_STILL` 按快照分流）、`core/model/.../RecreateRules.kt`、`core/data/.../di/LumaGraph.kt`、`app/.../LumaApplication.kt`
 - Test: `core/model/src/test/.../RecreateRulesTest.kt`（扩展）、`core/data/src/test/kotlin/com/luma/core/data/repository/CameraCreationRulesTest.kt`
 
 **Interfaces:**
@@ -254,10 +255,34 @@
 - [ ] **Step 4: 运行** `./gradlew assembleDebug testDebugUnitTest`，期望 PASS。
 - [ ] **Step 5: 提交** `feat(camera): conversational custom camera creation with the scripted architect`
 
-### Task 12: 文档、整体验证与设备冒烟
+### Task 12: 删除自定义相机（内置相机锁定）
+
+**Files:**
+- Modify: `core/common/.../LumaError.kt`（+`CAMERA_BUILT_IN`）、`core/ui/.../LocalizedText.kt` 与两份 `core/ui` strings（`error_camera_built_in`）
+- Create: `core/model/src/main/kotlin/com/luma/core/model/camera/CameraDeletion.kt`；`core/database/src/main/kotlin/com/luma/core/database/dao/CameraDeleteSql.kt`
+- Modify: `core/database/.../dao/CameraProfileDao.kt`（重写 `deleteCustom`）、`core/data/.../repository/CameraRepository.kt`（`deleteCustom` 返回 `LumaResult<Unit>`）、`feature/camera/.../CamerasViewModel.kt`、`feature/camera/.../CamerasScreen.kt`、`feature/camera/src/main/res/values{,-zh}/strings.xml`、`docs/database/verify_migrations.py`、`docs/database/database-design.md`
+- Test: `core/model/src/test/kotlin/com/luma/core/model/camera/CameraDeletionTest.kt`；扩展 `verify_migrations.py`
+
+**Interfaces:**
+- Consumes: `CameraProfile`、`LumaError`、Task 8 的 `camera_asset` 表。
+- Produces:
+  - `object CameraDeletion { fun check(camera: CameraProfile, otherAppliedUnlockedCount: Int): LumaError? }`：`!camera.isUserCreated` → `CAMERA_BUILT_IN`；`camera.isEnabled && camera.isUnlocked && otherAppliedUnlockedCount == 0` → `CAMERA_LAST_APPLIED`；其余 `null`。
+  - `internal object CameraDeleteSql { const val UNLINK_WORKS = "UPDATE creative_work SET camera_profile_id = NULL WHERE camera_profile_id = ?"; const val DETACH_ASSETS = "UPDATE camera_asset SET camera_profile_id = NULL, draft_key = NULL WHERE camera_profile_id = ?"; const val DELETE_CUSTOM = "DELETE FROM camera_profile WHERE camera_profile_id = ? AND profile_origin = 1" }`
+  - `CameraProfileDao.deleteCustom(id: Long)`：在一个写事务里读出该相机，用 `CameraDeletion.check`（`otherAppliedUnlockedCount` 用 SQL 统计其余已应用且已解锁的相机）有错误则 `fail(error)`，否则依次执行上面三条 SQL；相机不存在则什么也不做。
+  - `CameraRepository.deleteCustom(profile: CameraProfile): LumaResult<Unit>`（`runLuma`）；`CamerasViewModel.delete(camera, onFailure)`。
+- 界面：「相机」标签页里，只有 `camera.isUserCreated` 的卡片显示一个小的删除图标按钮（内置相机不显示，没有任何删除入口）；点击弹出确认对话框（标题含相机名；正文说明"已拍的作品会保留"；确认/取消），确认后调用 `delete`，失败用 `localizedText()` 弹 toast。删除后轮盘与列表随数据库观察自动更新；`CameraViewModel` 已有的按 id 保持选中逻辑负责选中项回退。
+
+- [ ] **Step 1: 写 `CameraDeletionTest`**：`builtInCamerasAreLocked`（对 `native`、`cutout`、`nine-grid`、`gif` 四个 key 的 `isUserCreated = false` 相机均返回 `CAMERA_BUILT_IN`）；`onlyAppliedCameraCannotBeDeleted`；`appliedCameraWithOthersCanBeDeleted`；`hiddenCameraCanBeDeletedEvenWhenAlone`；`lockedCameraCanBeDeleted`。
+- [ ] **Step 2: 在 `verify_migrations.py` 加场景**（沿用从源码正则取 SQL 的做法，取 `CameraDeleteSql` 的三个常量）：造一台自定义相机、两条引用它的作品和一条挂在它名下的素材；依次执行三条 SQL 后：作品的 `camera_profile_id` 为 NULL；素材 `camera_profile_id` 与 `draft_key` 为 NULL；相机行不存在；再插入一台新相机（拿到被复用的主键）后，旧作品仍不指向它；对内置相机 id 执行 `DELETE_CUSTOM` 影响 0 行。
+- [ ] **Step 3: 运行** `./gradlew :core:model:test` 与 `python docs/database/verify_migrations.py`，期望新用例/场景 FAIL。
+- [ ] **Step 4: 实现**上述类型、DAO、仓库、界面与中英文文案；更新 `database-design.md` 的删除规则一节。
+- [ ] **Step 5: 运行** `./gradlew assembleDebug testDebugUnitTest && python docs/database/verify_migrations.py`，期望全部 PASS。
+- [ ] **Step 6: 提交** `feat(camera): delete custom cameras while built-in cameras stay locked`
+
+### Task 13: 文档、整体验证与设备冒烟
 
 **Files:** Modify `README.md`（相机管理/创建描述、模块表加 `core/workflow`、`core/creation`）、`AGENTS.md`（模块与提示词目录一句说明）、`docs/superpowers/specs/2026-11-30-ai-custom-camera-design.md`（如与实现有出入，据实更新）。
 
 - [ ] **Step 1: 全量检查**：`./gradlew assembleDebug testDebugUnitTest && sqlite3 :memory: < docs/database/schema.sql && python docs/database/verify_migrations.py`，期望全部 PASS。
-- [ ] **Step 2: 设备冒烟（连接的测试机，保持屏幕常亮）**：`./gradlew installDebug`；①在轮盘滑到"新建"，输入"日系动漫樱花相机"，看到工具进度与素材缩略图，试拍预览出现，改名并保存；②新相机出现在轮盘与「相机」标签页；③取景时看到调色与叠加层；④拍一张有人物的照，几秒内照片集里出现成片，原图不变；⑤对着无人物场景拍一张，作品失败并提示没找到人物；⑥输入过短文字，得到一次提问；⑦"手动创建（仅调色）"入口可用，旧流程不受影响。**本项目目前没有删除相机的界面，删除相机后素材保留/清理的行为由 Task 8 的 SQL 场景覆盖，不在设备上冒烟。**
+- [ ] **Step 2: 设备冒烟（连接的测试机，保持屏幕常亮）**：`./gradlew installDebug`；①在轮盘滑到"新建"，输入"日系动漫樱花相机"，看到工具进度与素材缩略图，试拍预览出现，改名并保存；②新相机出现在轮盘与「相机」标签页；③取景时看到调色与叠加层；④拍一张有人物的照，几秒内照片集里出现成片，原图不变；⑤对着无人物场景拍一张，作品失败并提示没找到人物；⑥输入过短文字，得到一次提问；⑦"手动创建（仅调色）"入口可用，旧流程不受影响；⑧内置四台相机的卡片上没有删除入口，自建相机可删除：确认后它从列表和轮盘消失，已拍的作品仍在照片集里，原来选中它的取景页回到相邻相机。
 - [ ] **Step 3: 更新文档**并提交 `docs: describe the AI custom camera pipeline and prompt directory`。
