@@ -6,6 +6,8 @@ import com.luma.core.model.camera.EffectConfig
 /** A canvas-placed decoration, cheap enough to draw as a Compose overlay during framing. */
 data class PreviewOverlay(
     val assetId: Long,
+    val fit: AssetFit,
+    val mode: BlendMode,
     val anchorX: Float,
     val anchorY: Float,
     val scale: Float,
@@ -29,6 +31,8 @@ fun CameraWorkflow.previewPlan(): PreviewPlan {
             val top = nodeById[blend.inputs.getOrNull(1)] as? AssetNode ?: return@mapNotNull null
             PreviewOverlay(
                 assetId = top.assetId,
+                fit = top.fit,
+                mode = blend.mode,
                 anchorX = blend.anchorX,
                 anchorY = blend.anchorY,
                 scale = blend.scale,

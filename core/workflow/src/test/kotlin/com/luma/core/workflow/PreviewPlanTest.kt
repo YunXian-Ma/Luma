@@ -36,6 +36,7 @@ class PreviewPlanTest {
                 BlendNode(
                     id = "canvasBlend",
                     inputs = listOf(PHOTO, "bg"),
+                    mode = BlendMode.SCREEN,
                     placement = Placement.CANVAS,
                     anchorX = 0.3f,
                     anchorY = 0.4f,
@@ -43,13 +44,39 @@ class PreviewPlanTest {
                     rotationDeg = 5f,
                     opacity = 0.9f,
                 ),
+                AssetNode(id = "fitted", assetId = 8L, fit = AssetFit.CONTAIN),
+                BlendNode(id = "fittedBlend", inputs = listOf(PHOTO, "fitted"), placement = Placement.CANVAS),
             ),
-            output = "canvasBlend",
+            output = "fittedBlend",
         )
 
         val overlays = workflow.previewPlan().overlays
 
-        assertEquals(listOf(PreviewOverlay(assetId = 7L, anchorX = 0.3f, anchorY = 0.4f, scale = 1.2f, rotationDeg = 5f, opacity = 0.9f)), overlays)
+        assertEquals(
+            listOf(
+                PreviewOverlay(
+                    assetId = 7L,
+                    fit = AssetFit.COVER,
+                    mode = BlendMode.SCREEN,
+                    anchorX = 0.3f,
+                    anchorY = 0.4f,
+                    scale = 1.2f,
+                    rotationDeg = 5f,
+                    opacity = 0.9f,
+                ),
+                PreviewOverlay(
+                    assetId = 8L,
+                    fit = AssetFit.CONTAIN,
+                    mode = BlendMode.NORMAL,
+                    anchorX = 0.5f,
+                    anchorY = 0.5f,
+                    scale = 1f,
+                    rotationDeg = 0f,
+                    opacity = 1f,
+                ),
+            ),
+            overlays,
+        )
     }
 
     @Test

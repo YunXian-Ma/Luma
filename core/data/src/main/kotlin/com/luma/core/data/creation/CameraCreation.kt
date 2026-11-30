@@ -23,6 +23,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -47,7 +48,7 @@ class CameraCreation(
     fun newDraftKey(): String = "draft-${UUID.randomUUID()}"
 
     fun design(request: CreationRequest, draftKey: String): Flow<CreationEvent> =
-        architect.design(request, ToolDispatcher(registry), ToolContext(draftKey))
+        architect.design(request, ToolDispatcher(registry), ToolContext(draftKey)).flowOn(Dispatchers.Default)
 
     /**
      * Renders [design] over the most recently captured photo, or a built-in sample portrait when

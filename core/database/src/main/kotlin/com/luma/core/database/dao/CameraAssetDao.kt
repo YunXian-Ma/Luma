@@ -41,7 +41,10 @@ class CameraAssetDao(private val db: LumaDatabase) {
 
     /** Attaches every asset of [draftKey] to the camera just saved from it. Returns the number of rows attached. */
     suspend fun attachDraft(draftKey: String, cameraId: Long): Int = db.write { c ->
-        c.run("UPDATE camera_asset SET camera_profile_id = ? WHERE draft_key = ?", listOf(cameraId, draftKey))
+        c.run(
+            "UPDATE camera_asset SET camera_profile_id = ? WHERE draft_key = ? AND camera_profile_id IS NULL",
+            listOf(cameraId, draftKey),
+        )
         c.scalarLong("SELECT changes()").toInt()
     }
 

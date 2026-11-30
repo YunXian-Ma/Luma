@@ -33,7 +33,7 @@ class CameraCreationRepository(private val cameraDao: CameraProfileDao, private 
         val draftAssetIds = assetDao.listForDraft(draftKey).map { it.id }.toSet()
         CameraCreationRules.validateForSave(trimmed, design, draftAssetIds, cameraDao.customCount())
         val native = cameraDao.getByKey(BuiltInCameraKey.NATIVE) ?: fail(LumaError.UNKNOWN)
-        val id = cameraDao.insertCustom(
+        cameraDao.insertCustomWithDraftAssets(
             key = "custom-${UUID.randomUUID()}",
             name = trimmed,
             description = design.description,
@@ -41,11 +41,8 @@ class CameraCreationRepository(private val cameraDao: CameraProfileDao, private 
             prompt = userText.take(Limits.PROMPT_MAX),
             configJson = design.workflow.toConfigJson(),
             kind = CameraKind.AI,
+            draftKey = draftKey,
+            expectedAssetCount = draftAssetIds.size,
         )
-        if (assetDao.attachDraft(draftKey, id) < draftAssetIds.size) {
-            cameraDao.deleteCustom(id)
-            fail(LumaError.ASSET_FAILED)
-        }
-        id
     }
 }

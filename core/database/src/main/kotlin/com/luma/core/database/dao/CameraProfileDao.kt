@@ -1,9 +1,10 @@
 package com.luma.core.database.dao
 
-import com.luma.core.database.LumaDatabase
+import androidx.sqlite.SQLiteConnection
 import com.luma.core.common.LumaError
 import com.luma.core.common.ensure
 import com.luma.core.common.fail
+import com.luma.core.database.LumaDatabase
 import com.luma.core.database.mapper.CAMERA_PROFILE_COLS
 import com.luma.core.database.mapper.toCameraProfile
 import com.luma.core.database.sql.insert
@@ -42,15 +43,48 @@ class CameraProfileDao(private val db: LumaDatabase) {
     }
 
     suspend fun insertCustom(key: String, name: String, description: String?, base: Long, prompt: String?, configJson: String, kind: CameraKind): Long =
-        db.write { c ->
-            val order = c.scalarLong("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM camera_profile")
-            c.insert(
-                """INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, description,
-                   base_camera_profile_id, prompt, config_json, sort_order, is_enabled)
-                   VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, 1)""",
-                listOf(key, kind.code, name, description, base, prompt, configJson, order),
-            )
-        }
+        db.write { c -> insertCustomRow(c, key, name, description, base, prompt, configJson, kind) }
+
+    /** Inserts a custom camera and attaches its draft assets atomically. */
+    suspend fun insertCustomWithDraftAssets(
+        key: String,
+        name: String,
+        description: String?,
+        base: Long,
+        prompt: String?,
+        configJson: String,
+        kind: CameraKind,
+        draftKey: String,
+        expectedAssetCount: Int,
+    ): Long = db.write { c ->
+        val id = insertCustomRow(c, key, name, description, base, prompt, configJson, kind)
+        c.run(
+            "UPDATE camera_asset SET camera_profile_id = ? WHERE draft_key = ? AND camera_profile_id IS NULL",
+            listOf(id, draftKey),
+        )
+        val attached = c.scalarLong("SELECT changes()").toInt()
+        ensure(attached == expectedAssetCount, LumaError.ASSET_FAILED)
+        id
+    }
+
+    private fun insertCustomRow(
+        c: SQLiteConnection,
+        key: String,
+        name: String,
+        description: String?,
+        base: Long,
+        prompt: String?,
+        configJson: String,
+        kind: CameraKind,
+    ): Long {
+        val order = c.scalarLong("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM camera_profile")
+        return c.insert(
+            """INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, description,
+               base_camera_profile_id, prompt, config_json, sort_order, is_enabled)
+               VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, 1)""",
+            listOf(key, kind.code, name, description, base, prompt, configJson, order),
+        )
+    }
 
     /**
      * Applies or hides a camera. Fails with CAMERA_LOCKED when applying a locked camera and with

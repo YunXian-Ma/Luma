@@ -193,11 +193,26 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
             postRotate(node.rotationDeg)
             postTranslate(anchorX, anchorY)
         }
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            xfermode = PorterDuffXfermode(node.mode.toPorterDuffMode())
-            alpha = (node.opacity.coerceIn(0f, 1f) * 255).roundToInt()
+        val canvas = Canvas(result)
+        if (node.mode == BlendMode.MULTIPLY) {
+            val neutralTop = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+            val topPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_OVER)
+                alpha = (node.opacity.coerceIn(0f, 1f) * 255).roundToInt()
+            }
+            Canvas(neutralTop).drawBitmap(top, matrix, topPaint)
+            val multiplyPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
+            }
+            canvas.drawBitmap(neutralTop, 0f, 0f, multiplyPaint)
+            neutralTop.recycle()
+        } else {
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                xfermode = PorterDuffXfermode(node.mode.toPorterDuffMode())
+                alpha = (node.opacity.coerceIn(0f, 1f) * 255).roundToInt()
+            }
+            canvas.drawBitmap(top, matrix, paint)
         }
-        Canvas(result).drawBitmap(top, matrix, paint)
         return result
     }
 

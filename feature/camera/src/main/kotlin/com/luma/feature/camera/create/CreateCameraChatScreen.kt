@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +72,8 @@ import com.luma.core.ui.localizedText
 import com.luma.core.ui.R as UiR
 import com.luma.feature.camera.R
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The conversational replacement for the old base-camera picker: chat with a scripted architect
@@ -85,6 +88,7 @@ fun CreateCameraChatScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: () -
     val state by vm.state.collectAsState()
     val trial by vm.trial.collectAsState()
     val referenceImagePath by vm.referenceImagePath.collectAsState()
+    val saving by vm.saving.collectAsState()
     var input by remember { mutableStateOf("") }
     var cameraName by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -117,6 +121,7 @@ fun CreateCameraChatScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: () -
                         name = cameraName,
                         onNameChange = { if (it.length <= Limits.CAMERA_NAME_MAX) cameraName = it },
                         onRetryTrial = vm::retryTrial,
+                        saving = saving,
                         onSave = { vm.save(cameraName, onSaved = onCreated) { error -> toast.show(error.localizedText(ctx)) } },
                     )
                 }
@@ -187,12 +192,14 @@ private fun ChatBubble(item: ChatItem, graph: LumaGraph, onChoice: (String) -> U
 @Composable
 private fun ToolRow(item: ChatItem.Tool, graph: LumaGraph) {
     val palette = LocalLumaPalette.current
+    val file by produceState<File?>(null, item.assetId) {
+        value = item.assetId?.let { withContext(Dispatchers.IO) { graph.assets.file(it) } }
+    }
     Row(
         Modifier.glass(LumaShapes.Make).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val file = item.assetId?.let(graph.assets::file)
         Box(Modifier.size(40.dp).clip(LumaShapes.Make).background(palette.glassEdge.copy(alpha = 0.3f)), contentAlignment = Alignment.Center) {
             when {
                 item.state == ChatItem.ToolState.DONE && file != null -> LocalMedia(file, Modifier.fillMaxSize())
@@ -232,7 +239,14 @@ private fun QuestionBubble(item: ChatItem.Question, onChoice: (String) -> Unit) 
 }
 
 @Composable
-private fun PreviewCard(trial: TrialState, name: String, onNameChange: (String) -> Unit, onRetryTrial: () -> Unit, onSave: () -> Unit) {
+private fun PreviewCard(
+    trial: TrialState,
+    name: String,
+    onNameChange: (String) -> Unit,
+    onRetryTrial: () -> Unit,
+    saving: Boolean,
+    onSave: () -> Unit,
+) {
     val palette = LocalLumaPalette.current
     Column(Modifier.fillMaxWidth().glass(LumaShapes.Sheet).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.create_camera_preview_title), style = LumaType.Section, color = palette.ink)
@@ -258,7 +272,12 @@ private fun PreviewCard(trial: TrialState, name: String, onNameChange: (String) 
             if (name.isEmpty()) Text(stringResource(R.string.create_camera_name_hint, Limits.CAMERA_NAME_MAX), style = LumaType.Body, color = palette.mute)
             BasicTextField(name, onNameChange, singleLine = true, textStyle = LumaType.Body.copy(color = palette.ink), modifier = Modifier.fillMaxWidth())
         }
-        PrimaryPillButton(stringResource(R.string.create_camera_save), onClick = onSave, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth())
+        PrimaryPillButton(
+            stringResource(R.string.create_camera_save),
+            onClick = onSave,
+            enabled = name.isNotBlank() && !saving,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

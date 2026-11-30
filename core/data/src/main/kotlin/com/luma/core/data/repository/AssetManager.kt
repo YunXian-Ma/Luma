@@ -13,17 +13,21 @@ import com.luma.core.model.camera.CameraAsset
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.StoreDir
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 private const val UNUSED_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000L
 
 /** Keeps camera_asset rows and their files in sync: generation (AssetStore), compositing (AssetBitmaps) and cleanup. */
 class AssetManager(private val dao: CameraAssetDao, private val store: LumaFileStore) : AssetStore, AssetBitmaps {
     override suspend fun save(bitmap: Bitmap, spec: AssetSpec, adapterKey: String, draftKey: String): GeneratedAsset {
-        val (relativePath, file) = store.newFile(StoreDir.ASSETS, "png")
-        BitmapLoader.savePng(bitmap, file)
-        val id = dao.insert(draftKey, spec.kind, relativePath, spec.width, spec.height, spec.description, adapterKey)
-        return GeneratedAsset(id, spec.kind, spec.width, spec.height, spec.description)
+        return withContext(Dispatchers.IO) {
+            val (relativePath, file) = store.newFile(StoreDir.ASSETS, "png")
+            BitmapLoader.savePng(bitmap, file)
+            val id = dao.insert(draftKey, spec.kind, relativePath, spec.width, spec.height, spec.description, adapterKey)
+            GeneratedAsset(id, spec.kind, spec.width, spec.height, spec.description)
+        }
     }
 
     override suspend fun list(draftKey: String): List<GeneratedAsset> =
@@ -38,7 +42,7 @@ class AssetManager(private val dao: CameraAssetDao, private val store: LumaFileS
     }
 
     /** Resolves a generated asset's file, or null when its row no longer exists. */
-    fun file(assetId: Long): File? = runBlocking { dao.get(assetId) }?.let { store.resolve(it.storagePath) }
+    suspend fun file(assetId: Long): File? = dao.get(assetId)?.let { store.resolve(it.storagePath) }
 
     /** Removes camera_asset rows (and files) no draft or saved camera needs any more; see CameraAssetDao.deleteUnused. */
     suspend fun cleanUnused(now: Long = System.currentTimeMillis()) {

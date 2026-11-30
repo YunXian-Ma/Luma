@@ -34,6 +34,7 @@ private const val BLUE = 0xFF0000FF.toInt()
 private const val RED = 0xFFFF0000.toInt()
 private const val GREEN = 0xFF00FF00.toInt()
 private const val MAGENTA = 0xFFFF00FF.toInt()
+private const val BLEND_SIZE = 8
 
 private fun testPhoto(): Bitmap {
     val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
@@ -67,6 +68,33 @@ private fun solidBitmap(w: Int, h: Int, color: Int): Bitmap {
     val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     bitmap.eraseColor(color)
     return bitmap
+}
+
+private fun renderBlend(
+    top: Bitmap,
+    mode: BlendMode,
+    opacity: Float = 1f,
+    scale: Float = 1f,
+    rotationDeg: Float = 0f,
+): Bitmap {
+    val base = solidBitmap(BLEND_SIZE, BLEND_SIZE, 0xFF204060.toInt())
+    return WorkflowEngine(fakeSegmenter) { _, _ -> top }.render(
+        base,
+        CameraWorkflow(
+            nodes = listOf(
+                AssetNode(id = "top", assetId = 1L, fit = AssetFit.STRETCH),
+                BlendNode(
+                    id = "out",
+                    inputs = listOf(PHOTO, "top"),
+                    mode = mode,
+                    opacity = opacity,
+                    scale = scale,
+                    rotationDeg = rotationDeg,
+                ),
+            ),
+            output = "out",
+        ),
+    )
 }
 
 /** A 40x40, mostly transparent bitmap with a small opaque [color] square at its center. */
@@ -123,6 +151,71 @@ class WorkflowEngineTest {
         assertTrue("expected brightening just outside the subject", Color.red(justOutside) > 0)
         val farCorner = result.getPixel(0, 0)
         assertEquals(BLUE, farCorner)
+    }
+
+    @Test
+    fun addBlendAddsChannels() {
+        val result = renderBlend(solidBitmap(BLEND_SIZE, BLEND_SIZE, 0xFF102030.toInt()), BlendMode.ADD)
+
+        assertEquals(0xFF306090.toInt(), result.getPixel(4, 4))
+    }
+
+    @Test
+    fun multiplyBlendKeepsBaseUnderTransparentTopPixels() {
+        val top = Bitmap.createBitmap(BLEND_SIZE, BLEND_SIZE, Bitmap.Config.ARGB_8888).apply {
+            setPixel(4, 4, 0xFF80FF80.toInt())
+        }
+
+        val result = renderBlend(top, BlendMode.MULTIPLY)
+
+        assertEquals(0xFF204060.toInt(), result.getPixel(0, 0))
+        assertEquals(0xFF104030.toInt(), result.getPixel(4, 4))
+    }
+
+    @Test
+    fun multiplyBlendOpacityInterpolatesFromNeutralWhite() {
+        val top = solidBitmap(BLEND_SIZE, BLEND_SIZE, 0xFF80FF80.toInt())
+
+        val result = renderBlend(top, BlendMode.MULTIPLY, opacity = 0.5f)
+        val pixel = result.getPixel(4, 4)
+
+        assertEquals(24, Color.red(pixel))
+        assertEquals(64, Color.green(pixel))
+        assertEquals(72, Color.blue(pixel))
+    }
+
+    @Test
+    fun normalBlendOpacityInterpolatesBetweenBaseAndTop() {
+        val top = solidBitmap(BLEND_SIZE, BLEND_SIZE, RED)
+
+        val result = renderBlend(top, BlendMode.NORMAL, opacity = 0.5f)
+        val pixel = result.getPixel(4, 4)
+
+        assertEquals(144, Color.red(pixel))
+        assertEquals(32.0, Color.green(pixel).toDouble(), 1.0)
+        assertEquals(48.0, Color.blue(pixel).toDouble(), 1.0)
+    }
+
+    @Test
+    fun scaleShrinksTheAssetAroundItsCenter() {
+        val top = solidBitmap(BLEND_SIZE, BLEND_SIZE, GREEN)
+
+        val result = renderBlend(top, BlendMode.NORMAL, scale = 0.5f)
+
+        assertEquals(GREEN, result.getPixel(4, 4))
+        assertEquals(0xFF204060.toInt(), result.getPixel(0, 0))
+    }
+
+    @Test
+    fun rotationMovesAnOffCenterMarkerAroundTheCanvasCenter() {
+        val top = Bitmap.createBitmap(BLEND_SIZE, BLEND_SIZE, Bitmap.Config.ARGB_8888).apply {
+            Canvas(this).drawRect(5f, 1f, 7f, 3f, Paint().apply { color = RED })
+        }
+
+        val result = renderBlend(top, BlendMode.NORMAL, rotationDeg = 90f)
+
+        assertEquals(RED, result.getPixel(6, 6))
+        assertEquals(0xFF204060.toInt(), result.getPixel(6, 1))
     }
 
     @Test

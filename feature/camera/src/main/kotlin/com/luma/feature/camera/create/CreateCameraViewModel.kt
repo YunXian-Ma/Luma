@@ -46,6 +46,9 @@ class CreateCameraViewModel(private val graph: LumaGraph) : ViewModel() {
     private val _referenceImagePath = MutableStateFlow<String?>(null)
     val referenceImagePath: StateFlow<String?> = _referenceImagePath.asStateFlow()
 
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving.asStateFlow()
+
     /** The first message the user sent; every later message is an [answers] entry for the same request. */
     private var originalText: String? = null
     private val answers = mutableListOf<String>()
@@ -107,14 +110,20 @@ class CreateCameraViewModel(private val graph: LumaGraph) : ViewModel() {
     }
 
     fun save(name: String, onSaved: () -> Unit, onFailure: (LumaError) -> Unit) {
+        if (_saving.value) return
         val design = state.value.design ?: return
+        _saving.value = true
         viewModelScope.launch {
-            when (val result = graph.creation.save(name, design, originalText.orEmpty(), draftKey)) {
-                is LumaResult.Ok -> {
-                    _state.update(CreateReducer::onSaved)
-                    onSaved()
+            try {
+                when (val result = graph.creation.save(name, design, originalText.orEmpty(), draftKey)) {
+                    is LumaResult.Ok -> {
+                        _state.update(CreateReducer::onSaved)
+                        onSaved()
+                    }
+                    is LumaResult.Err -> onFailure(result.error)
                 }
-                is LumaResult.Err -> onFailure(result.error)
+            } finally {
+                _saving.value = false
             }
         }
     }

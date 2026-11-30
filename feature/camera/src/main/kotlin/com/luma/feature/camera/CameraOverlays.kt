@@ -21,19 +21,22 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.luma.core.common.formatDuration
 import com.luma.core.designsystem.LocalLumaPalette
@@ -41,11 +44,15 @@ import com.luma.core.designsystem.LocalMedia
 import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
+import com.luma.core.workflow.AssetFit
+import com.luma.core.workflow.BlendMode as WorkflowBlendMode
 import com.luma.core.workflow.PreviewOverlay
 import java.io.File
 import java.util.Locale
-import kotlin.math.ln
 import kotlin.math.abs
+import kotlin.math.ln
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Camera name with a one-line hint; [rotation] keeps it upright when the phone is turned. */
 @Composable
@@ -148,25 +155,63 @@ internal fun GridOverlay(modifier: Modifier, inset: Boolean) {
  * (e.g. deleted from disk) is skipped rather than shown broken.
  */
 @Composable
-internal fun WorkflowOverlays(overlays: List<PreviewOverlay>, file: (Long) -> File?, modifier: Modifier) {
+internal fun WorkflowOverlays(overlays: List<PreviewOverlay>, file: suspend (Long) -> File?, modifier: Modifier) {
     if (overlays.isEmpty()) return
     BoxWithConstraints(modifier) {
-        val shortSide = min(maxWidth, maxHeight)
         for (overlay in overlays) {
-            val assetFile = file(overlay.assetId) ?: continue
-            val side = shortSide * overlay.scale
-            LocalMedia(
-                file = assetFile,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = maxWidth * overlay.anchorX - side / 2, y = maxHeight * overlay.anchorY - side / 2)
-                    .size(side)
-                    .graphicsLayer { rotationZ = overlay.rotationDeg }
-                    .alpha(overlay.opacity),
+            WorkflowOverlayItem(
+                overlay = overlay,
+                file = file,
+                frameWidth = maxWidth,
+                frameHeight = maxHeight,
+                modifier = Modifier.align(Alignment.TopStart),
             )
         }
     }
+}
+
+@Composable
+private fun WorkflowOverlayItem(
+    overlay: PreviewOverlay,
+    file: suspend (Long) -> File?,
+    frameWidth: Dp,
+    frameHeight: Dp,
+    modifier: Modifier,
+) {
+    val assetFile by produceState<File?>(null, overlay.assetId) {
+        value = withContext(Dispatchers.IO) { file(overlay.assetId) }
+    }
+    val width = frameWidth * overlay.scale
+    val height = frameHeight * overlay.scale
+    assetFile?.let {
+        LocalMedia(
+            file = it,
+            contentScale = overlay.fit.toContentScale(),
+            modifier = modifier
+                .offset(x = frameWidth * overlay.anchorX - width / 2, y = frameHeight * overlay.anchorY - height / 2)
+                .width(width)
+                .height(height)
+                .graphicsLayer {
+                    rotationZ = overlay.rotationDeg
+                    alpha = overlay.opacity
+                    blendMode = overlay.mode.toComposeBlendMode()
+                    compositingStrategy = CompositingStrategy.Offscreen
+                },
+        )
+    }
+}
+
+private fun AssetFit.toContentScale(): ContentScale = when (this) {
+    AssetFit.COVER -> ContentScale.Crop
+    AssetFit.CONTAIN -> ContentScale.Fit
+    AssetFit.STRETCH -> ContentScale.FillBounds
+}
+
+private fun WorkflowBlendMode.toComposeBlendMode(): ComposeBlendMode = when (this) {
+    WorkflowBlendMode.NORMAL -> ComposeBlendMode.SrcOver
+    WorkflowBlendMode.SCREEN -> ComposeBlendMode.Screen
+    WorkflowBlendMode.ADD -> ComposeBlendMode.Plus
+    WorkflowBlendMode.MULTIPLY -> ComposeBlendMode.Multiply
 }
 
 @Composable
