@@ -1,0 +1,67 @@
+{
+  "request": "A Japanese-anime sakura portrait camera: warm pastel tones with falling cherry blossom petals around the subject.",
+  "assets": [
+    {
+      "assetId": 1,
+      "kind": "background",
+      "style": "anime sakura",
+      "description": "soft pastel sky gradient fading from warm pink to pale gold, faint cherry blossom branch silhouette in a corner",
+      "aspect": "3:4"
+    },
+    {
+      "assetId": 2,
+      "kind": "decoration",
+      "style": "anime sakura",
+      "description": "scattered falling sakura petals drifting across the frame, varied sizes, soft blur on the farthest petals",
+      "aspect": "3:4"
+    }
+  ],
+  "workflow": {
+    "version": 1,
+    "nodes": [
+      { "type": "subject", "id": "subject", "inputs": ["photo"] },
+      { "type": "asset", "id": "bg", "assetId": 1, "fit": "COVER", "inputs": [] },
+      {
+        "type": "blend",
+        "id": "person_over_bg",
+        "inputs": ["bg", "subject"],
+        "mode": "NORMAL",
+        "opacity": 1.0,
+        "placement": "CANVAS",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "scale": 1.0,
+        "rotationDeg": 0.0
+      },
+      { "type": "asset", "id": "petals", "assetId": 2, "fit": "COVER", "inputs": [] },
+      {
+        "type": "blend",
+        "id": "petals_overlay",
+        "inputs": ["person_over_bg", "petals"],
+        "mode": "SCREEN",
+        "opacity": 1.0,
+        "placement": "SUBJECT",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "scale": 1.0,
+        "rotationDeg": 0.0
+      },
+      {
+        "type": "grade",
+        "id": "grade",
+        "inputs": ["petals_overlay"],
+        "effect": {
+          "preset": "vintage-film",
+          "temperature": 0.25,
+          "saturation": 0.85,
+          "contrast": 1.1,
+          "brightness": 0.0,
+          "vignette": 0.35,
+          "grain": 0.3,
+          "fade": 0.25
+        }
+      }
+    ],
+    "output": "grade"
+  }
+}
