@@ -21,6 +21,7 @@ enum class LumaError {
     CAMERA_LOCKED,
     CAMERA_LAST_APPLIED,
     ALBUM_NOT_FOUND,
+    WORKFLOW_INVALID,
     ;
 
     companion object {

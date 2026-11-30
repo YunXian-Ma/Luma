@@ -34,6 +34,7 @@ include(
     ":core:media",
     ":core:image",
     ":core:sensor",
+    ":core:workflow",
 )
 include(
     ":feature:camera",

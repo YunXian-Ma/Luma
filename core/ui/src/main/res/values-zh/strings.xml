@@ -33,6 +33,7 @@
     <string name="error_camera_locked">请先解锁这台相机</string>
     <string name="error_camera_last_applied">轮盘上至少要保留一台相机</string>
     <string name="error_album_not_found">这个相册已不存在</string>
+    <string name="error_workflow_invalid">这台相机的工作流无效</string>
 
     <string name="action_back">返回</string>
     <string name="action_close">关闭</string>
