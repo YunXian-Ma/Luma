@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 5L
+    const val CURRENT_VERSION = 6L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -169,6 +169,23 @@ internal object Migrations {
             "ALTER TABLE camera_profile ADD COLUMN is_unlocked INTEGER NOT NULL DEFAULT 1 CHECK (is_unlocked IN (0, 1))",
             "DROP INDEX idx_camera_profile_display",
             "CREATE INDEX idx_camera_profile_display ON camera_profile (is_enabled, sort_order, camera_profile_id)",
+        ),
+        // v5 -> v6: camera_asset table for AI-generated backgrounds/decorations/glow textures.
+        5L to listOf(
+            """CREATE TABLE camera_asset (
+                 camera_asset_id INTEGER PRIMARY KEY,
+                 camera_profile_id INTEGER,
+                 draft_key TEXT,
+                 asset_kind INTEGER NOT NULL CHECK (asset_kind IN (0, 1, 2)),
+                 storage_path TEXT NOT NULL UNIQUE,
+                 width INTEGER NOT NULL,
+                 height INTEGER NOT NULL,
+                 description TEXT NOT NULL,
+                 adapter_key TEXT NOT NULL,
+                 created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+               ) STRICT""",
+            "CREATE INDEX idx_camera_asset_camera ON camera_asset (camera_profile_id)",
+            "CREATE INDEX idx_camera_asset_draft ON camera_asset (draft_key)",
         ),
     )
 }

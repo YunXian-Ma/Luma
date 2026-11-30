@@ -5,14 +5,15 @@
 - 设计依据为 `docs/prd/v1.0.1.md` 与 `docs/prototype/v1.0.0.html`。PRD 明确当前是本地应用，不含账号、社区、云同步或自有后端。
 - 原型中的最近素材、创作记录、失败重试、未读作品提示和最多 8 台自定义相机纳入模型。自定义相机数量由服务层校验。
 - 内置相机为原生相机、抠图、朋友圈九宫格和 GIF 动图。抠图使用端上人像分割（ML Kit 自拍分割，离线），记为 `camera_kind = 2`、`config_json = {"preset":"cutout"}`，产出透明 PNG 的 `work_kind = 1` 作品。参数效果相机不再预置，参数效果仅用于用户自定义相机；PRD 中证件照、美颜、风格等 AI 创意相机留待 V1.1。
-- 脚本版本记录在 `PRAGMA user_version`（当前为 5）；已安装的旧库由 `core/database/.../migration/Migrations.kt` 逐版本升级。
+- 脚本版本记录在 `PRAGMA user_version`（当前为 6）；已安装的旧库由 `core/database/.../migration/Migrations.kt` 逐版本升级。
 - 原始文件和成品存放在应用私有文件目录；数据库只存相对路径与媒体元数据。导入系统照片/视频时先复制到应用管理的存储，避免保存临时授权 URI。
 - 用一条 `creative_work` 表示可再次编辑的创作记录；`creative_work_asset` 以输入/输出角色和顺序连接源素材与成品，支持一对多、多对多和组合创作。
 - 创作参数和相机效果配置为按类型变化的 JSON 文本，仅用于还原编辑状态，不参与筛选、排序或连接。JSON 内容由应用校验。
 - 导出到系统相册和分享属于一次性操作，不持久化导出历史；批量切块/抽帧作为一个作品组导出。若未来需要中断恢复或导出审计，再增加导出任务表。
 - 时间戳统一为 UTC Unix epoch 毫秒。脚本要求 SQLite 3.37+（`STRICT` 表），并启用 WAL。
 - 本脚本不声明外键约束，逻辑关系由应用服务维护；删除策略见下文。
-- 图库以“照片集合”组织：每张原图开启一个 photo_set，之后的作品与输出都带 photo_set_id；删除原图只清空 root_media_asset_id，集合在没有任何项时才删除。图库先展示相册：“全部”“最近”是虚拟相册，其余是用户自建相册，一个照片集合最多属于一个自建相册。版本见 PRAGMA user_version（当前为 5），改动需运行 python docs/database/verify_migrations.py。
+- 自定义相机的 AI 生成素材（背景/装饰/辉光贴图）存在 `camera_asset`：生成后先挂在一次创建会话（`draft_key`）下，保存相机时转挂到该相机（`camera_profile_id`）；未被任何相机采用、超过 24 小时且不再被处理中或失败作品引用的草稿素材由 `AssetManager.cleanUnused()` 清理，被处理中/失败作品引用时即使超龄也保留。
+- 图库以“照片集合”组织：每张原图开启一个 photo_set，之后的作品与输出都带 photo_set_id；删除原图只清空 root_media_asset_id，集合在没有任何项时才删除。图库先展示相册：“全部”“最近”是虚拟相册，其余是用户自建相册，一个照片集合最多属于一个自建相册。版本见 PRAGMA user_version（当前为 6），改动需运行 python docs/database/verify_migrations.py。
 
 ## ERD
 
@@ -20,6 +21,7 @@
 erDiagram
   camera_profile o|--o{ creative_work : "用于创作"
   camera_profile ||--o{ camera_profile : "自定义配置基于"
+  camera_profile o|--o{ camera_asset : "挂载生成素材"
   creative_work ||--o{ creative_work_asset : "包含输入或输出"
   media_asset ||--o{ creative_work_asset : "被创作引用"
   photo_set ||--o{ media_asset : "包含文件"
@@ -36,6 +38,7 @@ erDiagram
 - `media_asset` 1:N `creative_work_asset`：一个素材可被多个创作重复使用；删除素材前由服务检查关联。仍被作品引用时拒绝直接删除，要求用户先明确删除相关作品或解除引用。
 - `photo_set` 1:N `media_asset` / `creative_work`：原图与由它产生的作品、输出共享 `photo_set_id`；`root_media_asset_id` 指向原图，删除原图时置空，集合在没有任何项时由服务删除。
 - `album` 1:N `photo_set`（经 `album_photo_set`，一个集合最多属于一个相册）：用户手动迁移；删除集合时由服务删除其收录行，删除相册只删收录行。
+- `camera_profile` 1:N `camera_asset`：一台相机草拟期间生成的素材先按 `draft_key` 归组；保存相机时服务把该草稿下的素材批量转挂到新相机的 `camera_profile_id`（`CameraAssetDao.attachDraft`）；删除相机时服务把其素材的 `camera_profile_id` 与 `draft_key` 都置空（`detachCamera`），使其成为待清理的游离素材而不是悬挂指向已删除相机。`creative_work.camera_config_snapshot_json` 可能以 `{"assetId": N}` 引用某素材；这是 JSON 内的逻辑引用，不是外键，`deleteUnused` 清理前用 `json_tree` 扫描该字段逐条核对。
 - 上述关系均为逻辑引用，schema 中没有 `FOREIGN KEY` / `REFERENCES`；写入、删除和孤儿文件清理必须由应用保证一致性。
 
 ## Tables
@@ -174,6 +177,8 @@ v3 → v4：删除官方风格相册（`album_origin = 0`）及其成员关系�
 
 v4 → v5：`camera_profile` 新增 `is_unlocked`（默认 1，现有相机全部保持已解锁）；`idx_camera_profile_display` 改为 `(is_enabled, sort_order, camera_profile_id)`，内置与用户相机不再按来源分组排序。
 
+v5 → v6：新增 `camera_asset` 表（`asset_kind` 0/1/2 的 `CHECK`，`storage_path` 唯一）及索引 `idx_camera_asset_camera`、`idx_camera_asset_draft`；不改动既有表。
+
 ### `album`（相册）
 
 - **Purpose:** 用户自建相册。图库里的“全部”和“最近”是虚拟相册，不入库。
@@ -206,6 +211,30 @@ v4 → v5：`camera_profile` 新增 `is_unlocked`（默认 1，现有相机全�
 - **Keys:** 主键 `(album_id, photo_set_id)`，`WITHOUT ROWID`。
 - **Indexes:** 主键前缀按相册读取集合；`idx_album_photo_set_one`（唯一）：保证一个集合只属于一个相册，也用于查找某集合所在相册。
 
+### `camera_asset`（生成素材）
+
+- **Purpose:** 保存设计自定义相机时 AI 生成的背景、装饰贴纸或辉光贴图，供工作流合成使用。
+- **Columns:**
+
+  | Column | Type | Meaning | Constraints |
+  |---|---|---|---|
+  | `camera_asset_id` | `INTEGER` | 素材本地标识 | 主键，SQLite rowid 别名 |
+  | `camera_profile_id` | `INTEGER` | 已保存相机时所属的相机 | 可空；仍是草稿素材或相机已被删除时为空 |
+  | `draft_key` | `TEXT` | 生成该素材的创建会话标识 | 可空；相机被删除后随 `camera_profile_id` 一并置空 |
+  | `asset_kind` | `INTEGER` | 素材类型：0=background；1=decoration；2=glow_texture | 必填，`CHECK` 限定取值 |
+  | `storage_path` | `TEXT` | 应用私有目录内的相对路径（`assets/` 目录） | 必填、唯一 |
+  | `width` / `height` | `INTEGER` | 生成素材的像素宽高 | 必填 |
+  | `description` | `TEXT` | 生成所依据的描述文字，回显给架构师/用户 | 必填 |
+  | `adapter_key` | `TEXT` | 生成该素材的适配器（mock 或模型）标识 | 必填 |
+  | `created_at` | `INTEGER` | 素材创建时间，UTC epoch 毫秒 | 必填，默认当前时间 |
+
+- **Keys:** 主键 `camera_asset_id`；唯一键 `storage_path`。
+- **Relationships:** 可选关联一条 `camera_profile`；`creative_work.camera_config_snapshot_json` 可能以 `{"assetId": N}` 逻辑引用它，脚本无外键。
+- **Indexes:**
+  - `idx_camera_asset_camera`：读取某相机的素材（架构师/相机管理页的素材列表）。
+  - `idx_camera_asset_draft`：读取某创建会话尚未挂到相机的草稿素材。
+- **Notes:** 素材先按 `draft_key` 归属一次创建会话；保存相机时 `CameraAssetDao.attachDraft` 把该会话的素材批量转挂到新相机。删除相机时 `detachCamera` 把 `camera_profile_id` 与 `draft_key` 都置空而不是直接删除行——此时仍被处理中/失败作品引用的素材必须保留，交给 `AssetManager.cleanUnused()` 的 `deleteUnused` 规则统一清理：`camera_profile_id IS NULL` 且（`draft_key IS NULL` 或 `created_at` 早于 24 小时前）且没有任何 `status IN (1, 3)`（处理中/失败）的 `creative_work` 通过 `json_tree(camera_config_snapshot_json)` 以 `key = 'assetId' AND value = camera_asset_id` 引用它，才删除该行与对应文件；新建不足 24 小时的草稿素材、已挂到相机的素材、仍被处理中或失败作品引用的游离素材都保留。
+
 ## Query-to-index map
 
 | Query | Served by |
@@ -226,6 +255,8 @@ v4 → v5：`camera_profile` 新增 `is_unlocked`（默认 1，现有相机全�
 | 某照片集合的文件 | `idx_media_asset_set` |
 | 某相册的照片集合 | `album_photo_set` 主键 |
 | 某照片集合所在相册 | `idx_album_photo_set_one` |
+| 某相机的生成素材 | `idx_camera_asset_camera` |
+| 某创建会话尚未挂到相机的草稿素材 | `idx_camera_asset_draft` |
 
 ## Design decisions
 
@@ -246,7 +277,7 @@ v4 → v5：`camera_profile` 新增 `is_unlocked`（默认 1，现有相机全�
 
 ## Verification
 
-- `python docs/database/verify_migrations.py`：用 `schema.sql` 建新库，再用 v2 快照建旧库并执行 `Migrations.kt` 中的迁移，检查照片集合回填、v3 → v4 的相册收录规则（官方相册删除、每集合只留一个相册、唯一索引），v4 → v5 的相机解锁列与共用排序，并比对两库的表列一致。
+- `python docs/database/verify_migrations.py`：用 `schema.sql` 建新库，再用 v2 快照建旧库并执行 `Migrations.kt` 中的迁移，检查照片集合回填、v3 → v4 的相册收录规则（官方相册删除、每集合只留一个相册、唯一索引），v4 → v5 的相机解锁列与共用排序，v5 → v6 的 `camera_asset` 约束与 `CameraAssetDao.deleteUnused` 清理规则（处理中引用保留、仅被完成作品引用则删除、新草稿保留、超龄草稿删除、已挂到相机的素材保留），并比对两库的表列一致。
 - 使用 `sqlite3 3.53.4` 在内存数据库执行完整 `schema.sql`，建表、触发器与内置相机配置写入成功。
 - 插入代表性素材/创作/关联记录并更新创作状态；`updated_at` 触发器生效，`PRAGMA integrity_check` 返回 `ok`。
 - `EXPLAIN QUERY PLAN` 确认作品类型列表、未读作品列表、处理中/失败队列、素材反查分别使用 `idx_creative_work_kind_created`、`idx_creative_work_unseen_done`、`idx_creative_work_processing_failed_updated` 和 `idx_creative_work_asset_media_role`。

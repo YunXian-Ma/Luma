@@ -12,7 +12,7 @@ import com.luma.core.common.fail
 
 /** Where a stored file lives; paths persisted in SQLite are always relative to filesDir. */
 enum class StoreDir(val dir: String) {
-    ORIGINALS("originals"), OUTPUTS("outputs"), THUMBNAILS("thumbnails"), TEMP("temp")
+    ORIGINALS("originals"), OUTPUTS("outputs"), THUMBNAILS("thumbnails"), ASSETS("assets"), TEMP("temp")
 }
 
 /**
@@ -57,7 +57,7 @@ class LumaFileStore(private val context: Context) {
     /** Relative paths of stored files last modified more than [minAgeMs] ago. */
     fun storedFiles(minAgeMs: Long): List<String> {
         val cutoff = System.currentTimeMillis() - minAgeMs
-        return listOf(StoreDir.ORIGINALS, StoreDir.OUTPUTS, StoreDir.THUMBNAILS).flatMap { dir ->
+        return listOf(StoreDir.ORIGINALS, StoreDir.OUTPUTS, StoreDir.THUMBNAILS, StoreDir.ASSETS).flatMap { dir ->
             File(root, dir.dir).listFiles().orEmpty()
                 .filter { it.isFile && it.lastModified() < cutoff }
                 .map { "${dir.dir}/${it.name}" }

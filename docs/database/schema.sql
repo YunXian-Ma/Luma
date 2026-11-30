@@ -219,6 +219,38 @@ CREATE TABLE album_photo_set (
 CREATE UNIQUE INDEX idx_album_photo_set_one
   ON album_photo_set (photo_set_id);
 
+-- camera_asset: AI-generated backgrounds/decorations/glow textures made while designing a camera.
+-- Belongs to a draft (draft_key) until the camera is saved, then belongs to that camera instead.
+CREATE TABLE camera_asset (
+  -- Stable local identifier for one generated asset.
+  camera_asset_id INTEGER PRIMARY KEY,
+  -- Camera the asset is attached to once its draft is saved; null while still a draft asset.
+  camera_profile_id INTEGER,
+  -- Draft session that generated this asset; null once detached from its camera (e.g. on delete).
+  draft_key TEXT,
+  -- Asset kind: 0=background; 1=decoration; 2=glow_texture.
+  asset_kind INTEGER NOT NULL CHECK (asset_kind IN (0, 1, 2)),
+  -- App-private relative path to the generated PNG.
+  storage_path TEXT NOT NULL UNIQUE,
+  -- Pixel width of the generated asset.
+  width INTEGER NOT NULL,
+  -- Pixel height of the generated asset.
+  height INTEGER NOT NULL,
+  -- Description the asset was generated from, shown back to the architect/user.
+  description TEXT NOT NULL,
+  -- Key of the adapter (mock or model) that produced this asset.
+  adapter_key TEXT NOT NULL,
+  -- Asset creation time in UTC epoch milliseconds.
+  created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+) STRICT;
+
+-- Assets of a camera (shown in the architect/manage-camera asset list).
+CREATE INDEX idx_camera_asset_camera
+  ON camera_asset (camera_profile_id);
+-- Assets of a draft not yet attached to a saved camera.
+CREATE INDEX idx_camera_asset_draft
+  ON camera_asset (draft_key);
+
 -- Automatically advance updated_at when an update does not supply a newer value.
 -- The +1 fallback keeps the timestamp monotonic if two updates occur in one millisecond.
 CREATE TRIGGER trg_media_asset_updated_at
@@ -270,6 +302,6 @@ INSERT INTO camera_profile (
   (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 30, 1),
   (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 40, 1);
 
-PRAGMA user_version = 5;
+PRAGMA user_version = 6;
 
 COMMIT;
