@@ -34,6 +34,10 @@
     <string name="error_camera_last_applied">轮盘上至少要保留一台相机</string>
     <string name="error_album_not_found">这个相册已不存在</string>
     <string name="error_workflow_invalid">这台相机的工作流无效</string>
+    <string name="error_unknown_tool">助手请求了一个不可用的功能</string>
+    <string name="error_bad_tool_args">助手发出的请求无法理解</string>
+    <string name="error_asset_failed">没能生成图像素材</string>
+    <string name="error_camera_built_in">内置相机不能删除</string>
 
     <string name="action_back">返回</string>
     <string name="action_close">关闭</string>

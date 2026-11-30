@@ -22,6 +22,10 @@ enum class LumaError {
     CAMERA_LAST_APPLIED,
     ALBUM_NOT_FOUND,
     WORKFLOW_INVALID,
+    UNKNOWN_TOOL,
+    BAD_TOOL_ARGS,
+    ASSET_FAILED,
+    CAMERA_BUILT_IN,
     ;
 
     companion object {

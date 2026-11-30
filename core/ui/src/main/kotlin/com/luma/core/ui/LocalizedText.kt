@@ -66,6 +66,10 @@ fun LumaError.localizedText(context: Context): String = when (this) {
     LumaError.CAMERA_LAST_APPLIED -> context.getString(R.string.error_camera_last_applied)
     LumaError.ALBUM_NOT_FOUND -> context.getString(R.string.error_album_not_found)
     LumaError.WORKFLOW_INVALID -> context.getString(R.string.error_workflow_invalid)
+    LumaError.UNKNOWN_TOOL -> context.getString(R.string.error_unknown_tool)
+    LumaError.BAD_TOOL_ARGS -> context.getString(R.string.error_bad_tool_args)
+    LumaError.ASSET_FAILED -> context.getString(R.string.error_asset_failed)
+    LumaError.CAMERA_BUILT_IN -> context.getString(R.string.error_camera_built_in)
 }
 
 @Composable

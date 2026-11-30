@@ -15,5 +15,6 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:common"))
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.schema.generator.json)
     testImplementation(libs.robolectric)
 }

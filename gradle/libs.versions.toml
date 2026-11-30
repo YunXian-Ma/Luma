@@ -13,6 +13,7 @@ camerax = "1.7.0"
 workManager = "2.12.0"
 coil = "3.6.3"
 squareGifencoder = "0.10.1"
+kotlinxSchema = "0.6.0"
 mlkitSelfie = "16.0.0-beta6"
 sqlite = "2.6.2"
 coroutines = "1.9.0"
@@ -50,6 +51,7 @@ androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version
 androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "sqlite" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 
+kotlinx-schema-generator-json = { module = "org.jetbrains.kotlinx:kotlinx-schema-generator-json", version.ref = "kotlinxSchema" }
 square-gifencoder = { module = "com.squareup:gifencoder", version.ref = "squareGifencoder" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }

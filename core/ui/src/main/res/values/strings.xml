@@ -36,6 +36,10 @@
     <string name="error_camera_last_applied">Keep at least one camera on the dial</string>
     <string name="error_album_not_found">That album no longer exists</string>
     <string name="error_workflow_invalid">This camera\'s recipe isn\'t valid</string>
+    <string name="error_unknown_tool">The assistant asked for something that isn\'t available</string>
+    <string name="error_bad_tool_args">The assistant sent a request that couldn\'t be understood</string>
+    <string name="error_asset_failed">Couldn\'t create the image material</string>
+    <string name="error_camera_built_in">Built-in cameras can\'t be deleted</string>
 
     <string name="action_back">Back</string>
     <string name="action_close">Close</string>
