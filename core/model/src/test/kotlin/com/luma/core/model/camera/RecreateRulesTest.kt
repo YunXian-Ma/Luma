@@ -35,4 +35,18 @@ class RecreateRulesTest {
     fun gifsCannotBeRecreated() {
         listOf(native, cutout, grid, gif, effect).forEach { assertFalse(RecreateRules.canRecreate(it, MediaKind.GIF)) }
     }
+
+    @Test
+    fun customAiCameraAcceptsImagesOnly() {
+        val customAi = camera("custom-ai-1", CameraKind.AI).copy(isUserCreated = true)
+        assertTrue(RecreateRules.canRecreate(customAi, MediaKind.IMAGE))
+        assertFalse(RecreateRules.canRecreate(customAi, MediaKind.VIDEO))
+        assertFalse(RecreateRules.canRecreate(customAi, MediaKind.GIF))
+    }
+
+    @Test
+    fun builtInCutoutStillWorks() {
+        assertTrue(RecreateRules.canRecreate(cutout, MediaKind.IMAGE))
+        assertTrue(RecreateRules.canRecreate(cutout, MediaKind.VIDEO))
+    }
 }

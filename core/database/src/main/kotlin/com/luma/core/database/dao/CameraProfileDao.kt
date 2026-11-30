@@ -33,6 +33,10 @@ class CameraProfileDao(private val db: LumaDatabase) {
         c.queryOne("SELECT $CAMERA_PROFILE_COLS FROM camera_profile WHERE camera_profile_id = ?", listOf(id)) { it.toCameraProfile() }
     }
 
+    suspend fun getByKey(key: String): CameraProfile? = db.read { c ->
+        c.queryOne("SELECT $CAMERA_PROFILE_COLS FROM camera_profile WHERE profile_key = ?", listOf(key)) { it.toCameraProfile() }
+    }
+
     suspend fun customCount(): Int = db.read { c ->
         c.scalarLong("SELECT COUNT(*) FROM camera_profile WHERE profile_origin = 1").toInt()
     }

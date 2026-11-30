@@ -8,6 +8,7 @@ object RecreateRules {
         source == MediaKind.GIF -> false
         camera.kind == CameraKind.GIF -> source == MediaKind.VIDEO
         camera.kind == CameraKind.SPLIT -> true
+        camera.isUserCreated && camera.kind == CameraKind.AI -> source == MediaKind.IMAGE
         camera.key == BuiltInCameraKey.CUTOUT -> true
         camera.kind == CameraKind.EFFECT -> source == MediaKind.IMAGE
         else -> false

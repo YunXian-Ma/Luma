@@ -4,20 +4,34 @@ import android.app.Application
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import com.luma.core.creation.architect.RecipeBook
+import com.luma.core.creation.architect.ScriptedArchitect
+import com.luma.core.creation.assets.ProceduralAssetService
+import com.luma.core.creation.prompt.AssetPromptSource
+import com.luma.core.creation.prompt.Prompts
+import com.luma.core.creation.tools.GenerateAssetTool
+import com.luma.core.creation.tools.ListAssetsTool
+import com.luma.core.creation.tools.ToolRegistry
+import com.luma.core.data.creation.CameraCreation
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.data.processor.WorkProcessor
 import com.luma.core.data.repository.AlbumRepository
+import com.luma.core.data.repository.AssetManager
+import com.luma.core.data.repository.CameraCreationRepository
 import com.luma.core.data.repository.CameraRepository
 import com.luma.core.data.repository.MediaRepository
 import com.luma.core.data.repository.PhotoSetRepository
 import com.luma.core.data.repository.WorkRepository
 import com.luma.core.database.LumaDatabase
 import com.luma.core.database.dao.AlbumDao
+import com.luma.core.database.dao.CameraAssetDao
 import com.luma.core.database.dao.CameraProfileDao
 import com.luma.core.database.dao.CreativeWorkDao
 import com.luma.core.database.dao.MediaAssetDao
 import com.luma.core.database.dao.PhotoSetDao
 import com.luma.core.designsystem.lumaImageLoader
+import com.luma.core.image.workflow.MlKitSubjectSegmenter
+import com.luma.core.image.workflow.WorkflowEngine
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.MediaExporter
 import com.luma.service.worker.WorkManagerScheduler
@@ -44,6 +58,10 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         private set
     override lateinit var albums: AlbumRepository
         private set
+    override lateinit var creation: CameraCreation
+        private set
+    override lateinit var assets: AssetManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -52,19 +70,33 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         val mediaDao = MediaAssetDao(db)
         val workDao = CreativeWorkDao(db)
         val setDao = PhotoSetDao(db)
+        val cameraDao = CameraProfileDao(db)
+        val assetDao = CameraAssetDao(db)
         media = MediaRepository(mediaDao, store, setDao)
-        cameras = CameraRepository(CameraProfileDao(db))
+        cameras = CameraRepository(cameraDao)
         works = WorkRepository(workDao, setDao, media, store, MediaExporter(this), WorkManagerScheduler(this))
         photoSets = PhotoSetRepository(setDao, workDao, store)
         albums = AlbumRepository(AlbumDao(db))
-        WorkerDependencies.processor = WorkProcessor(workDao, media, store)
+        assets = AssetManager(assetDao, store)
+
+        val prompts = Prompts(AssetPromptSource(this))
+        val book = RecipeBook.load(AssetPromptSource(this))
+        val fallback = book.recipes.first { it.id == "fallback" }
+        val architect = ScriptedArchitect(book, fallback)
+        val registry = ToolRegistry(listOf(GenerateAssetTool(prompts, ProceduralAssetService(), assets), ListAssetsTool(prompts, assets)))
+        val creationRepository = CameraCreationRepository(cameraDao, assetDao)
+        creation = CameraCreation(architect, registry, assets, creationRepository, { segmenter -> WorkflowEngine(segmenter, assets) }, media)
+
+        WorkerDependencies.processor = WorkProcessor(workDao, media, store, WorkflowEngine(MlKitSubjectSegmenter, assets))
         appScope.launch {
             // Housekeeping must never take the app down; a failed step simply runs again next start.
             runCatching { store.clearTemp() }
             runCatching { works.recoverInterrupted() }
-            runCatching { media.cleanOrphanFiles() }
+            runCatching { assets.cleanUnused() }
+            runCatching { media.cleanOrphanFiles(assetDao.knownPaths()) }
         }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = lumaImageLoader(context)
 }
+

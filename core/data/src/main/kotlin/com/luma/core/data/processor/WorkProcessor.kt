@@ -11,6 +11,7 @@ import com.luma.core.image.BitmapLoader
 import com.luma.core.image.BitmapSplitter
 import com.luma.core.image.EffectRenderer
 import com.luma.core.image.PortraitCutout
+import com.luma.core.image.workflow.WorkflowEngine
 import com.luma.core.media.GifEncoder
 import com.luma.core.media.VideoFrames
 import com.luma.core.model.LumaJson
@@ -27,6 +28,7 @@ import com.luma.core.model.work.WorkStatus
 import com.luma.core.model.work.WorkWithAssets
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.StoreDir
+import com.luma.core.workflow.parseWorkflow
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -37,6 +39,7 @@ class WorkProcessor(
     private val dao: CreativeWorkDao,
     private val media: MediaRepository,
     private val store: LumaFileStore,
+    private val engine: WorkflowEngine,
 ) {
     /** One run of a work; remembers the outputs registered so far so a failed run can discard them. */
     private class Attempt(val w: WorkWithAssets) {
@@ -53,7 +56,7 @@ class WorkProcessor(
                 WorkKind.GIF -> listOf(buildGif(a))
                 WorkKind.IMAGE_SPLIT -> split(a)
                 WorkKind.VIDEO_FRAMES -> frames(a)
-                WorkKind.AI_STILL -> listOf(cutout(a))
+                WorkKind.AI_STILL -> listOf(if (parseWorkflow(w.work.cameraConfigSnapshotJson) != null) workflowStill(a) else cutout(a))
                 WorkKind.CAMERA_PHOTO -> listOf(effect(a))
                 else -> fail(LumaError.UNSUPPORTED_WORK)
             }
@@ -140,6 +143,15 @@ class WorkProcessor(
         val (rel, file) = store.newFile(StoreDir.OUTPUTS, "png", "cut_")
         BitmapLoader.savePng(cut, file)
         return output(a, rel, MediaKind.IMAGE, "image/png")
+    }
+
+    /** A custom camera's workflow rendered over its captured source, as a flat JPEG output. */
+    private suspend fun workflowStill(a: Attempt): MediaAsset {
+        val workflow = parseWorkflow(a.w.work.cameraConfigSnapshotJson) ?: fail(LumaError.WORKFLOW_INVALID)
+        val p = LumaJson.decodeFromString(CutoutParams.serializer(), a.w.work.parametersJson)
+        val source = a.w.inputs.firstOrNull { it.id == p.sourceAssetId } ?: a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
+        val rendered = engine.render(still(source, 2048), workflow)
+        return saveJpeg(a, rendered, "wf_")
     }
 
     private suspend fun effect(a: Attempt): MediaAsset {

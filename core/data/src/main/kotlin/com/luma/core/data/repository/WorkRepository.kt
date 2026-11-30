@@ -33,6 +33,7 @@ import com.luma.core.model.work.WorkWithAssets
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.MediaExporter
 import com.luma.core.storage.StoreDir
+import com.luma.core.workflow.parseWorkflow
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -121,6 +122,8 @@ class WorkRepository(
             val params = GifParams(listOf(source.id), fps = 10, maxSide = 480, loop = true)
             enqueue(WorkKind.GIF, setId, camera, LumaJson.encodeToString(GifParams.serializer(), params), listOf(source.id))
         }
+        parseWorkflow(camera.configJson) != null ->
+            enqueue(WorkKind.AI_STILL, setId, camera, LumaJson.encodeToString(CutoutParams.serializer(), CutoutParams(source.id)), listOf(source.id))
         camera.key == BuiltInCameraKey.CUTOUT ->
             enqueue(WorkKind.AI_STILL, setId, camera, LumaJson.encodeToString(CutoutParams.serializer(), CutoutParams(source.id)), listOf(source.id))
         camera.kind == CameraKind.EFFECT -> enqueue(WorkKind.CAMERA_PHOTO, setId, camera, "{}", listOf(source.id))
