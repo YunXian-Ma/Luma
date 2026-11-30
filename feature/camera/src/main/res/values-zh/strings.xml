@@ -39,4 +39,30 @@
     <string name="camera_unlock_watch">观看广告</string>
     <string name="camera_unlock_playing">广告播放中 · %1$d</string>
     <string name="camera_unlock_done">「%1$s」已解锁</string>
+
+    <string name="create_camera_chat_title">设计一台相机</string>
+    <string name="create_camera_demo_badge">演示模式</string>
+    <string name="create_camera_input_hint">描述一下你想要的相机…</string>
+    <string name="create_camera_send">发送</string>
+    <string name="create_camera_attach_image">添加参考图</string>
+    <string name="create_camera_remove_image">移除参考图</string>
+    <string name="create_camera_manual_entry">手动创建（仅调色）</string>
+    <string name="create_camera_tool_running">正在生成素材…</string>
+    <string name="create_camera_tool_done">素材已就绪</string>
+    <string name="create_camera_tool_failed">素材生成失败</string>
+    <string name="create_camera_preview_title">试拍预览</string>
+    <string name="create_camera_trial_loading">正在生成试拍照…</string>
+    <string name="create_camera_trial_retry">重试</string>
+    <string name="create_camera_name_label">给相机起个名字</string>
+    <string name="create_camera_name_hint">最多 %1$d 个字</string>
+    <string name="create_camera_save">保存相机</string>
+    <string name="create_camera_save_done">相机已保存</string>
+
+    <string name="creation_question_style">想要什么风格？（比如动漫、赛博朋克、复古）</string>
+    <string name="creation_thinking_understand">正在理解你的需求…</string>
+    <string name="creation_thinking_compose">正在搭配效果…</string>
+    <string name="creation_style_anime_sakura">樱花动漫</string>
+    <string name="creation_style_cyber_neon">赛博霓虹</string>
+    <string name="creation_style_energy_blue">蓝色能量</string>
+    <string name="creation_style_retro_film">复古胶片</string>
 </resources>

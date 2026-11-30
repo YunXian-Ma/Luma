@@ -42,4 +42,30 @@
     <string name="camera_unlock_watch">Watch ad</string>
     <string name="camera_unlock_playing">Ad playing · %1$d</string>
     <string name="camera_unlock_done">%1$s unlocked</string>
+
+    <string name="create_camera_chat_title">Design a camera</string>
+    <string name="create_camera_demo_badge">Demo mode</string>
+    <string name="create_camera_input_hint">Describe the camera you want\u2026</string>
+    <string name="create_camera_send">Send</string>
+    <string name="create_camera_attach_image">Attach a reference photo</string>
+    <string name="create_camera_remove_image">Remove reference photo</string>
+    <string name="create_camera_manual_entry">Manual creation (color grading only)</string>
+    <string name="create_camera_tool_running">Generating a visual asset\u2026</string>
+    <string name="create_camera_tool_done">Asset ready</string>
+    <string name="create_camera_tool_failed">Asset generation failed</string>
+    <string name="create_camera_preview_title">Trial shot</string>
+    <string name="create_camera_trial_loading">Rendering your trial shot\u2026</string>
+    <string name="create_camera_trial_retry">Retry</string>
+    <string name="create_camera_name_label">Name this camera</string>
+    <string name="create_camera_name_hint">Up to %1$d characters</string>
+    <string name="create_camera_save">Save camera</string>
+    <string name="create_camera_save_done">Camera saved</string>
+
+    <string name="creation_question_style">What style would you like? (e.g. anime, cyberpunk, retro)</string>
+    <string name="creation_thinking_understand">Thinking about what you\u2019re looking for\u2026</string>
+    <string name="creation_thinking_compose">Composing the look\u2026</string>
+    <string name="creation_style_anime_sakura">Anime Sakura</string>
+    <string name="creation_style_cyber_neon">Cyber Neon</string>
+    <string name="creation_style_energy_blue">Energy Blue</string>
+    <string name="creation_style_retro_film">Retro Film</string>
 </resources>
