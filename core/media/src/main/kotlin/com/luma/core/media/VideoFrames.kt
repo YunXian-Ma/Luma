@@ -22,16 +22,27 @@ object VideoFrames {
         }
     }
 
-    /** Extracts the nearest frame for each timestamp (milliseconds). Missing frames are skipped. */
+    /**
+     * Extracts the nearest frame for each timestamp (milliseconds). When the decoder refuses an exact
+     * seek the nearest key frame is used, and failing that the previous frame is repeated, so the
+     * result keeps one frame per timestamp and the playback timing stays even.
+     */
     fun extract(file: File, timesMs: List<Long>, maxSide: Int = 1080): List<Bitmap> {
         val r = MediaMetadataRetriever()
         try {
             r.setDataSource(file.absolutePath)
-            return timesMs.mapNotNull { t ->
-                val raw = r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST) ?: return@mapNotNull null
+            val frames = ArrayList<Bitmap>(timesMs.size)
+            for (t in timesMs) {
+                val raw = r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST)
+                    ?: r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (raw == null) {
+                    frames.lastOrNull()?.let { frames += it.copy(it.config ?: Bitmap.Config.ARGB_8888, false) }
+                    continue
+                }
                 val scale = maxSide.toFloat() / maxOf(raw.width, raw.height)
-                if (scale >= 1f) raw else Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt(), (raw.height * scale).toInt(), true)
+                frames += if (scale >= 1f) raw else Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt(), (raw.height * scale).toInt(), true)
             }
+            return frames
         } finally {
             r.release()
         }
