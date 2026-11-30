@@ -52,8 +52,8 @@ fun CreateCameraScreen(graph: LumaGraph, onBack: () -> Unit, onCreated: () -> Un
     val toast = LocalLumaToast.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val cameras by graph.cameras.observeEnabled().collectAsState(initial = emptyList())
-    val bases = cameras.filter { !it.isUserCreated && (it.kind == CameraKind.EFFECT || it.kind == CameraKind.STANDARD) }
+    val cameras by graph.cameras.observeAll().collectAsState(initial = emptyList())
+    val bases = cameras.filter { it.isUnlocked && !it.isUserCreated && (it.kind == CameraKind.EFFECT || it.kind == CameraKind.STANDARD) }
     var baseId by remember { mutableStateOf<Long?>(null) }
     var name by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }

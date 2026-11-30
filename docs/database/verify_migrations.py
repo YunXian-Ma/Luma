@@ -4,9 +4,10 @@
 2. Builds a v2 database from fixtures/schema_v2.sql, inserts representative data, runs the
    v2 -> v3 step and checks the photo-set backfill.
 3. Adds user albums to that v3 database, runs the v3 -> v4 step and checks album membership.
-4. Compares table columns of the migrated and the fresh database.
-5. Runs the moments query against captured, imported, and deleted-root fixtures.
-6. Runs the original-photo query against camera, picker, generated, video, and GIF fixtures.
+4. Runs the v4 -> v5 step and checks the camera unlock flag, the shared camera order and the camera queries.
+5. Compares table columns of the migrated and the fresh database.
+6. Runs the moments query against captured, imported, and deleted-root fixtures.
+7. Runs the original-photo query against camera, picker, generated, video, and GIF fixtures.
 Run from the repository root: python docs/database/verify_migrations.py
 """
 import io
@@ -16,7 +17,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 4
+CURRENT = 5
 
 
 def read(path):
@@ -149,6 +150,13 @@ INSERT INTO album_photo_set (album_id, photo_set_id, added_at) VALUES
   (20, 10, 5000), (21, 10, 6000), (20, 11, 7000), (21, 11, 7000);
 """)
 old.commit()
+migrate(old, 4)
+# A user camera created at v4 sorts after the built-ins; the v5 step keeps that order.
+old.execute(
+    "INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, base_camera_profile_id, sort_order) "
+    "VALUES ('custom-a', 1, 1, 'A', 1, 110)"
+)
+old.commit()
 migrate(old, CURRENT)
 
 if one("SELECT COUNT(*) FROM album WHERE album_origin = 0") != 0:
@@ -189,6 +197,45 @@ for join, where, args in shapes:
 
 if columns(old) != columns(fresh):
     fail(f"column mismatch:\nmigrated={columns(old)}\nfresh={columns(fresh)}")
+
+if one("SELECT COUNT(*) FROM camera_profile WHERE is_unlocked = 1") != one("SELECT COUNT(*) FROM camera_profile"):
+    fail("every camera must stay unlocked after the v5 step")
+for conn in (old, fresh):
+    index = [r[2] for r in conn.execute("PRAGMA index_info(idx_camera_profile_display)")]
+    if index != ["is_enabled", "sort_order", "camera_profile_id"]:
+        fail(f"idx_camera_profile_display must follow the shared camera order: {index}")
+try:
+    fresh.execute("UPDATE camera_profile SET is_unlocked = 2 WHERE camera_profile_id = 1")
+    fail("is_unlocked must only accept 0 or 1")
+except sqlite3.IntegrityError:
+    pass
+
+# The camera queries CameraProfileDao builds, run against a locked camera and a reordered list.
+camera_src = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/dao/CameraProfileDao.kt")
+camera_mapper = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/mapper/CameraProfileMapper.kt")
+camera_cols = re.search(r'CAMERA_PROFILE_COLS =\s*"([^"]+)"', camera_mapper)
+enabled_query = re.search(r'fun observeEnabled\(\).*?"(SELECT[^"]+)"', camera_src, re.S)
+all_query = re.search(r'fun observeAll\(\).*?"(SELECT[^"]+)"', camera_src, re.S)
+if not camera_cols or not enabled_query or not all_query:
+    fail("cannot find the camera queries in CameraProfileDao.kt")
+fresh.execute("UPDATE camera_profile SET is_unlocked = 0 WHERE profile_key = 'gif'")
+fresh.execute("UPDATE camera_profile SET is_enabled = 0 WHERE profile_key = 'cutout'")
+fresh.execute("UPDATE camera_profile SET sort_order = 5 WHERE profile_key = 'nine-grid'")
+fresh.execute(
+    "INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, base_camera_profile_id, sort_order) "
+    "VALUES ('custom-b', 1, 1, 'B', 1, 25)"
+)
+
+
+def camera_keys(template):
+    sql = template.replace("$CAMERA_PROFILE_COLS", camera_cols.group(1))
+    return [r[1] for r in fresh.execute(sql).fetchall()]
+
+
+if camera_keys(enabled_query.group(1)) != ["nine-grid", "native", "custom-b"]:
+    fail("the dial must list unlocked, applied cameras in the shared sort_order")
+if camera_keys(all_query.group(1)) != ["nine-grid", "native", "cutout", "custom-b", "gif"]:
+    fail("the manager must list every camera in the shared sort_order")
 
 fresh.executescript("""
 INSERT INTO media_asset (media_asset_id, media_kind, origin_kind, storage_path, thumbnail_path, mime_type, captured_at, created_at) VALUES

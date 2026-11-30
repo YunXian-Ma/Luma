@@ -62,6 +62,8 @@ fun LumaError.localizedText(context: Context): String = when (this) {
     LumaError.NAME_TOO_LONG -> context.getString(R.string.error_name_too_long, Limits.CAMERA_NAME_MAX)
     LumaError.PROMPT_TOO_LONG -> context.getString(R.string.error_prompt_too_long, Limits.PROMPT_MAX)
     LumaError.CAMERA_LIMIT -> context.getString(R.string.error_camera_limit, Limits.MAX_CUSTOM_CAMERAS)
+    LumaError.CAMERA_LOCKED -> context.getString(R.string.error_camera_locked)
+    LumaError.CAMERA_LAST_APPLIED -> context.getString(R.string.error_camera_last_applied)
     LumaError.ALBUM_NOT_FOUND -> context.getString(R.string.error_album_not_found)
 }
 

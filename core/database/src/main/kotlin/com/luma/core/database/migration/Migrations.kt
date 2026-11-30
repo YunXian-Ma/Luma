@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 4L
+    const val CURRENT_VERSION = 5L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -163,6 +163,12 @@ internal object Migrations {
             "DROP INDEX idx_album_photo_set_set",
             "CREATE UNIQUE INDEX idx_album_photo_set_one ON album_photo_set (photo_set_id)",
             "ALTER TABLE camera_profile DROP COLUMN style_key",
+        ),
+        // v4 -> v5: camera unlock flag (every existing camera stays unlocked); built-in and user cameras share one order.
+        4L to listOf(
+            "ALTER TABLE camera_profile ADD COLUMN is_unlocked INTEGER NOT NULL DEFAULT 1 CHECK (is_unlocked IN (0, 1))",
+            "DROP INDEX idx_camera_profile_display",
+            "CREATE INDEX idx_camera_profile_display ON camera_profile (is_enabled, sort_order, camera_profile_id)",
         ),
     )
 }

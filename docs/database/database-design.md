@@ -5,14 +5,14 @@
 - 设计依据为 `docs/prd/v1.0.1.md` 与 `docs/prototype/v1.0.0.html`。PRD 明确当前是本地应用，不含账号、社区、云同步或自有后端。
 - 原型中的最近素材、创作记录、失败重试、未读作品提示和最多 8 台自定义相机纳入模型。自定义相机数量由服务层校验。
 - 内置相机为原生相机、抠图、朋友圈九宫格和 GIF 动图。抠图使用端上人像分割（ML Kit 自拍分割，离线），记为 `camera_kind = 2`、`config_json = {"preset":"cutout"}`，产出透明 PNG 的 `work_kind = 1` 作品。参数效果相机不再预置，参数效果仅用于用户自定义相机；PRD 中证件照、美颜、风格等 AI 创意相机留待 V1.1。
-- 脚本版本记录在 `PRAGMA user_version`（当前为 4）；已安装的旧库由 `core/database/.../migration/Migrations.kt` 逐版本升级。
+- 脚本版本记录在 `PRAGMA user_version`（当前为 5）；已安装的旧库由 `core/database/.../migration/Migrations.kt` 逐版本升级。
 - 原始文件和成品存放在应用私有文件目录；数据库只存相对路径与媒体元数据。导入系统照片/视频时先复制到应用管理的存储，避免保存临时授权 URI。
 - 用一条 `creative_work` 表示可再次编辑的创作记录；`creative_work_asset` 以输入/输出角色和顺序连接源素材与成品，支持一对多、多对多和组合创作。
 - 创作参数和相机效果配置为按类型变化的 JSON 文本，仅用于还原编辑状态，不参与筛选、排序或连接。JSON 内容由应用校验。
 - 导出到系统相册和分享属于一次性操作，不持久化导出历史；批量切块/抽帧作为一个作品组导出。若未来需要中断恢复或导出审计，再增加导出任务表。
 - 时间戳统一为 UTC Unix epoch 毫秒。脚本要求 SQLite 3.37+（`STRICT` 表），并启用 WAL。
 - 本脚本不声明外键约束，逻辑关系由应用服务维护；删除策略见下文。
-- 图库以“照片集合”组织：每张原图开启一个 photo_set，之后的作品与输出都带 photo_set_id；删除原图只清空 root_media_asset_id，集合在没有任何项时才删除。图库先展示相册：“全部”“最近”是虚拟相册，其余是用户自建相册，一个照片集合最多属于一个自建相册。版本见 PRAGMA user_version（当前为 4），改动需运行 python docs/database/verify_migrations.py。
+- 图库以“照片集合”组织：每张原图开启一个 photo_set，之后的作品与输出都带 photo_set_id；删除原图只清空 root_media_asset_id，集合在没有任何项时才删除。图库先展示相册：“全部”“最近”是虚拟相册，其余是用户自建相册，一个照片集合最多属于一个自建相册。版本见 PRAGMA user_version（当前为 5），改动需运行 python docs/database/verify_migrations.py。
 
 ## ERD
 
@@ -85,19 +85,20 @@ erDiagram
   | `prompt` | `TEXT` | AI 效果描述 | 可空，最多 120 字符 |
   | `config_json` | `TEXT` | 滤镜、布局或模型配置 | 默认 `{}`，由应用校验 |
   | `preview_ref` | `TEXT` | 预览封面资源键或应用私有路径 | 可空 |
-  | `sort_order` | `INTEGER` | 相机选择器显示顺序 | 默认 0，不得小于 0 |
-  | `is_enabled` | `INTEGER` | 是否可用：0=停用；1=启用 | 默认 1，`CHECK` 限定取值 |
+  | `sort_order` | `INTEGER` | 相机显示顺序，内置与用户相机共用一个顺序 | 默认 0，不得小于 0 |
+  | `is_enabled` | `INTEGER` | 是否应用到相机轮盘：0=隐藏；1=显示 | 默认 1，`CHECK` 限定取值；锁定的相机不能应用 |
   | `created_at` / `updated_at` | `INTEGER` | 创建 / 最后更新时间，UTC epoch 毫秒 | 必填；`updated_at` 由触发器维护 |
+  | `is_unlocked` | `INTEGER` | 是否已解锁：0=锁定；1=已解锁 | 默认 1，`CHECK` 限定取值；v5 新增 |
 
 - **Keys:** 主键 `camera_profile_id`；唯一键 `profile_key`。
 - **Relationships:**
   - 自引用 `base_camera_profile_id`，一个内置配置可以作为多台自定义相机的基础；脚本无外键，服务拒绝删除被引用的基础配置。
   - 可选关联多条 `creative_work`；脚本无外键，删除自定义配置时历史作品保留快照并将引用置空。
 - **Indexes:**
-  - `idx_camera_profile_display`：读取启用的相机并按来源、显示顺序排列。
+  - `idx_camera_profile_display`：读取已应用的相机并按显示顺序排列。
   - `idx_camera_profile_base`：按基础配置查找其自定义相机。
   - `profile_key` 唯一键服务按稳定 key 查找配置。
-- **Notes:** 原型限制最多 8 台用户自定义相机，跨行数量限制由服务层在事务中检查；删除内置配置时，以其为基础的自定义相机改挂到 `native`，自身 `config_json` 保留原效果。
+- **Notes:** 原型限制最多 8 台用户自定义相机，跨行数量限制由服务层在事务中检查；删除内置配置时，以其为基础的自定义相机改挂到 `native`，自身 `config_json` 保留原效果。相机轮盘只显示 `is_enabled = 1 AND is_unlocked = 1` 的相机，管理页列出全部相机；轮盘至少保留一台已应用的相机，重新排序时服务按新顺序把 `sort_order` 重写为 10、20、30……
 
 ### `creative_work`（创作记录）
 
@@ -171,6 +172,8 @@ erDiagram
 
 v3 → v4：删除官方风格相册（`album_origin = 0`）及其成员关系；同一照片集出现在多个自建相册时，只保留 `added_at` 最新的一条（相同则保留 `album_id` 较大者）；`idx_album_photo_set_set` 换成唯一索引 `idx_album_photo_set_one`，保证一个照片集最多属于一个相册；删除 `camera_profile.style_key`。图库里的“全部”和“最近”是虚拟相册，不入库。
 
+v4 → v5：`camera_profile` 新增 `is_unlocked`（默认 1，现有相机全部保持已解锁）；`idx_camera_profile_display` 改为 `(is_enabled, sort_order, camera_profile_id)`，内置与用户相机不再按来源分组排序。
+
 ### `album`（相册）
 
 - **Purpose:** 用户自建相册。图库里的“全部”和“最近”是虚拟相册，不入库。
@@ -213,7 +216,7 @@ v3 → v4：删除官方风格相册（`album_origin = 0`）及其成员关系�
 | 按作品类型筛选并按时间倒序 | `idx_creative_work_kind_created` |
 | 查找处理中/失败待重试记录（按状态分组、组内按更新时间倒序） | `idx_creative_work_processing_failed_updated` |
 | 查找未读的已完成作品 | `idx_creative_work_unseen_done` |
-| 列出可用相机并按顺序展示 | `idx_camera_profile_display` |
+| 列出已应用的相机并按顺序展示 | `idx_camera_profile_display` |
 | 查找某内置配置派生的用户相机 | `idx_camera_profile_base` |
 | 打开某创作的有序输入/输出媒体 | `UNIQUE (creative_work_id, asset_role, position)` |
 | 从某原始素材查看关联作品 | `idx_creative_work_asset_media_role` |
@@ -243,7 +246,7 @@ v3 → v4：删除官方风格相册（`album_origin = 0`）及其成员关系�
 
 ## Verification
 
-- `python docs/database/verify_migrations.py`：用 `schema.sql` 建新库，再用 v2 快照建旧库并执行 `Migrations.kt` 中的迁移，检查照片集合回填、v3 → v4 的相册收录规则（官方相册删除、每集合只留一个相册、唯一索引），并比对两库的表列一致。
+- `python docs/database/verify_migrations.py`：用 `schema.sql` 建新库，再用 v2 快照建旧库并执行 `Migrations.kt` 中的迁移，检查照片集合回填、v3 → v4 的相册收录规则（官方相册删除、每集合只留一个相册、唯一索引），v4 → v5 的相机解锁列与共用排序，并比对两库的表列一致。
 - 使用 `sqlite3 3.53.4` 在内存数据库执行完整 `schema.sql`，建表、触发器与内置相机配置写入成功。
 - 插入代表性素材/创作/关联记录并更新创作状态；`updated_at` 触发器生效，`PRAGMA integrity_check` 返回 `ok`。
 - `EXPLAIN QUERY PLAN` 确认作品类型列表、未读作品列表、处理中/失败队列、素材反查分别使用 `idx_creative_work_kind_created`、`idx_creative_work_unseen_done`、`idx_creative_work_processing_failed_updated` 和 `idx_creative_work_asset_media_role`。

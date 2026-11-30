@@ -34,5 +34,5 @@ fun work(
 
 fun camera(key: String, kind: CameraKind) = CameraProfile(
     id = 1, key = key, isUserCreated = false, kind = kind, name = key, description = null,
-    baseProfileId = null, prompt = null, configJson = "{}", sortOrder = 0, isEnabled = true,
+    baseProfileId = null, prompt = null, configJson = "{}", sortOrder = 0, isEnabled = true, isUnlocked = true,
 )

@@ -18,6 +18,8 @@ enum class LumaError {
     NAME_TOO_LONG,
     PROMPT_TOO_LONG,
     CAMERA_LIMIT,
+    CAMERA_LOCKED,
+    CAMERA_LAST_APPLIED,
     ALBUM_NOT_FOUND,
     ;
 

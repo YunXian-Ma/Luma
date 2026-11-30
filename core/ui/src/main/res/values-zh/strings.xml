@@ -30,6 +30,8 @@
     <string name="error_name_too_long">名称最多 %1$d 个字</string>
     <string name="error_prompt_too_long">描述最多 %1$d 个字</string>
     <string name="error_camera_limit">最多创建 %1$d 个自定义相机</string>
+    <string name="error_camera_locked">请先解锁这台相机</string>
+    <string name="error_camera_last_applied">轮盘上至少要保留一台相机</string>
     <string name="error_album_not_found">这个相册已不存在</string>
 
     <string name="action_back">返回</string>

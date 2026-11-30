@@ -70,14 +70,16 @@ CREATE TABLE camera_profile (
   config_json TEXT NOT NULL DEFAULT '{}',
   -- Optional app resource key or app-private relative path for the preview cover.
   preview_ref TEXT,
-  -- Display ordering within the camera selector.
+  -- Display ordering within the camera selector, shared by built-in and user-created profiles.
   sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
-  -- Availability flag: 0=disabled; 1=enabled.
+  -- Applied flag: 0=hidden from the camera selector; 1=shown. Only unlocked profiles may be applied.
   is_enabled INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
   -- Profile creation time in UTC epoch milliseconds.
   created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
   -- Last profile update time in UTC epoch milliseconds; advanced by a trigger on update.
   updated_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+  -- Unlock flag: 0=locked behind the unlock flow; 1=unlocked.
+  is_unlocked INTEGER NOT NULL DEFAULT 1 CHECK (is_unlocked IN (0, 1)),
   -- User-created profiles must retain the built-in profile they were based on.
   CHECK (
     (profile_origin = 0 AND base_camera_profile_id IS NULL)
@@ -85,9 +87,9 @@ CREATE TABLE camera_profile (
   )
 ) STRICT;
 
--- Camera selector: active first, then built-in/user profiles and their configured order.
+-- Camera selector: applied profiles in their configured order.
 CREATE INDEX idx_camera_profile_display
-  ON camera_profile (is_enabled, profile_origin, sort_order, camera_profile_id);
+  ON camera_profile (is_enabled, sort_order, camera_profile_id);
 -- Locate user-created profiles derived from a given built-in profile.
 CREATE INDEX idx_camera_profile_base
   ON camera_profile (base_camera_profile_id);
@@ -268,6 +270,6 @@ INSERT INTO camera_profile (
   (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 30, 1),
   (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 40, 1);
 
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;
 
 COMMIT;

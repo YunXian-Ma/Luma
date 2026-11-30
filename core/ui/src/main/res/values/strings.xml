@@ -32,6 +32,8 @@
     <string name="error_name_too_long">Name can be up to %1$d characters</string>
     <string name="error_prompt_too_long">Description can be up to %1$d characters</string>
     <string name="error_camera_limit">You can create up to %1$d custom cameras</string>
+    <string name="error_camera_locked">Unlock this camera first</string>
+    <string name="error_camera_last_applied">Keep at least one camera on the dial</string>
     <string name="error_album_not_found">That album no longer exists</string>
 
     <string name="action_back">Back</string>

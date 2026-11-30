@@ -144,7 +144,7 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
 3. **数据库与领域模型层（`:core:model` & `:core:database`）**：
    - 落地 `schema.sql` 中的 4 张表、索引与 `updated_at` 触发器。
    - 实现事务性服务方法：删除 `creative_work` 时检查是否还有其他作品引用输出文件；删除 `media_asset` 前校验引用保护；限制用户自定义相机最多 8 台。
-   - 预置内置 `camera_profile` 种子数据：原生相机（`native`）、抠图（`cutout`，`camera_kind = 2`）、朋友圈九宫格（`nine-grid`）、GIF 动图（`gif`），均为 enabled=1；`schema.sql` 版本为 `user_version = 3`，旧库由 `Migrations.kt` 升级。
+   - 预置内置 `camera_profile` 种子数据：原生相机（`native`）、抠图（`cutout`，`camera_kind = 2`）、朋友圈九宫格（`nine-grid`）、GIF 动图（`gif`），均为 enabled=1、unlocked=1；`schema.sql` 版本为 `user_version = 5`，旧库由 `Migrations.kt` 升级。
 
 ### Phase 2：相机首页与核心动效（高优先级）
 对应原型 `#cam` 与 `#sheet`，这是用户第一眼体验：
