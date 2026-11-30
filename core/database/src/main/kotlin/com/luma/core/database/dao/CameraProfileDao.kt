@@ -93,6 +93,7 @@ class CameraProfileDao(private val db: LumaDatabase) {
         )
         CameraDeletion.check(camera, others.toInt())?.let { fail(it) }
         c.run(CameraDeleteSql.UNLINK_WORKS, listOf(id))
+        c.run(CameraDeleteSql.DETACH_ASSETS, listOf(id))
         c.run(CameraDeleteSql.DELETE_CUSTOM, listOf(id))
     }
 }
