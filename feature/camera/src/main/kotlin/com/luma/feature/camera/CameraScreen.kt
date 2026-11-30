@@ -111,6 +111,7 @@ import com.luma.core.ui.camera.ArcCameraSelector
 import com.luma.core.ui.camera.ArcCenterY
 import com.luma.core.ui.localizedDescription
 import com.luma.core.ui.localizedName
+import com.luma.core.workflow.previewPlan
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Job
@@ -425,7 +426,11 @@ fun CameraScreen(
             val frameModifier = Modifier.align(Alignment.Center).size(frame.width.dp, frame.height.dp)
 
             if (granted) {
-                val config = remember(camera) { camera?.takeIf { it.kind == CameraKind.EFFECT }?.let { EffectConfig.parse(it.configJson) } }
+                val plan = remember(camera) { camera?.takeUnless { it.kind == CameraKind.EFFECT }?.previewPlan() }
+                val config = remember(camera) {
+                    if (camera?.kind == CameraKind.EFFECT) EffectConfig.parse(camera.configJson) else plan?.grade
+                }
+                val overlays = plan?.overlays.orEmpty()
                 AndroidView(
                     modifier = frameModifier
                         .pointerInput(Unit) {
@@ -458,6 +463,7 @@ fun CameraScreen(
                 if (preferences.grid) {
                     GridOverlay(frameModifier, inset = preferences.framing == PhotoFraming.FULL)
                 }
+                WorkflowOverlays(overlays, graph.assets::file, frameModifier)
             } else {
                 Column(
                     Modifier.fillMaxSize().graphicsLayer { rotationZ = upright },

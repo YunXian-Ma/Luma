@@ -30,14 +30,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.luma.core.common.formatDuration
 import com.luma.core.designsystem.LocalLumaPalette
+import com.luma.core.designsystem.LocalMedia
 import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
+import com.luma.core.workflow.PreviewOverlay
+import java.io.File
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.abs
@@ -132,6 +137,34 @@ internal fun GridOverlay(modifier: Modifier, inset: Boolean) {
             drawLine(LumaColors.GridLine, Offset(x, top), Offset(x, bottom), stroke)
             val y = top + h * i / 3f
             drawLine(LumaColors.GridLine, Offset(0f, y), Offset(size.width, y), stroke)
+        }
+    }
+}
+
+/**
+ * Canvas-placed asset decorations from a workflow camera's [com.luma.core.workflow.PreviewPlan],
+ * drawn over the same frame area as [GridOverlay]. Purely visual: no pointer input is attached, so
+ * it never steals the preview's pinch-zoom gesture. An overlay whose asset file can't be resolved
+ * (e.g. deleted from disk) is skipped rather than shown broken.
+ */
+@Composable
+internal fun WorkflowOverlays(overlays: List<PreviewOverlay>, file: (Long) -> File?, modifier: Modifier) {
+    if (overlays.isEmpty()) return
+    BoxWithConstraints(modifier) {
+        val shortSide = min(maxWidth, maxHeight)
+        for (overlay in overlays) {
+            val assetFile = file(overlay.assetId) ?: continue
+            val side = shortSide * overlay.scale
+            LocalMedia(
+                file = assetFile,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = maxWidth * overlay.anchorX - side / 2, y = maxHeight * overlay.anchorY - side / 2)
+                    .size(side)
+                    .graphicsLayer { rotationZ = overlay.rotationDeg }
+                    .alpha(overlay.opacity),
+            )
         }
     }
 }
