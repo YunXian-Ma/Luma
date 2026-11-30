@@ -18,7 +18,7 @@
 1. **本地优先，无账号/无社区/无后端**：当前版本不引入登录、社区信息流、云同步。所有原始拍摄素材、导入素材、生成成品均存储在应用私有目录（`filesDir` / `cacheDir` 规范划分），元数据使用 SQLite（对应 `schema.sql`）。
 2. **原始素材不可破坏**：任何滤波、切块、GIF 合成、抽帧或未来 AI 创作，均不得覆盖原图/原视频；必须通过 `creative_work` 与 `creative_work_asset` 建立逻辑关联。
 3. **相机首页沉浸优先**：首屏必须是全屏实时取景相机，底部采用原型中的弧形效果相机选择器（当前选中相机即中心拍摄按钮，**不设独立快门键**，**不使用半圆形机械转盘或普通横向 Carousel**）。
-4. **商业化边界**：当前版本**不接入任何广告**（已移除激励广告模块），保存与分享直接执行；后续如需商业化，再按 PRD 只在用户主动导出时接入，且不得污染创作流。
+4. **商业化边界**：当前版本**不接入任何广告**（已移除激励广告模块），保存与分享直接执行；后续如需商业化，再按 PRD 只在用户主动导出时接入，且不得污染创作流。相机栏（`cameras`）的解锁流程目前只是倒计时占位，不含任何广告 SDK；它仅在存在 `is_unlocked = 0` 的相机时出现，接入真实激励广告前需重新评估本条。
 5. **V1.0 与 V1.1 边界处理**：原型中出现了“证件相机、AI 美颜、AI 风格”以及自定义相机弹窗，但 PRD 将 AI 创意相机归入 V1.1。当前 V1.0 原生工程的内置相机只有**原生相机、抠图、朋友圈九宫格、GIF 动图**四台：
    - 抠图使用端上人像分割（ML Kit 自拍分割，离线、无需 Google Play 服务），拍摄后在后台生成透明背景 PNG。
    - 九宫格拍摄后在后台切成 3×3；GIF 相机点按录制约 2.5 秒无声短片并在后台转为循环 GIF；任意相机长按快门均可录制视频。
@@ -104,7 +104,7 @@ Luma 采用“**暗房取景 + 浅色编辑图库**”的混合视觉语言：
 
 1. **UI 与导航**：
    - **Jetpack Compose + Material 3**（自定义 `LumaTheme` 覆盖色板，不使用默认紫色/莫兰迪色系）。
-   - **Navigation Compose**：外层 `:app:LumaNavHost` 管理 `camera`、`library` 和 `create-camera`；`LibraryNavHost` 在 `library` 内管理 `photos`、`gallery`、`moments`、`profile` 四个标签，以及 `album/{ref}`、`set/{id}?assetId={assetId}` 和 `moment/{key}` 详情路由。底栏只在四个标签根页显示；相机仍是冷启动目的地，详情页返回保留图库栏目。
+   - **Navigation Compose**：外层 `:app:LumaNavHost` 管理 `camera`、`library` 和 `create-camera`；`LibraryNavHost` 在 `library` 内管理 `cameras`（相机管理：轮盘预览、应用/解锁、拖动排序）、`gallery`、`moments`、`profile` 四个标签，以及 `album/{ref}`、`set/{id}?assetId={assetId}` 和 `moment/{key}` 详情路由。底栏只在四个标签根页显示，正中的应用图标按钮回到 `camera`，标签根页不再有顶部返回键（系统返回键仍回到相机）；相机仍是冷启动目的地，详情页返回保留图库栏目。
 2. **相机与实时渲染**：
    - **CameraX**（`Preview` + `ImageCapture` + `VideoCapture`）。
    - **实时滤镜/参数相机预览**：推荐使用 CameraX `Preview` 绑定 `GLSurfaceView` 或 Compose `AndroidView` + **OpenGL ES 3.0 Shader**（或 AGSL `RuntimeShader` 于 API 33+，向下兼容 GLSL），保证取景预览与 `ImageCapture` 后处理使用同一套着色器参数，满足 PRD“拍摄结果与预览效果尽可能保持一致”。
