@@ -4,6 +4,10 @@ plugins {
 
 android {
     namespace = "com.luma.core.image"
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -12,4 +16,5 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation("androidx.exifinterface:exifinterface:1.4.1")
     implementation(libs.mlkit.segmentation.selfie)
+    testImplementation(libs.robolectric)
 }
