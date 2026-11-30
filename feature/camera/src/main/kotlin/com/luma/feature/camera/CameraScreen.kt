@@ -565,6 +565,7 @@ fun CameraScreen(
                 onShutterLongPress = { cancelCountdown(); startRecording() },
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dialHeight),
                 showAddSlot = true,
+                iconRotation = upright,
             )
 
             if (countdown > 0) {

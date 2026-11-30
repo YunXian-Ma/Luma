@@ -9,6 +9,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -50,6 +52,7 @@ import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaDims
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.model.camera.CameraProfile
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.luma.core.ui.R
 import com.luma.core.ui.localizedName
@@ -94,6 +97,7 @@ fun ArcCameraSelector(
     onShutterLongPress: () -> Unit,
     modifier: Modifier = Modifier,
     showAddSlot: Boolean = false,
+    iconRotation: Float = 0f,
 ) {
     var pos by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
     var dragging by remember { mutableStateOf(false) }
@@ -219,6 +223,7 @@ fun ArcCameraSelector(
                     d = d,
                     radiusPx = radiusPx,
                     recording = recording,
+                    iconRotation = iconRotation,
                     modifier = Modifier.offset(originX, ArcCenterY - LumaDims.ArcActiveOuter / 2),
                 )
             }
@@ -227,7 +232,7 @@ fun ArcCameraSelector(
 }
 
 @Composable
-private fun ArcItem(camera: CameraProfile?, d: Float, radiusPx: Float, recording: Boolean, modifier: Modifier) {
+private fun ArcItem(camera: CameraProfile?, d: Float, radiusPx: Float, recording: Boolean, iconRotation: Float, modifier: Modifier) {
     val ad = min(abs(d), 3f)
     val active = abs(d) < 0.5f
     val t by animateFloatAsState(if (active) 1f else 0f, tween(300), label = "arcActive")
@@ -259,15 +264,15 @@ private fun ArcItem(camera: CameraProfile?, d: Float, radiusPx: Float, recording
                 .background(lerp(LumaColors.CamItemBg, LumaColors.ActiveRingGlass, t))
                 .border(1.dp, lerp(LumaColors.CamBorder, Color.White.copy(alpha = 0.54f), t), LumaShapes.Circle),
         ) {
-            if (camera != null) CameraCover(camera, Modifier.size(outer).alpha(1f - t)) else AddCover(Modifier.size(outer))
+            if (camera != null) CameraCover(camera, Modifier.size(outer).alpha(1f - t), iconRotation) else AddCover(Modifier.size(outer))
         }
-        if (camera != null && t > 0.01f) ShutterFace(recording = recording, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
+        if (camera != null && t > 0.01f) ShutterFace(camera, recording = recording, iconRotation = iconRotation, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
     }
 }
 
 /** White core, bezel ring and recording dot drawn over the active (centre) dial item. */
 @Composable
-private fun ShutterFace(recording: Boolean, modifier: Modifier) {
+private fun ShutterFace(camera: CameraProfile, recording: Boolean, iconRotation: Float, modifier: Modifier) {
     val pulse by rememberInfiniteTransition(label = "recPulse")
         .animateFloat(1f, 0.35f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "recPulseAlpha")
     Box(modifier) {
@@ -288,6 +293,14 @@ private fun ShutterFace(recording: Boolean, modifier: Modifier) {
             drawCircle(Color.Black.copy(alpha = 0.58f), ringOuterR + 1.dp.toPx(), c, style = Stroke(2.dp.toPx()))
             val ringColor = if (recording) LumaColors.RecordRed.copy(alpha = pulse) else Color(0xEBEFF2F6)
             drawCircle(ringColor, ringOuterR - ringW / 2, c, style = Stroke(ringW))
+        }
+        if (!recording) {
+            Image(
+                painterResource(camera.iconRes()),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(camera.coverColors().deep),
+                modifier = Modifier.align(Alignment.Center).size(30.dp).graphicsLayer { rotationZ = iconRotation },
+            )
         }
         if (recording) {
             Box(
