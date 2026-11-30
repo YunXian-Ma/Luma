@@ -1,0 +1,68 @@
+{
+  "id": "cyber-neon",
+  "keywords": ["赛博", "霓虹", "未来", "cyber", "neon"],
+  "name": "Cyber Neon",
+  "description": "A cyberpunk neon camera: a dark futuristic city background behind the subject with a magenta neon glow and a cool color grade.",
+  "assets": [
+    {
+      "kind": "background",
+      "style": "cyberpunk neon",
+      "description": "dark rain-slicked city street at night, glowing neon signs out of focus in the deep background, moody blue-black tones"
+    }
+  ],
+  "workflow": {
+    "version": 1,
+    "nodes": [
+      { "type": "subject", "id": "subject", "inputs": ["photo"] },
+      { "type": "asset", "id": "bg", "assetId": 0, "fit": "COVER", "inputs": [] },
+      {
+        "type": "blend",
+        "id": "person_over_bg",
+        "inputs": ["bg", "subject"],
+        "mode": "NORMAL",
+        "opacity": 1.0,
+        "placement": "CANVAS",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "scale": 1.0,
+        "rotationDeg": 0.0
+      },
+      {
+        "type": "glow",
+        "id": "neon_glow",
+        "inputs": ["subject"],
+        "color": 16711935,
+        "radius": 0.08,
+        "strength": 0.8
+      },
+      {
+        "type": "blend",
+        "id": "glow_overlay",
+        "inputs": ["person_over_bg", "neon_glow"],
+        "mode": "SCREEN",
+        "opacity": 1.0,
+        "placement": "CANVAS",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "scale": 1.0,
+        "rotationDeg": 0.0
+      },
+      {
+        "type": "grade",
+        "id": "cool_grade",
+        "inputs": ["glow_overlay"],
+        "effect": {
+          "preset": "cyber-cool",
+          "temperature": -0.35,
+          "saturation": 1.15,
+          "contrast": 1.2,
+          "brightness": -0.05,
+          "vignette": 0.3,
+          "grain": 0.15,
+          "fade": 0.0
+        }
+      }
+    ],
+    "output": "cool_grade"
+  }
+}
