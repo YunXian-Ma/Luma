@@ -11,6 +11,7 @@ import com.luma.core.data.repository.AssetManager
 import com.luma.core.image.BitmapLoader
 import com.luma.core.workflow.AssetNode
 import com.luma.core.workflow.CameraWorkflow
+import com.luma.core.workflow.CameraWorkflowMode
 import com.luma.core.workflow.WorkflowJson
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -37,16 +38,24 @@ class RemoteWorkflowImageRenderer(
     private val assetImages: WorkflowAssetImageSource,
 ) : WorkflowImageRenderer {
     override suspend fun render(source: Bitmap, workflow: CameraWorkflow, cameraName: String): Bitmap {
+        val prompt = when (workflow.mode) {
+            CameraWorkflowMode.AI_CREATIVE ->
+                workflow.generationPrompt?.takeIf(String::isNotBlank) ?: fail(LumaError.AI_RESPONSE_INVALID)
+            CameraWorkflowMode.LEGACY_AI_WORKFLOW ->
+                prompts.cameraRenderPrompt(cameraName, "Apply the stored camera workflow faithfully.", WorkflowJson.encodeToString(CameraWorkflow.serializer(), workflow))
+            CameraWorkflowMode.LOCAL_STICKER -> fail(LumaError.UNSUPPORTED_WORK)
+        }
         val references = buildList {
             add(imageEncoder.dataUrl(source))
-            workflow.nodes.filterIsInstance<AssetNode>().forEach { node ->
-                add(assetImages.dataUrl(node.assetId))
+            if (workflow.mode == CameraWorkflowMode.LEGACY_AI_WORKFLOW) {
+                workflow.nodes.filterIsInstance<AssetNode>().forEach { node ->
+                    add(assetImages.dataUrl(node.assetId))
+                }
             }
         }
-        val workflowJson = WorkflowJson.encodeToString(CameraWorkflow.serializer(), workflow)
         return imageClient.generate(
             ImageGenerationRequest(
-                prompt = prompts.cameraRenderPrompt(cameraName, "Apply the stored camera workflow faithfully.", workflowJson),
+                prompt = prompt,
                 width = source.width,
                 height = source.height,
                 referenceImageDataUrls = references,

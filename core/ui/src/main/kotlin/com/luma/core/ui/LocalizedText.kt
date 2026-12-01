@@ -70,6 +70,9 @@ fun LumaError.localizedText(context: Context): String = when (this) {
     LumaError.BAD_TOOL_ARGS -> context.getString(R.string.error_bad_tool_args)
     LumaError.ASSET_FAILED -> context.getString(R.string.error_asset_failed)
     LumaError.CAMERA_BUILT_IN -> context.getString(R.string.error_camera_built_in)
+    LumaError.INVALID_STICKER_ASSET -> context.getString(R.string.error_invalid_sticker_asset)
+    LumaError.AI_CONSENT_REQUIRED -> context.getString(R.string.error_ai_consent_required)
+    LumaError.AI_NOT_CONFIGURED -> context.getString(R.string.error_ai_not_configured)
     LumaError.AI_SERVICE_FAILED -> context.getString(R.string.error_ai_service_failed)
     LumaError.AI_RESPONSE_INVALID -> context.getString(R.string.error_ai_response_invalid)
 }

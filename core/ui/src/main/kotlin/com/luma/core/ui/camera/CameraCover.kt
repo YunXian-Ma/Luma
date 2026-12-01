@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -19,6 +20,8 @@ import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.ui.R
+import com.luma.core.workflow.CameraWorkflowMode
+import com.luma.core.workflow.parseWorkflow
 
 /** Two-stop gradient behind a camera's glyph; [deep] also tints the glyph on the shutter. */
 internal data class CoverColors(val light: Color, val deep: Color)
@@ -29,34 +32,48 @@ internal object Cover {
     val Grid = CoverColors(Color(0xFFFFC46B), Color(0xFFF2762E))
     val Gif = CoverColors(Color(0xFFFF9EC4), Color(0xFFE5416F))
     val Custom = CoverColors(Color(0xFF7DB7FF), Color(0xFF2F6BE0))
+    val Ai = CoverColors(Color(0xFFC1A7FF), Color(0xFF6950D8))
+    val Sticker = CoverColors(Color(0xFFFFC58A), Color(0xFFE36A45))
 }
 
-internal fun CameraProfile.coverColors(): CoverColors = when (key) {
-    BuiltInCameraKey.NATIVE -> Cover.Native
-    BuiltInCameraKey.CUTOUT -> Cover.Portrait
-    BuiltInCameraKey.NINE_GRID -> Cover.Grid
-    BuiltInCameraKey.GIF -> Cover.Gif
-    else -> when (kind) {
-        CameraKind.STANDARD, CameraKind.VIDEO -> Cover.Native
-        CameraKind.AI -> Cover.Portrait
-        CameraKind.SPLIT -> Cover.Grid
-        CameraKind.GIF -> Cover.Gif
-        CameraKind.EFFECT -> Cover.Custom
+internal fun CameraProfile.coverColors(
+    mode: CameraWorkflowMode? = parseWorkflow(configJson)?.mode,
+): CoverColors = when (mode) {
+    CameraWorkflowMode.AI_CREATIVE -> Cover.Ai
+    CameraWorkflowMode.LOCAL_STICKER -> Cover.Sticker
+    else -> when (key) {
+        BuiltInCameraKey.NATIVE -> Cover.Native
+        BuiltInCameraKey.CUTOUT -> Cover.Portrait
+        BuiltInCameraKey.NINE_GRID -> Cover.Grid
+        BuiltInCameraKey.GIF -> Cover.Gif
+        else -> when (kind) {
+            CameraKind.STANDARD, CameraKind.VIDEO -> Cover.Native
+            CameraKind.AI -> Cover.Portrait
+            CameraKind.SPLIT -> Cover.Grid
+            CameraKind.GIF -> Cover.Gif
+            CameraKind.EFFECT -> Cover.Custom
+        }
     }
 }
 
 /** The glyph that stands for a camera: the four icons of docs/prototype/icons.png. */
 @DrawableRes
-internal fun CameraProfile.iconRes(): Int = when (key) {
-    BuiltInCameraKey.NATIVE -> R.drawable.ic_camera_standard
-    BuiltInCameraKey.CUTOUT -> R.drawable.ic_camera_portrait
-    BuiltInCameraKey.NINE_GRID -> R.drawable.ic_camera_grid
-    BuiltInCameraKey.GIF -> R.drawable.ic_camera_gif
-    else -> when (kind) {
-        CameraKind.STANDARD, CameraKind.EFFECT, CameraKind.VIDEO -> R.drawable.ic_camera_standard
-        CameraKind.AI -> R.drawable.ic_camera_portrait
-        CameraKind.SPLIT -> R.drawable.ic_camera_grid
-        CameraKind.GIF -> R.drawable.ic_camera_gif
+internal fun CameraProfile.iconRes(
+    mode: CameraWorkflowMode? = parseWorkflow(configJson)?.mode,
+): Int = when (mode) {
+    CameraWorkflowMode.AI_CREATIVE -> R.drawable.ic_camera_ai
+    CameraWorkflowMode.LOCAL_STICKER -> R.drawable.ic_camera_sticker
+    else -> when (key) {
+        BuiltInCameraKey.NATIVE -> R.drawable.ic_camera_standard
+        BuiltInCameraKey.CUTOUT -> R.drawable.ic_camera_portrait
+        BuiltInCameraKey.NINE_GRID -> R.drawable.ic_camera_grid
+        BuiltInCameraKey.GIF -> R.drawable.ic_camera_gif
+        else -> when (kind) {
+            CameraKind.STANDARD, CameraKind.EFFECT, CameraKind.VIDEO -> R.drawable.ic_camera_standard
+            CameraKind.AI -> R.drawable.ic_camera_portrait
+            CameraKind.SPLIT -> R.drawable.ic_camera_grid
+            CameraKind.GIF -> R.drawable.ic_camera_gif
+        }
     }
 }
 
@@ -66,7 +83,9 @@ internal fun CameraProfile.iconRes(): Int = when (key) {
  */
 @Composable
 fun CameraCover(camera: CameraProfile, modifier: Modifier = Modifier, iconRotation: Float = 0f) {
-    val colors = camera.coverColors()
+    val mode = remember(camera.configJson) { parseWorkflow(camera.configJson)?.mode }
+    val colors = remember(camera.key, camera.kind, mode) { camera.coverColors(mode) }
+    val iconRes = remember(camera.key, camera.kind, mode) { camera.iconRes(mode) }
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.linearGradient(listOf(colors.light, colors.deep), Offset.Zero, Offset(size.width, size.height)))
@@ -77,7 +96,7 @@ fun CameraCover(camera: CameraProfile, modifier: Modifier = Modifier, iconRotati
             )
         }
         Image(
-            painterResource(camera.iconRes()),
+            painterResource(iconRes),
             contentDescription = null,
             colorFilter = ColorFilter.tint(Color.White),
             modifier = Modifier.fillMaxSize(0.5f).graphicsLayer { rotationZ = iconRotation },

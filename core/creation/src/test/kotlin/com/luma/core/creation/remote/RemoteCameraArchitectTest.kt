@@ -9,114 +9,120 @@ import com.luma.core.creation.provider.ModelToolCall
 import com.luma.core.creation.provider.ModelToolDefinition
 import com.luma.core.creation.provider.TextModelClient
 import com.luma.core.creation.provider.TextModelResponse
-import com.luma.core.creation.remote.ReferenceImageDataSource
+import com.luma.core.workflow.CameraWorkflowMode
 import com.luma.core.creation.prompt.FilePromptSource
 import com.luma.core.creation.prompt.Prompts
-import com.luma.core.creation.tools.Tool
-import com.luma.core.creation.tools.ToolContext
-import com.luma.core.creation.tools.ToolDispatcher
-import com.luma.core.creation.tools.ToolRegistry
-import com.luma.core.creation.tools.ToolResult
-import com.luma.core.model.camera.EffectConfig
-import com.luma.core.workflow.CameraWorkflow
-import com.luma.core.workflow.GradeNode
-import com.luma.core.workflow.PHOTO
-import com.luma.core.workflow.WorkflowValidator
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RemoteCameraArchitectTest {
-    private val workflow = CameraWorkflow(
-        nodes = listOf(GradeNode("grade", listOf(PHOTO), EffectConfig.Identity)),
-        output = "grade",
-    )
-
     @Test
-    fun returnsValidatedFinalDesignFromTheModel() = runBlocking {
+    fun savesGenerationPromptFromOneMultimodalTextRequest() = runBlocking {
+        val prompt = "Preserve the subject and add warm beach sunset light."
         val client = QueueTextModelClient(
             TextModelResponse(
                 message = ModelMessage(
                     role = ModelRole.ASSISTANT,
-                    text = """{"type":"final","name":"Agnes photo","description":"Soft colors","workflow":{"version":1,"nodes":[{"type":"grade","id":"grade","inputs":["photo"],"effect":{}}],"output":"grade"}}""",
+                    text = """{"type":"final","name":"Beach Dream","description":"Warm coastal portraits","generationPrompt":"$prompt"}""",
                 ),
             ),
         )
-        val events = RemoteCameraArchitect(client, Prompts(FilePromptSource()), NO_REFERENCE_IMAGE).design(
-            CreationRequest("warm photo camera", "en"),
-            ToolDispatcher(ToolRegistry(emptyList())),
-            ToolContext("draft"),
-        ).toList()
-
-        assertTrue(events.last() is CreationEvent.Final)
-        assertEquals("Agnes photo", (events.last() as CreationEvent.Final).design.name)
-        assertTrue(WorkflowValidator.validate((events.last() as CreationEvent.Final).design.workflow, emptySet()).isEmpty())
-    }
-
-    @Test
-    fun dispatchesModelToolCallAndReturnsToolResultInFollowupMessage() = runBlocking {
-        val tool = object : Tool {
-            override val name = "generate_asset"
-            override val description = "Generate a material"
-            override val parametersSchema = buildJsonObject { put("type", "object") }
-            override suspend fun call(args: kotlinx.serialization.json.JsonObject, context: ToolContext) =
-                ToolResult.Ok(buildJsonObject { put("assetId", 42) })
-        }
-        val client = QueueTextModelClient(
-            TextModelResponse(message = ModelMessage(
-                role = ModelRole.ASSISTANT,
-                reasoningContent = "kept between turns",
-                toolCalls = listOf(ModelToolCall("call-1", "generate_asset", """{"kind":"background"}""")),
-            )),
-            TextModelResponse(message = ModelMessage(
-                role = ModelRole.ASSISTANT,
-                text = """{"type":"final","name":"Agnes photo","description":"Soft colors","workflow":{"version":1,"nodes":[{"type":"grade","id":"grade","inputs":["photo"],"effect":{}}],"output":"grade"}}""",
-            )),
+        val architect = RemoteCameraArchitect(
+            client,
+            Prompts(FilePromptSource()),
+            ReferenceImageDataSource { "data:image/jpeg;base64,reference" },
         )
-        val events = RemoteCameraArchitect(client, Prompts(FilePromptSource()), NO_REFERENCE_IMAGE).design(
-            CreationRequest("warm photo camera", "en"),
-            ToolDispatcher(ToolRegistry(listOf(tool))),
-            ToolContext("draft"),
+
+        val events = architect.design(
+            CreationRequest("A warm beach camera", "en", referenceImagePath = "reference.jpg"),
         ).toList()
 
-        assertTrue(events.any { it is CreationEvent.ToolCalled && it.callId == "call-1" })
-        assertTrue(events.any { it is CreationEvent.ToolFinished && it.callId == "call-1" })
-        assertTrue(client.requests[1].any { it.reasoningContent == "kept between turns" })
-        assertTrue(client.requests[1].any { it.role == ModelRole.TOOL && it.toolCallId == "call-1" })
+        val design = (events.last() as CreationEvent.Final).design
+        assertEquals("Beach Dream", design.name)
+        assertEquals(CameraWorkflowMode.AI_CREATIVE, design.workflow.mode)
+        assertEquals(prompt, design.workflow.generationPrompt)
+        assertTrue(design.workflow.nodes.isEmpty())
+        assertEquals(1, client.requests.size)
+        assertTrue(client.requests.single().any { it.imageDataUrls == listOf("data:image/jpeg;base64,reference") })
+        assertTrue(client.toolDefinitionsByCall.single().isEmpty())
     }
 
     @Test
-    fun malformedFinalResponseEmitsAiResponseError() = runBlocking {
-        val client = QueueTextModelClient(TextModelResponse(message = ModelMessage(ModelRole.ASSISTANT, text = "not json")))
-        val events = RemoteCameraArchitect(client, Prompts(FilePromptSource()), NO_REFERENCE_IMAGE).design(
-            CreationRequest("camera", "en"),
-            ToolDispatcher(ToolRegistry(emptyList())),
-            ToolContext("draft"),
-        ).toList()
+    fun rejectsToolCallsWithoutStartingAnotherModelTurn() = runBlocking {
+        val client = QueueTextModelClient(
+            TextModelResponse(
+                message = ModelMessage(
+                    role = ModelRole.ASSISTANT,
+                    toolCalls = listOf(ModelToolCall("call-1", "generate_asset", """{"kind":"background"}""")),
+                ),
+            ),
+            TextModelResponse(
+                message = ModelMessage(
+                    role = ModelRole.ASSISTANT,
+                    text = """{"type":"final","name":"Beach Dream","description":"Coastal portraits","generationPrompt":"Golden sunset"}""",
+                ),
+            ),
+        )
+
+        val events = RemoteCameraArchitect(client, Prompts(FilePromptSource()), NO_REFERENCE_IMAGE)
+            .design(CreationRequest("Beach camera", "en"))
+            .toList()
+
+        assertEquals(1, client.requests.size)
         assertEquals(CreationEvent.Failed(LumaError.AI_RESPONSE_INVALID), events.last())
+    }
+
+    @Test
+    fun malformedPromptResponseEmitsAiResponseError() = runBlocking {
+        val client = QueueTextModelClient(TextModelResponse(message = ModelMessage(ModelRole.ASSISTANT, text = "not json")))
+
+        val events = RemoteCameraArchitect(client, Prompts(FilePromptSource()), NO_REFERENCE_IMAGE)
+            .design(CreationRequest("camera", "en"))
+            .toList()
+
+        assertEquals(CreationEvent.Failed(LumaError.AI_RESPONSE_INVALID), events.last())
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test
+    fun blankGenerationPromptEmitsAiResponseError() = runBlocking {
+        val client = QueueTextModelClient(
+            TextModelResponse(
+                message = ModelMessage(
+                    ModelRole.ASSISTANT,
+                    text = """{"type":"final","name":"Beach Dream","description":"Coastal portraits","generationPrompt":"  "}""",
+                ),
+            ),
+        )
+
+        val events = RemoteCameraArchitect(client, Prompts(FilePromptSource()), NO_REFERENCE_IMAGE)
+            .design(CreationRequest("camera", "en"))
+            .toList()
+
+        assertEquals(CreationEvent.Failed(LumaError.AI_RESPONSE_INVALID), events.last())
+        assertEquals(1, client.requests.size)
     }
 
     @Test
     fun doesNotConvertCollectorFailuresIntoModelErrors() = runBlocking {
         val client = QueueTextModelClient(
-            TextModelResponse(message = ModelMessage(
-                role = ModelRole.ASSISTANT,
-                text = """{"type":"question","text":"Pick a style","choices":["Soft"]}""",
-            )),
+            TextModelResponse(
+                message = ModelMessage(
+                    role = ModelRole.ASSISTANT,
+                    text = """{"type":"final","name":"Beach Dream","description":"Coastal portraits","generationPrompt":"Golden sunset"}""",
+                ),
+            ),
         )
         val architect = RemoteCameraArchitect(client, Prompts(FilePromptSource()), NO_REFERENCE_IMAGE)
 
         try {
-            architect.design(
-                CreationRequest("camera", "en"),
-                ToolDispatcher(ToolRegistry(emptyList())),
-                ToolContext("draft"),
-            ).collect { throw IllegalStateException("collector failure") }
+            architect.design(CreationRequest("camera", "en")).collect {
+                throw IllegalStateException("collector failure")
+            }
             throw AssertionError("Expected the collector failure")
         } catch (error: IllegalStateException) {
             assertEquals("collector failure", error.message)
@@ -127,12 +133,14 @@ class RemoteCameraArchitectTest {
 private class QueueTextModelClient(vararg responses: TextModelResponse) : TextModelClient {
     private val queued = ArrayDeque(responses.toList())
     val requests = mutableListOf<List<ModelMessage>>()
+    val toolDefinitionsByCall = mutableListOf<List<ModelToolDefinition>>()
 
     override suspend fun complete(
         messages: List<ModelMessage>,
         tools: List<ModelToolDefinition>,
     ): TextModelResponse {
         requests += messages
+        toolDefinitionsByCall += tools
         return queued.removeFirst()
     }
 

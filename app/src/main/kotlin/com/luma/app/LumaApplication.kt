@@ -4,22 +4,14 @@ import android.app.Application
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
-import com.luma.core.creation.architect.RecipeBook
-import com.luma.core.creation.architect.ScriptedArchitect
-import com.luma.core.creation.assets.ProceduralAssetService
 import com.luma.core.creation.prompt.AssetPromptSource
 import com.luma.core.creation.prompt.Prompts
-import com.luma.core.creation.provider.ConsentAwareAssetProcessingService
-import com.luma.core.creation.provider.ImageModelAssetProcessingService
 import com.luma.core.creation.provider.ModelEndpointSettings
 import com.luma.core.creation.provider.OpenAiCompatibleChatClient
 import com.luma.core.creation.provider.InlineReferenceImageClient
 import com.luma.core.creation.remote.ConsentAwareCameraArchitect
 import com.luma.core.creation.remote.LocalReferenceImageDataSource
 import com.luma.core.creation.remote.RemoteCameraArchitect
-import com.luma.core.creation.tools.GenerateAssetTool
-import com.luma.core.creation.tools.ListAssetsTool
-import com.luma.core.creation.tools.ToolRegistry
 import com.luma.core.data.creation.CameraCreation
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.data.processor.WorkProcessor
@@ -105,22 +97,15 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         assets = AssetManager(assetDao, store)
 
         val prompts = Prompts(AssetPromptSource(this))
-        val book = RecipeBook.load(AssetPromptSource(this))
-        val fallback = book.recipes.first { it.id == "fallback" }
         val remoteConsentEnabled = { remoteAiAvailable && preferences.remoteAiConsent.value }
         val remoteTextClient = if (remoteAiAvailable) OpenAiCompatibleChatClient(textEndpoint) else null
         val remoteImageClient = if (remoteAiAvailable) InlineReferenceImageClient(imageEndpoint) else null
-        val localAssetService = ProceduralAssetService()
-        val remoteAssetService = remoteImageClient?.let(::ImageModelAssetProcessingService)
-        val assetService = ConsentAwareAssetProcessingService(localAssetService, remoteAssetService, remoteConsentEnabled)
         val architect = ConsentAwareCameraArchitect(
-            local = ScriptedArchitect(book, fallback),
             remote = remoteTextClient?.let { RemoteCameraArchitect(it, prompts, LocalReferenceImageDataSource(store)) },
             remoteConsentEnabled = remoteConsentEnabled,
         )
-        val registry = ToolRegistry(listOf(GenerateAssetTool(prompts, assetService, assets), ListAssetsTool(prompts, assets)))
         val creationRepository = CameraCreationRepository(cameraDao, assetDao)
-        creation = CameraCreation(architect, registry, assets, creationRepository, { segmenter -> WorkflowEngine(segmenter, assets) }, media)
+        creation = CameraCreation(architect, assets, creationRepository, { segmenter -> WorkflowEngine(segmenter, assets) }, media)
 
         val finalRenderer = remoteImageClient?.let { imageClient ->
             val encoder = LocalWorkflowImageEncoder(assets)

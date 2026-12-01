@@ -5,9 +5,11 @@ import com.luma.core.common.LumaException
 import com.luma.core.creation.architect.CameraDesign
 import com.luma.core.model.Limits
 import com.luma.core.workflow.CameraWorkflow
+import com.luma.core.workflow.CameraWorkflowMode
 import com.luma.core.workflow.SubjectNode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private fun validWorkflow(): CameraWorkflow {
@@ -55,5 +57,21 @@ class CameraCreationRulesTest {
     @Test
     fun validDesignPasses() {
         CameraCreationRules.validateForSave("My Camera", design(), emptySet(), customCount = 0)
+    }
+
+    @Test
+    fun aiCreativeMayBeSavedWithoutAssetNodesWhenPromptExists() {
+        val aiCamera = CameraWorkflow(
+            nodes = emptyList(),
+            output = "",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            generationPrompt = "Soft film portrait with gentle window light",
+        )
+
+        val result = runCatching {
+            CameraCreationRules.validateForSave("My Camera", design(aiCamera), emptySet(), customCount = 0)
+        }
+
+        assertTrue(result.isSuccess)
     }
 }

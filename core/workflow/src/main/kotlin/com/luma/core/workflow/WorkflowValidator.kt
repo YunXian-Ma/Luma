@@ -5,6 +5,8 @@ import com.luma.core.common.fail
 
 enum class WorkflowIssueCode {
     EMPTY,
+    MISSING_GENERATION_PROMPT,
+    AI_CREATIVE_HAS_WORKFLOW_NODES,
     TOO_MANY_NODES,
     TOO_MANY_ASSETS,
     DUPLICATE_ID,
@@ -23,6 +25,17 @@ private fun Float.isInRange(min: Float, max: Float): Boolean = !isNaN() && !isIn
 /** Validates a [CameraWorkflow] against the rules in design section 5.3; never throws. */
 object WorkflowValidator {
     fun validate(workflow: CameraWorkflow, knownAssetIds: Set<Long>): List<WorkflowIssue> {
+        if (workflow.mode == CameraWorkflowMode.AI_CREATIVE) {
+            return buildList {
+                if (workflow.generationPrompt.isNullOrBlank()) {
+                    add(WorkflowIssue(WorkflowIssueCode.MISSING_GENERATION_PROMPT, null))
+                }
+                if (workflow.nodes.isNotEmpty()) {
+                    add(WorkflowIssue(WorkflowIssueCode.AI_CREATIVE_HAS_WORKFLOW_NODES, null))
+                }
+            }
+        }
+
         val nodes = workflow.nodes
         if (nodes.isEmpty()) return listOf(WorkflowIssue(WorkflowIssueCode.EMPTY, null))
 

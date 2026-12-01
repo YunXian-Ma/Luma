@@ -38,6 +38,9 @@
     <string name="error_bad_tool_args">助手发出的请求无法理解</string>
     <string name="error_asset_failed">没能生成图像素材</string>
     <string name="error_camera_built_in">内置相机不能删除</string>
+    <string name="error_invalid_sticker_asset">请选择背景图片，或带透明像素的贴图。</string>
+    <string name="error_ai_consent_required">请启用在线 AI 后再创建或处理 AI 相机</string>
+    <string name="error_ai_not_configured">当前构建未配置在线 AI 服务</string>
     <string name="error_ai_service_failed">AI 服务暂不可用，请检查网络或模型额度后重试</string>
     <string name="error_ai_response_invalid">AI 返回的相机方案无效，请重试</string>
 

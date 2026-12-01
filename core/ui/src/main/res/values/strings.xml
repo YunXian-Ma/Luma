@@ -40,6 +40,9 @@
     <string name="error_bad_tool_args">The assistant sent a request that couldn\'t be understood</string>
     <string name="error_asset_failed">Couldn\'t create the image material</string>
     <string name="error_camera_built_in">Built-in cameras can\'t be deleted</string>
+    <string name="error_invalid_sticker_asset">Choose a background image or a sticker image with transparent pixels.</string>
+    <string name="error_ai_consent_required">Enable online AI to create or process this AI camera.</string>
+    <string name="error_ai_not_configured">Online AI isn\'t configured for this build.</string>
     <string name="error_ai_service_failed">The AI service is unavailable. Check your connection or model quota and try again.</string>
     <string name="error_ai_response_invalid">The AI returned an invalid camera design. Please try again.</string>
 

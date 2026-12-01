@@ -13,12 +13,12 @@ Luma 以手机相机为唯一默认入口，结合本地图像处理、移动传
 - **打开即拍（Camera-First）**：启动直接进入独立的纯净取景界面，无底栏或信息流干扰；点相机图库入口后才进入图库空间。
 - **非破坏性本地图库（Non-Destructive Gallery）**：所有拍摄与导入素材均安全保存于应用私有存储，AI 加工与滤镜创作仅生成衍生作品，随时可回溯原始素材。
 - **四栏图库空间**：进入后默认打开“图库”，底栏提供“相机 / 图库 / 时刻 / 我的”，正中是应用图标按钮，点一下回到取景拍摄；切换栏目不会重新进入相机。
-- **相机管理与 AI 自定义相机**：“相机”栏预览轮盘，可开关自建相机、删除自建相机、长按卡片排序，并从这里创建。默认使用本地演示；Debug 构建配置了文本与生图 API 后，用户可以明确选择在线 AI 模式，使用模型设计相机、生成素材，并为自建工作流相机生成最终静态成片。内置相机锁定，不可删除；轮盘至少保留一台已应用的相机。
+- **相机管理与自建相机**：“相机”栏预览轮盘，可开关自建相机、删除自建相机、长按卡片排序，并从这里创建两种相机。**AI 创意相机**在创建时通过一次文本模型请求生成并保存生图提示词，拍摄时再把照片交给生图模型生成最终成片；不会生成 AI 试拍图。**贴图相机**可选择海滩、海洋、湖泊或山景背景，也可从图库导入背景和带透明像素的 PNG 贴图；拍摄后由端侧人像分割和合成器在本机完成处理。内置相机锁定，不可删除；轮盘至少保留一台已应用的相机。
 - **照片与相册**：“图库”提供“全部 / 最近 / 自建相册”，以叠放卡片浏览照片集，可多选迁移、分享、删除；点开照片集左右滑动，用相机轮盘再创作，上滑删除可撤销。
 - **时刻**：原图按年份、周末和连续拍摄形成图集，点开后可浏览该图集的照片；不推断地点、人物或语义事件。照片切换不增加声音功能。
 - **我的**：提供语言、版本与隐私说明。界面使用单一清爽配色（薄荷青强调色）和轻微毛玻璃卡片，底栏是悬浮的玻璃胶囊，不提供主题切换，也不使用贴纸装饰；相机轮盘封面是各自配色的柔和渐变圆底加白色简约图标（来自 `docs/prototype/icons.png`：相机、人像取景、九宫格、GIF 相机），横屏拍摄时图标随手机方向转正。
 - **相机设置**：右上角齿轮可选照片比例、参考线、水平仪与 3 秒／10 秒倒计时。
-- **隐私与本地优先**：不含账号、信息流和遥测上报；在线 AI 默认关闭，只有用户在创建相机页明确同意后才会发送模型请求。在线模式会将提示词及附加参考图发送给配置的服务商；自建工作流相机最终成片会发送拍摄照片和对应生成素材。内置相机效果、GIF、图库和本地演示继续在设备上处理。原始媒体仍保存在应用私有存储，模型输出为衍生文件。Release 构建不含模型密钥且不含网络权限。
+- **隐私与本地优先**：不含账号、信息流和遥测上报；在线 AI 默认关闭，只有用户明确同意后才会发送模型请求。创建 AI 创意相机时，设计描述和可选参考图会发送给文本模型一次；每次使用 AI 相机拍摄时，拍摄照片和相机保存的提示词会发送给生图模型。贴图相机、内置相机效果、GIF 与图库处理均在设备上完成。原始媒体仍保存在应用私有存储，模型输出为衍生文件。Release 构建不含模型密钥且不含网络权限。
 
 应用禁用系统备份，移除 ML Kit 的遥测后端和调度组件。构建检查会验证合并后的 Manifest：仅 Debug 可有网络权限，Release、短信和安装应用权限均禁止，并验证备份关闭；可单独运行 `.\gradlew.bat :app:verifyDebugPrivacy :app:verifyReleasePrivacy`。这些检查不代表厂商安全扫描一定通过；发现告警时应核对具体 APK、签名和检测详情，不能直接认定为误报。主动分享使用 Android 分享面板，接收应用的联网行为不由 Luma 控制。
 
@@ -38,8 +38,7 @@ Luma 以手机相机为唯一默认入口，结合本地图像处理、移动传
 | **端侧 AI** | Google ML Kit Selfie Segmentation 16.0.0-beta6（离线内置模型） | [官方 Android 文档](https://developers.google.com/ml-kit/vision/selfie-segmentation/android)；ML Kit SDK 为闭源发布物，无公开 GitHub 源码仓库 |
 | **本地存储与数据库** | AndroidX SQLite Bundled 2.6.2（SQLite 3.37+ `STRICT` 表 + `WAL` 模式） | [AndroidX SQLite 封装](https://github.com/androidx/androidx)、[SQLite 源码](https://github.com/sqlite/sqlite) |
 | **后台任务** | AndroidX WorkManager 2.12.0 | [AndroidX 源码仓库](https://github.com/androidx/androidx) |
-| **JSON Schema** | kotlinx-schema-generator-json 0.6.0（从 Kotlin Serialization descriptor 生成工具参数 schema） | [Kotlin kotlinx-schema](https://github.com/Kotlin/kotlinx-schema) |
-| **在线模型 API** | OpenAI Kotlin 4.2.0（文本 Chat Completions / function calling）、Ktor 3.6.2（独立图像 API adapter 与 MockEngine 测试） | [OpenAI Kotlin](https://github.com/aallam/openai-kotlin)、[Ktor](https://github.com/ktorio/ktor) |
+| **在线模型 API** | OpenAI Kotlin 4.2.0（文本 Chat Completions）、Ktor 3.6.2（独立图像 API adapter 与 MockEngine 测试） | [OpenAI Kotlin](https://github.com/aallam/openai-kotlin)、[Ktor](https://github.com/ktorio/ktor) |
 | **单元测试** | JUnit 4.13.2、Robolectric 4.18.1（`Canvas` / `Bitmap` JVM 测试） | [JUnit 4](https://github.com/junit-team/junit4)、[Robolectric](https://github.com/robolectric/robolectric) |
 
 > **AI 服务配置：** Debug 构建从 Gradle 用户属性读取 `luma.ai.textBaseUrl`、`luma.ai.textApiKey`、`luma.ai.textModel`、`luma.ai.imageBaseUrl`、`luma.ai.imageApiKey`、`luma.ai.imageModel`。也兼容现有 `agnes.*` 属性名以便迁移。密钥只应保存在本机 `~/.gradle/gradle.properties` 或安全 CI 配置中；Debug APK 的编译期密钥可被提取，不可分发。Release 会清空这些字段并移除网络权限。文本 adapter 使用 OpenAI-compatible Chat Completions；图像能力通过独立的 `ImageModelClient` 接口接入，当前 inline-reference JSON 协议适配器可单独替换，不绑定 Agnes 命名模块。
@@ -74,7 +73,7 @@ Luma/
 ├── core/                       # 核心基础层（不依赖任何 feature 或 service 模块）
 │   ├── model/                  # 纯 Kotlin 领域模型（无 Android 依赖）
 │   ├── workflow/               # 纯 Kotlin 相机工作流模型、严格校验与取景计划
-│   ├── creation/               # 工具调度、供应商无关模型接口、OpenAI-compatible 适配器与提示词
+│   ├── creation/               # 供应商无关文本/图像模型接口、OpenAI-compatible 适配器与相机提示词生成
 │   ├── common/                 # 纯 Kotlin 通用工具与协程分发器
 │   ├── designsystem/           # Compose 设计系统（LumaTheme、颜色、字阶、通用组件）
 │   ├── ui/                     # 跨功能复用的业务 UI 组件

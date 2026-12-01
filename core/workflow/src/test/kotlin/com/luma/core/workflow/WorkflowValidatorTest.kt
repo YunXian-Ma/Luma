@@ -166,4 +166,44 @@ class WorkflowValidatorTest {
 
         assertEquals(LumaError.WORKFLOW_INVALID, exception.error)
     }
+
+    @Test
+    fun aiCreativeAllowsPromptOnlyConfiguration() {
+        val workflow = CameraWorkflow(
+            nodes = emptyList(),
+            output = "",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            generationPrompt = "Soft film portrait with gentle window light",
+        )
+
+        assertTrue(WorkflowValidator.validate(workflow, emptySet()).isEmpty())
+    }
+
+    @Test
+    fun aiCreativeRequiresNonBlankGenerationPrompt() {
+        val workflow = CameraWorkflow(
+            nodes = emptyList(),
+            output = "",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            generationPrompt = "   ",
+        )
+
+        val issues = WorkflowValidator.validate(workflow, emptySet())
+
+        assertEquals(listOf("MISSING_GENERATION_PROMPT"), issues.map { it.code.name })
+    }
+
+    @Test
+    fun aiCreativeRejectsWorkflowNodesThatWouldBeIgnoredByDirectRendering() {
+        val workflow = CameraWorkflow(
+            nodes = listOf(SubjectNode(id = "subject")),
+            output = "subject",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            generationPrompt = "Soft film portrait with gentle window light",
+        )
+
+        val issues = WorkflowValidator.validate(workflow, emptySet())
+
+        assertEquals(listOf("AI_CREATIVE_HAS_WORKFLOW_NODES"), issues.map { it.code.name })
+    }
 }

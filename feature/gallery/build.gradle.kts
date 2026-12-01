@@ -4,4 +4,12 @@ plugins {
 
 android {
     namespace = "com.luma.feature.gallery"
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+dependencies {
+    testImplementation(libs.robolectric)
 }

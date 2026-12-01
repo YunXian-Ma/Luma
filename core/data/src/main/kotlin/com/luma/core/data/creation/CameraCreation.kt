@@ -8,9 +8,6 @@ import com.luma.core.creation.architect.CameraDesign
 import com.luma.core.creation.architect.CreationEvent
 import com.luma.core.creation.architect.CreationRequest
 import com.luma.core.creation.sample.SamplePortrait
-import com.luma.core.creation.tools.ToolContext
-import com.luma.core.creation.tools.ToolDispatcher
-import com.luma.core.creation.tools.ToolRegistry
 import com.luma.core.data.repository.AssetManager
 import com.luma.core.data.repository.CameraCreationRepository
 import com.luma.core.data.repository.MediaRepository
@@ -38,7 +35,6 @@ private const val SAMPLE_PORTRAIT_HEIGHT = 1440
  */
 class CameraCreation(
     private val architect: CameraArchitect,
-    private val registry: ToolRegistry,
     private val assets: AssetManager,
     private val repository: CameraCreationRepository,
     private val engineFactory: (SubjectSegmenter) -> WorkflowEngine,
@@ -47,8 +43,8 @@ class CameraCreation(
     /** A fresh key under which assets generated while designing are grouped until the camera is saved. */
     fun newDraftKey(): String = "draft-${UUID.randomUUID()}"
 
-    fun design(request: CreationRequest, draftKey: String): Flow<CreationEvent> =
-        architect.design(request, ToolDispatcher(registry), ToolContext(draftKey)).flowOn(Dispatchers.Default)
+    fun design(request: CreationRequest): Flow<CreationEvent> =
+        architect.design(request).flowOn(Dispatchers.Default)
 
     /**
      * Renders [design] over the most recently captured photo, or a built-in sample portrait when

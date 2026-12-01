@@ -1,22 +1,11 @@
 package com.luma.core.creation.prompt
 
-import com.luma.core.model.camera.AssetKind
-import com.luma.core.workflow.CameraWorkflow
-import com.luma.core.workflow.WorkflowJson
-import com.luma.core.workflow.WorkflowValidator
 import java.io.File
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private val KNOWN_PLACEHOLDERS = setOf(
-    "user_locale", "max_nodes", "max_assets", "style", "description", "aspect",
-    "camera_name", "camera_description", "workflow_json",
-)
+private val KNOWN_PLACEHOLDERS = setOf("user_locale", "camera_name", "camera_description", "workflow_json")
 
 private fun markdownFiles(dir: File): List<File> = dir.listFiles().orEmpty().flatMap {
     if (it.isDirectory) markdownFiles(it) else if (it.extension == "md") listOf(it) else emptyList()
@@ -46,57 +35,23 @@ class PromptFilesTest {
     }
 
     @Test
-    fun architectSystemRequiresQuestionOrFinalJsonEnvelope() {
+    fun architectSystemRequiresOneShotGenerationPromptEnvelope() {
         val rendered = prompts.architectSystem("zh-CN")
 
-        assertTrue(rendered.contains("\"type\":\"question\""))
         assertTrue(rendered.contains("\"type\":\"final\""))
-        assertTrue(rendered.contains("\"workflow\""))
+        assertTrue(rendered.contains("\"generationPrompt\""))
+        assertFalse(rendered.contains("\"type\":\"question\""))
+        assertTrue(rendered.contains("Do not ask questions"))
     }
 
     @Test
-    fun assetPromptsRenderForEveryKind() {
-        AssetKind.entries.forEach { kind ->
-            val rendered = prompts.assetPrompt(kind, style = "anime", description = "sakura petals drifting", aspect = "9:16")
-
-            assertTrue(PromptTemplate.placeholders(rendered).isEmpty())
-            assertTrue(rendered.contains("anime"))
-            assertTrue(rendered.contains("9:16"))
-        }
-    }
-
-    @Test
-    fun decorationPromptMentionsTransparentAndGlowMentionsBlack() {
-        val decoration = prompts.assetPrompt(AssetKind.DECORATION, style = "anime", description = "sakura petals", aspect = "9:16")
-        val glow = prompts.assetPrompt(AssetKind.GLOW_TEXTURE, style = "anime", description = "soft pink glow", aspect = "1:1")
-
-        assertTrue(decoration.contains("transparent", ignoreCase = true))
-        assertTrue(glow.contains("black", ignoreCase = true))
-    }
-
-    @Test
-    fun cameraRenderPromptIncludesTheNamedCameraAndWorkflow() {
+    fun legacyCameraRenderPromptIncludesItsCameraAndWorkflow() {
         val workflow = """{"version":1,"nodes":[{"type":"grade"}],"output":"grade"}"""
 
-        val rendered = prompts.cameraRenderPrompt("Sakura portrait", "soft pink petals", workflow)
+        val rendered = prompts.cameraRenderPrompt("Legacy camera", "soft colors", workflow)
 
-        assertTrue(rendered.contains("Sakura portrait"))
-        assertTrue(rendered.contains("soft pink petals"))
+        assertTrue(rendered.contains("Legacy camera"))
+        assertTrue(rendered.contains("soft colors"))
         assertTrue(rendered.contains(workflow))
-    }
-
-    @Test
-    fun exampleWorkflowsPassTheValidator() {
-        val exampleNames = source.list("camera_architect/examples")
-        assertTrue(exampleNames.isNotEmpty())
-
-        exampleNames.forEach { name ->
-            val root = Json.parseToJsonElement(source.read("camera_architect/examples/$name")).jsonObject
-            val assetIds = root.getValue("assets").jsonArray.map { it.jsonObject.getValue("assetId").jsonPrimitive.long }.toSet()
-            val workflow = WorkflowJson.decodeFromJsonElement(CameraWorkflow.serializer(), root.getValue("workflow"))
-
-            val issues = WorkflowValidator.validate(workflow, assetIds)
-            assertTrue("$name failed validation: $issues", issues.isEmpty())
-        }
     }
 }

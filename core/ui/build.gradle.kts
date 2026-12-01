@@ -11,4 +11,5 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:common"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:workflow"))
 }

@@ -5,5 +5,4 @@ data class CreationRequest(
     val text: String,
     val locale: String,
     val referenceImagePath: String? = null,
-    val answers: List<String> = emptyList(),
 )

@@ -4,21 +4,18 @@ import com.luma.core.common.LumaError
 import com.luma.core.creation.architect.CameraArchitect
 import com.luma.core.creation.architect.CreationEvent
 import com.luma.core.creation.architect.CreationRequest
-import com.luma.core.creation.tools.ToolContext
-import com.luma.core.creation.tools.ToolDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
-/** Chooses the local demo or configured remote architect only from the user's saved consent. */
+/** Enforces endpoint configuration and saved consent before using the remote architect. */
 class ConsentAwareCameraArchitect(
-    private val local: CameraArchitect,
     private val remote: CameraArchitect?,
     private val remoteConsentEnabled: () -> Boolean,
 ) : CameraArchitect {
-    override fun design(request: CreationRequest, dispatcher: ToolDispatcher, context: ToolContext): Flow<CreationEvent> =
+    override fun design(request: CreationRequest): Flow<CreationEvent> =
         when {
-            !remoteConsentEnabled() -> local.design(request, dispatcher, context)
-            remote != null -> remote.design(request, dispatcher, context)
-            else -> flowOf(CreationEvent.Failed(LumaError.AI_SERVICE_FAILED))
+            remote == null -> flowOf(CreationEvent.Failed(LumaError.AI_NOT_CONFIGURED))
+            !remoteConsentEnabled() -> flowOf(CreationEvent.Failed(LumaError.AI_CONSENT_REQUIRED))
+            else -> remote.design(request)
         }
 }
