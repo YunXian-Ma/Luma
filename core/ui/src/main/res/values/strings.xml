@@ -9,6 +9,18 @@
     <string name="camera_nine_grid_desc">Splits into 9 tiles, ready to post</string>
     <string name="camera_gif_name">GIF</string>
     <string name="camera_gif_desc">Tap to capture a looping GIF</string>
+    <string name="camera_ai_summer_cartoon_name">AI Summer Cartoon</string>
+    <string name="camera_ai_summer_cartoon_desc">Turn portraits into playful summer cartoons</string>
+    <string name="camera_ai_sakura_city_name">AI Sakura City</string>
+    <string name="camera_ai_sakura_city_desc">Spring blossoms meet city lights</string>
+    <string name="camera_ai_tropical_island_name">AI Tropical Island</string>
+    <string name="camera_ai_tropical_island_desc">A vivid tropical island portrait</string>
+    <string name="camera_sticker_summer_sky_name">Summer Sky</string>
+    <string name="camera_sticker_summer_sky_desc">A summer backdrop, composed on-device</string>
+    <string name="camera_sticker_sakura_city_name">Sakura City</string>
+    <string name="camera_sticker_sakura_city_desc">A spring city backdrop, composed on-device</string>
+    <string name="camera_sticker_tropical_island_name">Tropical Island</string>
+    <string name="camera_sticker_tropical_island_desc">A tropical island backdrop, composed on-device</string>
 
     <!-- Work titles for works that have no camera (studio creations). -->
     <string name="work_kind_photo">Photo</string>
@@ -31,7 +43,6 @@
     <string name="error_name_empty">Give your camera a name</string>
     <string name="error_name_too_long">Name can be up to %1$d characters</string>
     <string name="error_prompt_too_long">Description can be up to %1$d characters</string>
-    <string name="error_camera_limit">You can create up to %1$d custom cameras</string>
     <string name="error_camera_locked">Unlock this camera first</string>
     <string name="error_camera_last_applied">Keep at least one camera on the dial</string>
     <string name="error_album_not_found">That album no longer exists</string>
@@ -39,12 +50,10 @@
     <string name="error_unknown_tool">The assistant asked for something that isn\'t available</string>
     <string name="error_bad_tool_args">The assistant sent a request that couldn\'t be understood</string>
     <string name="error_asset_failed">Couldn\'t create the image material</string>
-    <string name="error_camera_built_in">Built-in cameras can\'t be deleted</string>
-    <string name="error_invalid_sticker_asset">Choose a background image or a sticker image with transparent pixels.</string>
-    <string name="error_ai_consent_required">Enable online AI to create or process this AI camera.</string>
+    <string name="error_ai_consent_required">Enable online AI in Me to generate this photo.</string>
     <string name="error_ai_not_configured">Online AI isn\'t configured for this build.</string>
     <string name="error_ai_service_failed">The AI service is unavailable. Check your connection or model quota and try again.</string>
-    <string name="error_ai_response_invalid">The AI returned an invalid camera design. Please try again.</string>
+    <string name="error_ai_response_invalid">The AI returned an unusable image result. Please try again.</string>
 
     <string name="action_back">Back</string>
     <string name="action_close">Close</string>
@@ -53,8 +62,6 @@
     <string name="label_video">Video</string>
     <string name="status_processing">Processing…</string>
     <string name="status_failed">Failed</string>
-    <string name="camera_add_name">New camera</string>
-    <string name="camera_add_desc">Make your own look</string>
     <string name="album_all">All</string>
     <string name="album_recent">Recent</string>
     <string name="time_now">now</string>

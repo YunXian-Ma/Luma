@@ -9,4 +9,9 @@
     <string name="app_info_language_en">English</string>
     <string name="profile_title">我的</string>
     <string name="profile_local">只在本机的个人空间</string>
+    <string name="profile_ai_title">在线 AI</string>
+    <string name="profile_ai_consent">允许 AI 相机上传照片</string>
+    <string name="profile_ai_description">AI 相机的照片和预置提示词会发送给已配置的生图模型。你可以随时关闭；贴图相机仍只在本机处理。</string>
+    <string name="profile_ai_unavailable">当前版本未配置生图模型。</string>
+    <string name="profile_ai_save_failed">无法保存在线 AI 设置。</string>
 </resources>

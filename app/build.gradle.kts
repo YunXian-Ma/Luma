@@ -4,18 +4,12 @@ import org.w3c.dom.Element
 
 fun String.asBuildConfigLiteral(): String = "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
-val aiTextBaseUrl = providers.gradleProperty("luma.ai.textBaseUrl")
-    .orElse(providers.gradleProperty("agnes.baseUrl")).orElse("").get()
-val aiTextApiKey = providers.gradleProperty("luma.ai.textApiKey")
-    .orElse(providers.gradleProperty("agnes.apiKey")).orElse("").get()
-val aiTextModel = providers.gradleProperty("luma.ai.textModel")
-    .orElse(providers.gradleProperty("agnes.textModel")).orElse("").get()
 val aiImageBaseUrl = providers.gradleProperty("luma.ai.imageBaseUrl")
-    .orElse(providers.gradleProperty("agnes.baseUrl")).orElse("").get()
+    .orElse("").get()
 val aiImageApiKey = providers.gradleProperty("luma.ai.imageApiKey")
-    .orElse(providers.gradleProperty("agnes.apiKey")).orElse("").get()
+    .orElse("").get()
 val aiImageModel = providers.gradleProperty("luma.ai.imageModel")
-    .orElse(providers.gradleProperty("agnes.imageModel")).orElse("").get()
+    .orElse("").get()
 
 plugins {
     id("luma.android.application")
@@ -87,6 +81,10 @@ androidComponents {
 
 android {
     namespace = "com.luma.app"
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     defaultConfig {
         applicationId = "com.luma.app"
         versionCode = 1
@@ -97,18 +95,12 @@ android {
     }
     buildTypes {
         debug {
-            buildConfigField("String", "AI_TEXT_BASE_URL", aiTextBaseUrl.asBuildConfigLiteral())
-            buildConfigField("String", "AI_TEXT_API_KEY", aiTextApiKey.asBuildConfigLiteral())
-            buildConfigField("String", "AI_TEXT_MODEL", aiTextModel.asBuildConfigLiteral())
             buildConfigField("String", "AI_IMAGE_BASE_URL", aiImageBaseUrl.asBuildConfigLiteral())
             buildConfigField("String", "AI_IMAGE_API_KEY", aiImageApiKey.asBuildConfigLiteral())
             buildConfigField("String", "AI_IMAGE_MODEL", aiImageModel.asBuildConfigLiteral())
         }
         release {
             isMinifyEnabled = false
-            buildConfigField("String", "AI_TEXT_BASE_URL", "\"\"")
-            buildConfigField("String", "AI_TEXT_API_KEY", "\"\"")
-            buildConfigField("String", "AI_TEXT_MODEL", "\"\"")
             buildConfigField("String", "AI_IMAGE_BASE_URL", "\"\"")
             buildConfigField("String", "AI_IMAGE_API_KEY", "\"\"")
             buildConfigField("String", "AI_IMAGE_MODEL", "\"\"")
@@ -137,4 +129,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }

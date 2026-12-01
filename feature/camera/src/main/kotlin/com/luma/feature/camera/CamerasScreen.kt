@@ -72,12 +72,9 @@ import com.luma.core.data.di.LumaGraph
 import com.luma.core.designsystem.LocalBottomBarInset
 import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalLumaToast
-import com.luma.core.designsystem.LumaIcon
-import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.glass
-import com.luma.core.model.Limits
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.ui.R as UiR
 import com.luma.core.ui.camera.CameraCover
@@ -90,12 +87,11 @@ import kotlinx.coroutines.delay
 private const val AD_SECONDS = 3
 
 /**
- * The Cameras tab: a live preview of the dial, then one card per camera. Switch a camera on to put it
- * on the dial, unlock a sealed one, or press and hold a card and drag to reshuffle. Built-in and
- * custom cameras share one order.
+ * The Cameras tab: a live preview of the dial, then one card per preset. Switch a camera on to put it
+ * on the dial, unlock a sealed one, or press and hold a card and drag to reshuffle.
  */
 @Composable
-fun CamerasScreen(graph: LumaGraph, onCreateCamera: () -> Unit) {
+fun CamerasScreen(graph: LumaGraph) {
     val vm: CamerasViewModel = viewModel(factory = CamerasViewModel.Factory(graph))
     val ctx = LocalContext.current
     val toast = LocalLumaToast.current
@@ -106,7 +102,6 @@ fun CamerasScreen(graph: LumaGraph, onCreateCamera: () -> Unit) {
     var draggedId by remember { mutableStateOf<Long?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var unlocking by remember { mutableStateOf<CameraProfile?>(null) }
-    var deleting by remember { mutableStateOf<CameraProfile?>(null) }
     val listState = rememberLazyListState()
 
     // Database changes replace the local order, except while a card is being dragged.
@@ -147,8 +142,6 @@ fun CamerasScreen(graph: LumaGraph, onCreateCamera: () -> Unit) {
     }
 
     val onDial = order.filter { it.isEnabled && it.isUnlocked }
-    val customCount = order.count { it.isUserCreated }
-
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
@@ -179,7 +172,6 @@ fun CamerasScreen(graph: LumaGraph, onCreateCamera: () -> Unit) {
                 onMove = { delta -> moveCard(camera.id, delta) },
                 onToggle = { applied -> vm.setApplied(camera, applied, ::onFailure) },
                 onUnlock = { unlocking = camera },
-                onDelete = if (camera.isUserCreated) ({ deleting = camera }) else null,
                 modifier = Modifier
                     .then(if (dragging) Modifier.zIndex(1f) else Modifier)
                     .graphicsLayer {
@@ -206,11 +198,6 @@ fun CamerasScreen(graph: LumaGraph, onCreateCamera: () -> Unit) {
                     },
             )
         }
-        item(key = "new") {
-            NewCameraCard(customCount) {
-                if (customCount >= Limits.MAX_CUSTOM_CAMERAS) toast.show(LumaError.CAMERA_LIMIT.localizedText(ctx)) else onCreateCamera()
-            }
-        }
     }
 
     unlocking?.let { camera ->
@@ -222,17 +209,6 @@ fun CamerasScreen(graph: LumaGraph, onCreateCamera: () -> Unit) {
                 unlocking = null
             },
             onDismiss = { unlocking = null },
-        )
-    }
-
-    deleting?.let { camera ->
-        DeleteCameraDialog(
-            camera = camera,
-            onConfirm = {
-                vm.delete(camera, ::onFailure)
-                deleting = null
-            },
-            onDismiss = { deleting = null },
         )
     }
 }
@@ -280,7 +256,6 @@ private fun CameraCard(
     onMove: (Int) -> Unit,
     onToggle: (Boolean) -> Unit,
     onUnlock: () -> Unit,
-    onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLumaPalette.current
@@ -331,38 +306,6 @@ private fun CameraCard(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) { Text(stringResource(R.string.camera_manage_unlock), style = LumaType.Tiny, color = Color.White) }
         }
-        if (onDelete != null) {
-            val description = stringResource(R.string.camera_manage_delete, camera.localizedName())
-            Box(
-                Modifier.size(28.dp).clip(LumaShapes.Circle)
-                    .clickable(role = Role.Button, onClick = onDelete)
-                    .semantics { contentDescription = description },
-                contentAlignment = Alignment.Center,
-            ) { LumaIconGlyph(LumaIcon.Close, palette.mute, size = 16.dp) }
-        }
-    }
-}
-
-@Composable
-private fun NewCameraCard(customCount: Int, onClick: () -> Unit) {
-    val palette = LocalLumaPalette.current
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(LumaShapes.Make)
-            .border(1.5.dp, palette.accent.copy(alpha = 0.35f), LumaShapes.Make)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(46.dp).background(palette.accent.copy(alpha = 0.12f), LumaShapes.Circle), contentAlignment = Alignment.Center) {
-            Text("+", style = LumaType.CamName.copy(fontSize = 22.sp), color = palette.accent)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(stringResource(UiR.string.camera_add_name), style = LumaType.Button.copy(fontSize = 14.sp), color = palette.ink)
-            Text(stringResource(UiR.string.camera_add_desc), style = LumaType.Tiny, color = palette.mute)
-        }
-        Text(stringResource(R.string.camera_manage_custom_count, customCount, Limits.MAX_CUSTOM_CAMERAS), style = LumaType.Tiny, color = palette.mute)
     }
 }
 
@@ -402,17 +345,6 @@ private fun UnlockDialog(camera: CameraProfile, onUnlocked: () -> Unit, onDismis
         confirmButton = {
             TextButton(onClick = { playing = true }, enabled = !playing) { Text(stringResource(R.string.camera_unlock_watch)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(UiR.string.action_cancel)) } },
-    )
-}
-
-@Composable
-private fun DeleteCameraDialog(camera: CameraProfile, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.camera_delete_title, camera.localizedName())) },
-        text = { Text(stringResource(R.string.camera_delete_message)) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.camera_delete_confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(UiR.string.action_cancel)) } },
     )
 }

@@ -17,7 +17,6 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     implementation(project(":core:storage"))
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.openai.client)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
     testImplementation(libs.robolectric)

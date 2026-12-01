@@ -18,6 +18,12 @@ private fun builtInNameRes(key: String): Int? = when (key) {
     BuiltInCameraKey.CUTOUT -> R.string.camera_cutout_name
     BuiltInCameraKey.NINE_GRID -> R.string.camera_nine_grid_name
     BuiltInCameraKey.GIF -> R.string.camera_gif_name
+    BuiltInCameraKey.AI_SUMMER_CARTOON -> R.string.camera_ai_summer_cartoon_name
+    BuiltInCameraKey.AI_SAKURA_CITY -> R.string.camera_ai_sakura_city_name
+    BuiltInCameraKey.AI_TROPICAL_ISLAND -> R.string.camera_ai_tropical_island_name
+    BuiltInCameraKey.STICKER_SUMMER_SKY -> R.string.camera_sticker_summer_sky_name
+    BuiltInCameraKey.STICKER_SAKURA_CITY -> R.string.camera_sticker_sakura_city_name
+    BuiltInCameraKey.STICKER_TROPICAL_ISLAND -> R.string.camera_sticker_tropical_island_name
     else -> null
 }
 
@@ -27,6 +33,12 @@ private fun builtInDescRes(key: String): Int? = when (key) {
     BuiltInCameraKey.CUTOUT -> R.string.camera_cutout_desc
     BuiltInCameraKey.NINE_GRID -> R.string.camera_nine_grid_desc
     BuiltInCameraKey.GIF -> R.string.camera_gif_desc
+    BuiltInCameraKey.AI_SUMMER_CARTOON -> R.string.camera_ai_summer_cartoon_desc
+    BuiltInCameraKey.AI_SAKURA_CITY -> R.string.camera_ai_sakura_city_desc
+    BuiltInCameraKey.AI_TROPICAL_ISLAND -> R.string.camera_ai_tropical_island_desc
+    BuiltInCameraKey.STICKER_SUMMER_SKY -> R.string.camera_sticker_summer_sky_desc
+    BuiltInCameraKey.STICKER_SAKURA_CITY -> R.string.camera_sticker_sakura_city_desc
+    BuiltInCameraKey.STICKER_TROPICAL_ISLAND -> R.string.camera_sticker_tropical_island_desc
     else -> null
 }
 
@@ -42,7 +54,7 @@ private fun WorkKind.nameRes(): Int = when (this) {
     WorkKind.ACTION_SEQUENCE -> R.string.work_kind_sequence
 }
 
-/** Localized dial name; user cameras keep the name the user typed. */
+/** Localizes a bundled camera name, falling back to the stored label for unknown profile keys. */
 fun CameraProfile.localizedName(context: Context): String = builtInNameRes(key)?.let(context::getString) ?: name
 
 fun CameraProfile.localizedDescription(context: Context): String? = builtInDescRes(key)?.let(context::getString) ?: description
@@ -61,7 +73,6 @@ fun LumaError.localizedText(context: Context): String = when (this) {
     LumaError.NAME_EMPTY -> context.getString(R.string.error_name_empty)
     LumaError.NAME_TOO_LONG -> context.getString(R.string.error_name_too_long, Limits.CAMERA_NAME_MAX)
     LumaError.PROMPT_TOO_LONG -> context.getString(R.string.error_prompt_too_long, Limits.PROMPT_MAX)
-    LumaError.CAMERA_LIMIT -> context.getString(R.string.error_camera_limit, Limits.MAX_CUSTOM_CAMERAS)
     LumaError.CAMERA_LOCKED -> context.getString(R.string.error_camera_locked)
     LumaError.CAMERA_LAST_APPLIED -> context.getString(R.string.error_camera_last_applied)
     LumaError.ALBUM_NOT_FOUND -> context.getString(R.string.error_album_not_found)
@@ -69,8 +80,6 @@ fun LumaError.localizedText(context: Context): String = when (this) {
     LumaError.UNKNOWN_TOOL -> context.getString(R.string.error_unknown_tool)
     LumaError.BAD_TOOL_ARGS -> context.getString(R.string.error_bad_tool_args)
     LumaError.ASSET_FAILED -> context.getString(R.string.error_asset_failed)
-    LumaError.CAMERA_BUILT_IN -> context.getString(R.string.error_camera_built_in)
-    LumaError.INVALID_STICKER_ASSET -> context.getString(R.string.error_invalid_sticker_asset)
     LumaError.AI_CONSENT_REQUIRED -> context.getString(R.string.error_ai_consent_required)
     LumaError.AI_NOT_CONFIGURED -> context.getString(R.string.error_ai_not_configured)
     LumaError.AI_SERVICE_FAILED -> context.getString(R.string.error_ai_service_failed)

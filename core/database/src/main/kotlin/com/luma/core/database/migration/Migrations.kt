@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 6L
+    const val CURRENT_VERSION = 7L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -170,7 +170,7 @@ internal object Migrations {
             "DROP INDEX idx_camera_profile_display",
             "CREATE INDEX idx_camera_profile_display ON camera_profile (is_enabled, sort_order, camera_profile_id)",
         ),
-        // v5 -> v6: camera_asset table for AI-generated backgrounds/decorations/glow textures.
+        // v5 -> v6: camera_asset table for camera materials.
         5L to listOf(
             """CREATE TABLE camera_asset (
                  camera_asset_id INTEGER PRIMARY KEY,
@@ -186,6 +186,44 @@ internal object Migrations {
                ) STRICT""",
             "CREATE INDEX idx_camera_asset_camera ON camera_asset (camera_profile_id)",
             "CREATE INDEX idx_camera_asset_draft ON camera_asset (draft_key)",
+        ),
+        // v6 -> v7: replace development-only custom cameras with the bundled preset catalog.
+        6L to listOf(
+            """UPDATE creative_work
+               SET camera_profile_id = NULL
+               WHERE camera_profile_id IN (
+                 SELECT camera_profile_id FROM camera_profile WHERE profile_origin = 1
+               )""",
+            "DELETE FROM camera_asset",
+            "DELETE FROM camera_profile WHERE profile_origin = 1",
+            """INSERT INTO camera_profile (
+                 camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
+                 base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked
+               ) VALUES
+                 (6, 'ai-summer-cartoon', 0, 2, 'AI 夏日卡通', '将人像创作成明亮的夏日插画', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":"Create an original polished summer-cartoon portrait from the captured photo. Preserve the subject identity, face, hairstyle, body shape, pose, and clothing. Transform only the scene into a bright illustrated summer sky with soft clouds, warm sun, distant palms, and a subtle shoreline. Fill the full canvas edge to edge and preserve the captured aspect ratio. Do not add a second person, borders, or blank areas."}}',
+                  NULL, 50, 0, 0),
+                 (7, 'ai-sakura-city', 0, 2, 'AI 樱花城市', '将人像创作成春日樱花城市写真', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":"Create an original spring sakura-city portrait from the captured photo. Preserve the subject identity, face, hairstyle, body shape, pose, and clothing. Transform only the scene into a graceful city street with blooming cherry trees, soft petals, and gentle spring light. Fill the full canvas edge to edge and preserve the captured aspect ratio. Do not add a second person, borders, or blank areas."}}',
+                  NULL, 60, 0, 0),
+                 (8, 'ai-tropical-island', 0, 2, 'AI 热带海岛', '将人像创作成温暖的海岛写真', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":"Create an original tropical-island portrait from the captured photo. Preserve the subject identity, face, hairstyle, body shape, pose, and clothing. Transform only the scene into a sunlit island with palms, turquoise water, and warm coastal light. Fill the full canvas edge to edge and preserve the captured aspect ratio. Do not add a second person, borders, or blank areas."}}',
+                  NULL, 70, 0, 0),
+                 (9, 'sticker-summer-sky', 0, 2, '夏日天空贴图', '本机抠出人像并合成夏日天空背景', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1001,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
+                  NULL, 80, 0, 0),
+                 (10, 'sticker-sakura-city', 0, 2, '樱花城市贴图', '本机抠出人像并合成樱花城市背景', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1002,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
+                  NULL, 90, 0, 0),
+                 (11, 'sticker-tropical-island', 0, 2, '热带海岛贴图', '本机抠出人像并合成海岛背景', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1003,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
+                  NULL, 100, 0, 0)""",
+            """INSERT INTO camera_asset (
+                 camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
+               ) VALUES
+                 (1001, 9, NULL, 0, 'assets/sticker_background_summer_sky.jpg', 2160, 4680, 'Summer sky background', 'bundled'),
+                 (1002, 10, NULL, 0, 'assets/sticker_background_sakura_city.jpg', 2160, 4320, 'Sakura city background', 'bundled'),
+                 (1003, 11, NULL, 0, 'assets/sticker_background_tropical_island.jpg', 2160, 3845, 'Tropical island background', 'bundled')""",
         ),
     )
 }

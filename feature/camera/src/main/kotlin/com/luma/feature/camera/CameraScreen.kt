@@ -45,7 +45,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -95,6 +97,7 @@ import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.NewBadge
 import com.luma.core.designsystem.rememberGenieState
 import com.luma.core.image.EffectRenderer
+import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.camera.CapturePreferences
@@ -106,7 +109,6 @@ import com.luma.core.sensor.rememberAmbientLux
 import com.luma.core.sensor.rememberDeviceRotation
 import com.luma.core.sensor.rememberLevelCorrection
 import com.luma.core.sensor.rememberUprightRotation
-import com.luma.core.ui.R as UiR
 import com.luma.core.ui.camera.ArcCameraSelector
 import com.luma.core.ui.camera.ArcCenterY
 import com.luma.core.ui.localizedDescription
@@ -135,6 +137,25 @@ private const val DARK_LUX = 10f
 private const val BRIGHT_LUX = 25f
 private const val ZOOM_BAR_HIDE_MS = 1500L
 
+internal enum class RemoteAiCaptureGate { ALLOW, CONSENT_REQUIRED, UNAVAILABLE }
+
+private val remoteAiCameraKeys = setOf(
+    BuiltInCameraKey.AI_SUMMER_CARTOON,
+    BuiltInCameraKey.AI_SAKURA_CITY,
+    BuiltInCameraKey.AI_TROPICAL_ISLAND,
+)
+
+internal fun remoteAiCaptureGate(
+    cameraKey: String?,
+    imageModelAvailable: Boolean,
+    consentEnabled: Boolean,
+): RemoteAiCaptureGate = when {
+    cameraKey == null || cameraKey !in remoteAiCameraKeys -> RemoteAiCaptureGate.ALLOW
+    !imageModelAvailable -> RemoteAiCaptureGate.UNAVAILABLE
+    !consentEnabled -> RemoteAiCaptureGate.CONSENT_REQUIRED
+    else -> RemoteAiCaptureGate.ALLOW
+}
+
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -143,14 +164,12 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 /**
  * Home screen. The UI stays portrait while labels and icons turn with the phone. Shutter: tap to
- * shoot, double-tap to flip the lens, hold to record. [onCreateCamera] opens the custom-camera flow
- * from the dial's last slot.
+ * shoot, double-tap to flip the lens, hold to record.
  */
 @Composable
 fun CameraScreen(
     graph: LumaGraph,
     onOpenGallery: () -> Unit,
-    onCreateCamera: () -> Unit,
     preferences: CapturePreferences,
     onUpdatePreferences: ((CapturePreferences) -> CapturePreferences) -> Unit,
 ) {
@@ -161,6 +180,8 @@ fun CameraScreen(
     val cameras by vm.cameras.collectAsState()
     val selected by vm.selected.collectAsState()
     val badge by vm.badge.collectAsState()
+    val remoteAiConsent by graph.remoteAiConsent.collectAsState()
+    var showRemoteAiConsent by remember { mutableStateOf(false) }
 
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -209,7 +230,6 @@ fun CameraScreen(
     var labelVisible by remember { mutableStateOf(true) }
     val genie = rememberGenieState()
     var screenSize by remember { mutableStateOf(IntSize.Zero) }
-    val onAddSlot = cameras.isNotEmpty() && selected >= cameras.size
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val isRecording = recordingMs >= 0
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -388,11 +408,13 @@ fun CameraScreen(
     }
 
     fun onShutterTap() {
+        val aiCaptureGate = remoteAiCaptureGate(camera?.key, graph.remoteAiAvailable, remoteAiConsent)
         when {
             recording != null -> recording?.stop()
             countdown > 0 -> cancelCountdown()
-            onAddSlot -> onCreateCamera()
             !granted -> toast.show(ctx.getString(R.string.camera_permission_needed))
+            aiCaptureGate == RemoteAiCaptureGate.UNAVAILABLE -> toast.show(ctx.getString(R.string.camera_ai_unavailable))
+            aiCaptureGate == RemoteAiCaptureGate.CONSENT_REQUIRED -> showRemoteAiConsent = true
             camera != null && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) -> {
                 val seconds = preferences.timer.seconds
                 if (seconds == 0) captureSelected() else {
@@ -540,10 +562,10 @@ fun CameraScreen(
             // Name + hint: under the top bar in portrait, centred over the preview in landscape.
             val labelAlpha by animateFloatAsState(if (labelVisible && !isRecording) 1f else 0f, tween(500), label = "camLabel")
             val labelCamera = cameras.getOrNull(if (dragging) focusIndex else selected)
-            if (cameras.isNotEmpty()) {
+            if (labelCamera != null) {
                 CameraLabel(
-                    name = labelCamera?.localizedName() ?: stringResource(UiR.string.camera_add_name),
-                    description = if (labelCamera != null) labelCamera.localizedDescription() else stringResource(UiR.string.camera_add_desc),
+                    name = labelCamera.localizedName(),
+                    description = labelCamera.localizedDescription(),
                     rotation = upright,
                     modifier = Modifier
                         .align(if (landscape) Alignment.Center else Alignment.TopCenter)
@@ -577,7 +599,6 @@ fun CameraScreen(
                 onShutterDoubleTap = { cancelCountdown(); flipLens() },
                 onShutterLongPress = { cancelCountdown(); startRecording() },
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dialHeight),
-                showAddSlot = true,
                 iconRotation = upright,
             )
 
@@ -596,6 +617,28 @@ fun CameraScreen(
 
         if (settingsOpen) {
             CameraSettingsDialog(preferences, onUpdatePreferences) { settingsOpen = false }
+        }
+        if (showRemoteAiConsent) {
+            AlertDialog(
+                onDismissRequest = { showRemoteAiConsent = false },
+                title = { Text(stringResource(R.string.camera_remote_consent_title)) },
+                text = { Text(stringResource(R.string.camera_remote_consent_message)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                if (graph.updateRemoteAiConsent(true)) showRemoteAiConsent = false
+                                else toast.show(ctx.getString(R.string.camera_remote_consent_unavailable))
+                            }
+                        },
+                    ) { Text(stringResource(R.string.camera_remote_consent_accept)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRemoteAiConsent = false }) {
+                        Text(stringResource(R.string.camera_remote_consent_cancel))
+                    }
+                },
+            )
         }
     }
 }

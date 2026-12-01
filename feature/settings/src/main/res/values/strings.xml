@@ -9,4 +9,9 @@
     <string name="app_info_language_en">English</string>
     <string name="profile_title">Me</string>
     <string name="profile_local">Your space, on this device</string>
+    <string name="profile_ai_title">Online AI</string>
+    <string name="profile_ai_consent">Allow AI camera uploads</string>
+    <string name="profile_ai_description">AI camera photos and preset prompts are sent to the configured image model. You can turn this off anytime. Sticker cameras remain local.</string>
+    <string name="profile_ai_unavailable">No image model is configured in this build.</string>
+    <string name="profile_ai_save_failed">Could not save your online AI setting.</string>
 </resources>

@@ -15,11 +15,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,11 +37,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.os.LocaleListCompat
 import com.luma.core.designsystem.LocalBottomBarInset
 import com.luma.core.designsystem.LocalLumaPalette
+import com.luma.core.designsystem.LocalLumaToast
 import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.glass
+import com.luma.core.data.di.LumaGraph
+import kotlinx.coroutines.launch
 
 private enum class AppLanguage(val tag: String?, val label: Int) {
     SYSTEM(null, R.string.app_info_language_system),
@@ -45,9 +53,12 @@ private enum class AppLanguage(val tag: String?, val label: Int) {
 }
 
 @Composable
-fun ProfileScreen() {
+fun ProfileScreen(graph: LumaGraph) {
     val context = LocalContext.current
     val palette = LocalLumaPalette.current
+    val toast = LocalLumaToast.current
+    val scope = rememberCoroutineScope()
+    val remoteAiConsent by graph.remoteAiConsent.collectAsState()
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     val language = AppCompatDelegate.getApplicationLocales().get(0)?.language
     val current = AppLanguage.entries.firstOrNull { it.tag == language } ?: AppLanguage.SYSTEM
@@ -92,6 +103,32 @@ fun ProfileScreen() {
                     )
                 }
             }
+        }
+        Text(stringResource(R.string.profile_ai_title), style = LumaType.Caption, color = palette.mute, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+        Row(
+            Modifier.fillMaxWidth().glass(LumaShapes.Sheet).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(stringResource(R.string.profile_ai_consent), style = LumaType.Button.copy(fontSize = 14.sp), color = palette.ink)
+                Text(
+                    stringResource(if (graph.remoteAiAvailable) R.string.profile_ai_description else R.string.profile_ai_unavailable),
+                    style = LumaType.Caption,
+                    color = palette.mute,
+                )
+            }
+            Switch(
+                checked = remoteAiConsent,
+                enabled = graph.remoteAiAvailable || remoteAiConsent,
+                onCheckedChange = { enabled ->
+                    scope.launch {
+                        if (!graph.updateRemoteAiConsent(enabled)) {
+                            toast.show(context.getString(R.string.profile_ai_save_failed))
+                        }
+                    }
+                },
+                colors = SwitchDefaults.colors(checkedTrackColor = palette.accent, checkedThumbColor = androidx.compose.ui.graphics.Color.White),
+            )
         }
         Text(stringResource(R.string.app_info_title), style = LumaType.Caption, color = palette.mute, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         Column(

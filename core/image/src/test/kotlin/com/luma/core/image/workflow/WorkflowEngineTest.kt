@@ -322,4 +322,74 @@ class WorkflowEngineTest {
             }
         }
     }
+
+    @Test
+    fun stickerCoverFitsPresetCaptureSizesWithoutStretchingSubject() {
+        data class Capture(val width: Int, val height: Int, val backgroundWidth: Int, val backgroundHeight: Int)
+
+        listOf(
+            Capture(1280, 1792, 216, 468),
+            Capture(1080, 1440, 216, 384),
+        ).forEach { capture ->
+            val left = capture.width / 3
+            val right = capture.width * 2 / 3
+            val top = capture.height / 4
+            val bottom = capture.height * 3 / 4
+            val photo = Bitmap.createBitmap(capture.width, capture.height, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(BLUE)
+                Canvas(this).drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), Paint().apply { color = RED })
+            }
+            val mask = Bitmap.createBitmap(capture.width, capture.height, Bitmap.Config.ARGB_8888).apply {
+                Canvas(this).drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), Paint().apply { color = Color.WHITE })
+            }
+            val background = solidBitmap(capture.backgroundWidth, capture.backgroundHeight, GREEN)
+            val engine = WorkflowEngine(
+                SubjectSegmenter { mask },
+                AssetBitmaps { assetId, _ -> if (assetId == 10L) background else error("unexpected asset") },
+            )
+            val workflow = CameraWorkflow(
+                nodes = listOf(
+                    SubjectNode(id = "subject"),
+                    AssetNode(id = "background", assetId = 10L, fit = AssetFit.COVER),
+                    BlendNode(id = "output", inputs = listOf("background", "subject")),
+                ),
+                output = "output",
+            )
+
+            val result = engine.render(photo, workflow)
+
+            assertEquals(capture.width, result.width)
+            assertEquals(capture.height, result.height)
+            listOf(
+                result.getPixel(0, 0),
+                result.getPixel(capture.width - 1, 0),
+                result.getPixel(0, capture.height - 1),
+                result.getPixel(capture.width - 1, capture.height - 1),
+            ).forEach { assertEquals(GREEN, it) }
+
+            var minX = capture.width
+            var minY = capture.height
+            var maxX = -1
+            var maxY = -1
+            for (y in 0 until capture.height) {
+                for (x in 0 until capture.width) {
+                    if (result.getPixel(x, y) == RED) {
+                        minX = minOf(minX, x)
+                        minY = minOf(minY, y)
+                        maxX = maxOf(maxX, x)
+                        maxY = maxOf(maxY, y)
+                    }
+                }
+            }
+            assertEquals(left, minX)
+            assertEquals(top, minY)
+            assertEquals(right - 1, maxX)
+            assertEquals(bottom - 1, maxY)
+
+            result.recycle()
+            photo.recycle()
+            mask.recycle()
+            background.recycle()
+        }
+    }
 }

@@ -1,11 +1,10 @@
 package com.luma.core.creation.prompt
 
 import java.io.File
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private val KNOWN_PLACEHOLDERS = setOf("user_locale", "camera_name", "camera_description", "workflow_json")
+private val KNOWN_PLACEHOLDERS = setOf("camera_name", "camera_description", "workflow_json")
 
 private fun markdownFiles(dir: File): List<File> = dir.listFiles().orEmpty().flatMap {
     if (it.isDirectory) markdownFiles(it) else if (it.extension == "md") listOf(it) else emptyList()
@@ -24,24 +23,6 @@ class PromptFilesTest {
             val unknown = placeholders - KNOWN_PLACEHOLDERS
             assertTrue("${file.path} has unknown placeholders: $unknown", unknown.isEmpty())
         }
-    }
-
-    @Test
-    fun architectSystemRendersWithoutLeftovers() {
-        val rendered = prompts.architectSystem("zh-CN")
-
-        assertTrue(PromptTemplate.placeholders(rendered).isEmpty())
-        assertTrue(rendered.contains("zh-CN"))
-    }
-
-    @Test
-    fun architectSystemRequiresOneShotGenerationPromptEnvelope() {
-        val rendered = prompts.architectSystem("zh-CN")
-
-        assertTrue(rendered.contains("\"type\":\"final\""))
-        assertTrue(rendered.contains("\"generationPrompt\""))
-        assertFalse(rendered.contains("\"type\":\"question\""))
-        assertTrue(rendered.contains("Do not ask questions"))
     }
 
     @Test

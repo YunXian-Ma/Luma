@@ -11,5 +11,6 @@ android {
 }
 
 dependencies {
+    testImplementation(project(":core:image"))
     testImplementation(libs.robolectric)
 }

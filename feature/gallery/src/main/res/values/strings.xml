@@ -63,34 +63,4 @@
     <string name="album_save">Save</string>
     <string name="album_delete">Delete album</string>
 
-    <string name="create_camera_choice_title">Create a camera</string>
-    <string name="create_camera_choice_intro">Pick a style of camera to make.</string>
-    <string name="create_camera_choice_ai_title">AI creative camera</string>
-    <string name="create_camera_choice_ai_body">Describe a look. AI turns it into a reusable camera prompt, then creates the finished image when you shoot.</string>
-    <string name="create_camera_choice_sticker_title">Sticker camera</string>
-    <string name="create_camera_choice_sticker_body">Cut out the person locally, place them on a new background, and add transparent stickers.</string>
-
-    <string name="sticker_camera_title">Sticker camera</string>
-    <string name="sticker_camera_intro">Choose a background and optional transparent stickers. The person cutout and composition run on this device.</string>
-    <string name="sticker_camera_background_section">Background</string>
-    <string name="sticker_camera_beach">Sunny beach</string>
-    <string name="sticker_camera_ocean">Blue ocean</string>
-    <string name="sticker_camera_lake">Quiet lake</string>
-    <string name="sticker_camera_mountain">Mountain air</string>
-    <string name="sticker_camera_choose_background">Choose a background from Gallery</string>
-    <string name="sticker_camera_gallery_background">Gallery background</string>
-    <string name="sticker_camera_background_selected">Selected: %1$s</string>
-    <string name="sticker_camera_background_type">Background</string>
-    <string name="sticker_camera_overlay_section">Stickers (optional)</string>
-    <string name="sticker_camera_petals">Petals</string>
-    <string name="sticker_camera_sparkles">Sparkles</string>
-    <string name="sticker_camera_add_gallery_sticker">Add a transparent sticker from Gallery</string>
-    <string name="sticker_camera_gallery_sticker">Gallery sticker</string>
-    <string name="sticker_camera_overlay_type">Transparent overlay</string>
-    <string name="sticker_camera_transparency_hint">Gallery stickers need transparent pixels (for example, a PNG with a transparent background).</string>
-    <string name="sticker_camera_name">Camera name</string>
-    <string name="sticker_camera_name_hint">Up to %1$d characters</string>
-    <string name="sticker_camera_description">Local person cutout with a background and sticker composition.</string>
-    <string name="sticker_camera_save">Create sticker camera</string>
-    <string name="sticker_camera_done">Sticker camera created</string>
 </resources>

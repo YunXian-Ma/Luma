@@ -11,7 +11,7 @@ class RecreateRulesTest {
     private val cutout = camera(BuiltInCameraKey.CUTOUT, CameraKind.AI)
     private val grid = camera(BuiltInCameraKey.NINE_GRID, CameraKind.SPLIT)
     private val gif = camera(BuiltInCameraKey.GIF, CameraKind.GIF)
-    private val effect = camera("custom-1", CameraKind.EFFECT)
+    private val sticker = camera(BuiltInCameraKey.STICKER_SUMMER_SKY, CameraKind.AI)
 
     @Test
     fun stillImagesAcceptCutoutGridAndEffects() {
@@ -19,7 +19,7 @@ class RecreateRulesTest {
         assertTrue(RecreateRules.canRecreate(cutout, MediaKind.IMAGE))
         assertTrue(RecreateRules.canRecreate(grid, MediaKind.IMAGE))
         assertFalse(RecreateRules.canRecreate(gif, MediaKind.IMAGE))
-        assertTrue(RecreateRules.canRecreate(effect, MediaKind.IMAGE))
+        assertTrue(RecreateRules.canRecreate(sticker, MediaKind.IMAGE))
     }
 
     @Test
@@ -27,21 +27,39 @@ class RecreateRulesTest {
         assertTrue(RecreateRules.canRecreate(cutout, MediaKind.VIDEO))
         assertTrue(RecreateRules.canRecreate(grid, MediaKind.VIDEO))
         assertTrue(RecreateRules.canRecreate(gif, MediaKind.VIDEO))
-        assertFalse(RecreateRules.canRecreate(effect, MediaKind.VIDEO))
+        assertFalse(RecreateRules.canRecreate(sticker, MediaKind.VIDEO))
         assertFalse(RecreateRules.canRecreate(native, MediaKind.VIDEO))
     }
 
     @Test
     fun gifsCannotBeRecreated() {
-        listOf(native, cutout, grid, gif, effect).forEach { assertFalse(RecreateRules.canRecreate(it, MediaKind.GIF)) }
+        listOf(native, cutout, grid, gif, sticker).forEach { assertFalse(RecreateRules.canRecreate(it, MediaKind.GIF)) }
     }
 
     @Test
-    fun customAiCameraAcceptsImagesOnly() {
-        val customAi = camera("custom-ai-1", CameraKind.AI).copy(isUserCreated = true)
-        assertTrue(RecreateRules.canRecreate(customAi, MediaKind.IMAGE))
-        assertFalse(RecreateRules.canRecreate(customAi, MediaKind.VIDEO))
-        assertFalse(RecreateRules.canRecreate(customAi, MediaKind.GIF))
+    fun allBundledAiAndStickerPresetsAcceptImagesOnly() {
+        val aiPresets = listOf(
+            BuiltInCameraKey.AI_SUMMER_CARTOON,
+            BuiltInCameraKey.AI_SAKURA_CITY,
+            BuiltInCameraKey.AI_TROPICAL_ISLAND,
+        ).map { camera(it, CameraKind.AI) }
+        val stickerPresets = listOf(
+            BuiltInCameraKey.STICKER_SUMMER_SKY,
+            BuiltInCameraKey.STICKER_SAKURA_CITY,
+            BuiltInCameraKey.STICKER_TROPICAL_ISLAND,
+        ).map { camera(it, CameraKind.AI) }
+
+        (aiPresets + stickerPresets).forEach { preset ->
+            assertTrue("${preset.key} should support image sources", RecreateRules.canRecreate(preset, MediaKind.IMAGE))
+            assertFalse("${preset.key} should reject video sources", RecreateRules.canRecreate(preset, MediaKind.VIDEO))
+            assertFalse("${preset.key} should reject GIF sources", RecreateRules.canRecreate(preset, MediaKind.GIF))
+        }
+    }
+
+    @Test
+    fun userCreatedEffectCameraIsNotOffered() {
+        val customEffect = camera("custom-effect", CameraKind.EFFECT).copy(isUserCreated = true)
+        assertFalse(RecreateRules.canRecreate(customEffect, MediaKind.IMAGE))
     }
 
     @Test

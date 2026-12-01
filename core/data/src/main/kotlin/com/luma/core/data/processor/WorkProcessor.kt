@@ -28,11 +28,21 @@ import com.luma.core.model.work.WorkStatus
 import com.luma.core.model.work.WorkWithAssets
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.StoreDir
+import com.luma.core.workflow.CameraWorkflowMode
 import com.luma.core.workflow.parseWorkflow
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+
+private const val WORKFLOW_SOURCE_MAX_SIDE = 2048
+
+internal fun workflowSourceMaxSide(mode: CameraWorkflowMode, widthPx: Int?, heightPx: Int?): Int =
+    if (mode == CameraWorkflowMode.LOCAL_STICKER) {
+        maxOf(widthPx ?: Int.MAX_VALUE, heightPx ?: Int.MAX_VALUE)
+    } else {
+        WORKFLOW_SOURCE_MAX_SIDE
+    }
 
 /** Runs background creations and writes their status and outputs (into the work's set) through the DAO. */
 class WorkProcessor(
@@ -149,13 +159,13 @@ class WorkProcessor(
         return output(a, rel, MediaKind.IMAGE, "image/png")
     }
 
-    /** A custom camera's workflow rendered over its captured source, as a flat JPEG output. */
+    /** A camera preset's workflow rendered over its captured source, as a flat JPEG output. */
     private suspend fun workflowStill(a: Attempt): MediaAsset {
         val workflow = parseWorkflow(a.w.work.cameraConfigSnapshotJson) ?: fail(LumaError.WORKFLOW_INVALID)
         val p = LumaJson.decodeFromString(CutoutParams.serializer(), a.w.work.parametersJson)
         val source = a.w.inputs.firstOrNull { it.id == p.sourceAssetId } ?: a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
         workflowCaptureRenderer.requireAvailable(workflow)
-        val captured = still(source, 2048)
+        val captured = still(source, workflowSourceMaxSide(workflow.mode, source.widthPx, source.heightPx))
         var rendered: Bitmap? = null
         return try {
             val result = workflowCaptureRenderer.render(captured, workflow, a.w.work.cameraNameSnapshot.orEmpty())

@@ -13,7 +13,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import com.luma.core.model.camera.BuiltInCameraKey
@@ -55,7 +54,6 @@ internal fun CameraProfile.coverColors(
         }
     }
 }
-
 /** The glyph that stands for a camera: the four icons of docs/prototype/icons.png. */
 @DrawableRes
 internal fun CameraProfile.iconRes(
@@ -101,22 +99,5 @@ fun CameraCover(camera: CameraProfile, modifier: Modifier = Modifier, iconRotati
             colorFilter = ColorFilter.tint(Color.White),
             modifier = Modifier.fillMaxSize(0.5f).graphicsLayer { rotationZ = iconRotation },
         )
-    }
-}
-
-/** Dial slot that opens the custom-camera flow: a frosted plate with a white plus. */
-@Composable
-internal fun AddCover(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val u = size.minDimension
-        drawRect(Brush.linearGradient(listOf(Color(0xFF5B6B7A), Color(0xFF2B3742)), Offset.Zero, Offset(size.width, size.height)))
-        drawCircle(
-            Brush.radialGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent), Offset(u * 0.28f, u * 0.22f), u * 0.7f),
-            u * 0.7f, Offset(u * 0.28f, u * 0.22f),
-        )
-        val arm = u * 0.17f
-        val w = u * 0.07f
-        drawLine(Color.White, center + Offset(-arm, 0f), center + Offset(arm, 0f), w, StrokeCap.Round)
-        drawLine(Color.White, center + Offset(0f, -arm), center + Offset(0f, arm), w, StrokeCap.Round)
     }
 }

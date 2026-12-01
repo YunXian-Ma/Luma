@@ -60,34 +60,4 @@
     <string name="album_save">保存</string>
     <string name="album_delete">删除相册</string>
 
-    <string name="create_camera_choice_title">创建相机</string>
-    <string name="create_camera_choice_intro">选择一种相机类型开始制作。</string>
-    <string name="create_camera_choice_ai_title">AI 创意相机</string>
-    <string name="create_camera_choice_ai_body">描述你想要的效果，AI 会生成可复用的相机提示词，并在拍摄时生成最终照片。</string>
-    <string name="create_camera_choice_sticker_title">贴图相机</string>
-    <string name="create_camera_choice_sticker_body">在本机抠出人物、替换背景，并添加透明贴图素材。</string>
-
-    <string name="sticker_camera_title">贴图相机</string>
-    <string name="sticker_camera_intro">选择背景和可选贴图。人物抠图与合成均在本机完成。</string>
-    <string name="sticker_camera_background_section">背景</string>
-    <string name="sticker_camera_beach">晴日海滩</string>
-    <string name="sticker_camera_ocean">蔚蓝海洋</string>
-    <string name="sticker_camera_lake">静谧湖泊</string>
-    <string name="sticker_camera_mountain">清新山野</string>
-    <string name="sticker_camera_choose_background">从图库选择背景</string>
-    <string name="sticker_camera_gallery_background">图库背景</string>
-    <string name="sticker_camera_background_selected">已选择：%1$s</string>
-    <string name="sticker_camera_background_type">背景</string>
-    <string name="sticker_camera_overlay_section">贴图（可选）</string>
-    <string name="sticker_camera_petals">花瓣</string>
-    <string name="sticker_camera_sparkles">闪光</string>
-    <string name="sticker_camera_add_gallery_sticker">从图库添加透明贴图</string>
-    <string name="sticker_camera_gallery_sticker">图库贴图</string>
-    <string name="sticker_camera_overlay_type">透明前景贴图</string>
-    <string name="sticker_camera_transparency_hint">图库贴图需要包含透明像素，例如透明背景的 PNG 图片。</string>
-    <string name="sticker_camera_name">相机名称</string>
-    <string name="sticker_camera_name_hint">最多 %1$d 个字</string>
-    <string name="sticker_camera_description">本地抠出人物，并与背景和贴图合成。</string>
-    <string name="sticker_camera_save">创建贴图相机</string>
-    <string name="sticker_camera_done">贴图相机已创建</string>
 </resources>

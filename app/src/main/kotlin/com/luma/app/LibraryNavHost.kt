@@ -104,7 +104,6 @@ private enum class LibraryTab(val route: String, val label: Int, val icon: LumaI
 fun LibraryNavHost(
     app: LumaApplication,
     onBackToCamera: () -> Unit,
-    onCreateCamera: () -> Unit,
     onChrome: (lightStatusBar: Boolean, lightNavigationBar: Boolean) -> Unit,
 ) {
     val nav = rememberNavController()
@@ -144,7 +143,7 @@ fun LibraryNavHost(
                     )
                 }
                 composable(LibraryRoutes.CAMERAS) {
-                    CamerasScreen(graph = app, onCreateCamera = onCreateCamera)
+                    CamerasScreen(graph = app)
                 }
                 composable(LibraryRoutes.MOMENTS) {
                     MomentsScreen(
@@ -153,7 +152,7 @@ fun LibraryNavHost(
                     )
                 }
                 composable(LibraryRoutes.PROFILE) {
-                    ProfileScreen()
+                    ProfileScreen(graph = app)
                 }
                 composable(
                     LibraryRoutes.ALBUM,
@@ -181,7 +180,6 @@ fun LibraryNavHost(
                         graph = app,
                         setId = destination.arguments!!.getLong("id"),
                         onBack = { nav.popBackStack() },
-                        onCreateCamera = onCreateCamera,
                         initialAssetId = destination.arguments?.getString("assetId")?.toLongOrNull(),
                     )
                 }

@@ -1,6 +1,5 @@
 package com.luma.core.data.di
 
-import com.luma.core.data.creation.CameraCreation
 import com.luma.core.data.repository.AlbumRepository
 import com.luma.core.data.repository.AssetManager
 import com.luma.core.data.repository.CameraRepository
@@ -18,7 +17,6 @@ interface LumaGraph {
     val photoSets: PhotoSetRepository
     val albums: AlbumRepository
     val store: LumaFileStore
-    val creation: CameraCreation
     val assets: AssetManager
     val remoteAiAvailable: Boolean
     val remoteAiConsent: StateFlow<Boolean>

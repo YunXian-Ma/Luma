@@ -75,13 +75,15 @@ import com.luma.core.ui.R as UiR
 private const val HINTS = "luma_hints"
 private const val KEY_SWIPE_HINT = "set_swipe_up_seen"
 
-/** One photo set: swipe between items, fling up to delete, re-create with the dial, share top-right. */
+internal fun shouldShowPhotoSetDial(cameraCount: Int, initialSelectionPending: Boolean, initialAssetUnavailable: Boolean): Boolean =
+    cameraCount > 0 && !initialSelectionPending && !initialAssetUnavailable
+
+/** One photo set: swipe between items, fling up to delete, re-create with a compatible camera, share top-right. */
 @Composable
 fun PhotoSetScreen(
     graph: LumaGraph,
     setId: Long,
     onBack: () -> Unit,
-    onCreateCamera: () -> Unit,
     initialAssetId: Long? = null,
 ) {
     val vm: PhotoSetViewModel = viewModel(key = "set-$setId", factory = PhotoSetViewModel.Factory(graph, setId))
@@ -138,7 +140,9 @@ fun PhotoSetScreen(
     val dialCameras = remember(cameras, source?.kind) {
         source?.let { s -> cameras.filter { RecreateRules.canRecreate(it, s.kind) } }.orEmpty()
     }
-    LaunchedEffect(dialCameras.size) { dialIndex = dialIndex.coerceIn(0, dialCameras.size) }
+    LaunchedEffect(dialCameras.size) {
+        dialIndex = dialIndex.coerceIn(0, (dialCameras.size - 1).coerceAtLeast(0))
+    }
 
     val hints = remember { ctx.getSharedPreferences(HINTS, Context.MODE_PRIVATE) }
     val showSwipeHint = remember { !hints.getBoolean(KEY_SWIPE_HINT, false) }
@@ -231,7 +235,7 @@ fun PhotoSetScreen(
             }
         }
 
-        if (!initialSelectionPending && !initialAssetUnavailable) {
+        if (shouldShowPhotoSetDial(dialCameras.size, initialSelectionPending, initialAssetUnavailable)) {
             ArcCameraSelector(
                 cameras = dialCameras,
                 selectedIndex = dialIndex,
@@ -241,18 +245,15 @@ fun PhotoSetScreen(
                 onShutterTap = {
                     val cam = dialCameras.getOrNull(dialIndex)
                     val item = current
-                    when {
-                        cam == null -> onCreateCamera()
-                        item != null -> {
-                            // Set before the insert lands so the new item at the top is scrolled to.
-                            jumpToFirst = true
-                            vm.recreate(item, cam) { r ->
-                                when (r) {
-                                    is LumaResult.Ok -> toast.show(ctx.getString(R.string.set_recreating, cam.localizedName(ctx)))
-                                    is LumaResult.Err -> {
-                                        jumpToFirst = false
-                                        toast.show(r.error.localizedText(ctx))
-                                    }
+                    if (cam != null && item != null) {
+                        // Set before the insert lands so the new item at the top is scrolled to.
+                        jumpToFirst = true
+                        vm.recreate(item, cam) { r ->
+                            when (r) {
+                                is LumaResult.Ok -> toast.show(ctx.getString(R.string.set_recreating, cam.localizedName(ctx)))
+                                is LumaResult.Err -> {
+                                    jumpToFirst = false
+                                    toast.show(r.error.localizedText(ctx))
                                 }
                             }
                         }
@@ -260,7 +261,6 @@ fun PhotoSetScreen(
                 },
                 onShutterDoubleTap = {},
                 onShutterLongPress = {},
-                showAddSlot = true,
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dialHeight),
             )
         }

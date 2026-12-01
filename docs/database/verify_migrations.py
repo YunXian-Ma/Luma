@@ -14,13 +14,14 @@
 Run from the repository root: python docs/database/verify_migrations.py
 """
 import io
+import json
 import re
 import sqlite3
 import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 6
+CURRENT = 7
 
 
 def read(path):
@@ -72,6 +73,61 @@ fresh = sqlite3.connect(":memory:")
 fresh.executescript(read(f"{ROOT}/docs/database/schema.sql"))
 if fresh.execute("PRAGMA user_version").fetchone()[0] != CURRENT:
     fail(f"schema.sql must end at user_version {CURRENT}")
+camera_rows = {
+    row[1]: (row[0], row[2], row[3], row[4], row[5], row[6])
+    for row in fresh.execute(
+        "SELECT camera_profile_id, profile_key, profile_origin, camera_kind, config_json, is_enabled, is_unlocked "
+        "FROM camera_profile"
+    )
+}
+expected_camera_keys = {
+    "native", "cutout", "nine-grid", "gif",
+    "ai-summer-cartoon", "ai-sakura-city", "ai-tropical-island",
+    "sticker-summer-sky", "sticker-sakura-city", "sticker-tropical-island",
+}
+if set(camera_rows) != expected_camera_keys:
+    fail(f"fresh catalog profiles must be {sorted(expected_camera_keys)}, got {sorted(camera_rows)}")
+expected_profile_ids = {
+    "ai-summer-cartoon": 6,
+    "ai-sakura-city": 7,
+    "ai-tropical-island": 8,
+    "sticker-summer-sky": 9,
+    "sticker-sakura-city": 10,
+    "sticker-tropical-island": 11,
+}
+for key, expected_id in expected_profile_ids.items():
+    profile_id, origin, kind, config_json, enabled, unlocked = camera_rows[key]
+    if (profile_id, origin, kind, enabled, unlocked) != (expected_id, 0, 2, 0, 0):
+        fail(f"{key} must be a locked, unapplied built-in AI camera with id {expected_id}")
+    try:
+        workflow = json.loads(config_json)["workflow"]
+    except (ValueError, KeyError, TypeError):
+        fail(f"{key} must contain a valid workflow config")
+    if key.startswith("ai-"):
+        if workflow.get("mode") != "AI_CREATIVE" or not workflow.get("generationPrompt", "").strip():
+            fail(f"{key} must have AI_CREATIVE mode and a fixed non-blank prompt")
+    else:
+        if workflow.get("mode") != "LOCAL_STICKER":
+            fail(f"{key} must use a LOCAL_STICKER workflow")
+        background_ids = [
+            node["assetId"] for node in workflow.get("nodes", [])
+            if node.get("type") == "asset" and node.get("id") == "background"
+        ]
+        if background_ids != [{"sticker-summer-sky": 1001, "sticker-sakura-city": 1002, "sticker-tropical-island": 1003}[key]]:
+            fail(f"{key} must reference its bundled background asset")
+new_assets = fresh.execute(
+    "SELECT camera_asset_id, camera_profile_id, asset_kind, storage_path, width, height "
+    "FROM camera_asset ORDER BY camera_asset_id"
+).fetchall()
+expected_assets = [
+    (1001, 9, 0, "assets/sticker_background_summer_sky.jpg", 2160, 4680),
+    (1002, 10, 0, "assets/sticker_background_sakura_city.jpg", 2160, 4320),
+    (1003, 11, 0, "assets/sticker_background_tropical_island.jpg", 2160, 3845),
+]
+if new_assets != expected_assets:
+    fail(f"fresh catalog camera_asset rows must match bundled JPEGs: {new_assets}")
+if fresh.execute("SELECT COUNT(*) FROM camera_profile WHERE profile_origin = 1").fetchone()[0] != 0:
+    fail("fresh catalog must contain built-in cameras only")
 if fresh.execute("SELECT COUNT(*) FROM album").fetchone()[0] != 0:
     fail("a fresh database must not seed any album")
 if "style_key" in columns(fresh)["camera_profile"]:
@@ -160,7 +216,50 @@ old.execute(
     "VALUES ('custom-a', 1, 1, 'A', 1, 110)"
 )
 old.commit()
+migrate(old, 6)
+custom_a_id = old.execute("SELECT camera_profile_id FROM camera_profile WHERE profile_key = 'custom-a'").fetchone()[0]
+old.execute(
+    "INSERT INTO camera_asset (camera_asset_id, camera_profile_id, asset_kind, storage_path, width, height, description, adapter_key) "
+    "VALUES (900, ?, 0, 'assets/custom-a.png', 16, 16, 'old user asset', 'legacy')",
+    (custom_a_id,),
+)
+old.execute(
+    "INSERT INTO creative_work (creative_work_id, work_kind, status, camera_profile_id, created_at, photo_set_id) "
+    "VALUES (8, 1, 2, ?, 3000, 10)",
+    (custom_a_id,),
+)
+old.commit()
+old_media_count = old.execute("SELECT COUNT(*) FROM media_asset").fetchone()[0]
+old_set_count = old.execute("SELECT COUNT(*) FROM photo_set").fetchone()[0]
 migrate(old, CURRENT)
+if old.execute("SELECT COUNT(*) FROM camera_profile WHERE profile_origin = 1").fetchone()[0] != 0:
+    fail("v6-to-v7 must delete unshipped user-created cameras")
+if old.execute("SELECT COUNT(*) FROM camera_asset WHERE camera_asset_id = 900").fetchone()[0] != 0:
+    fail("v6-to-v7 must delete assets attached to unshipped user-created cameras")
+if old.execute("SELECT camera_profile_id FROM creative_work WHERE creative_work_id = 8").fetchone()[0] is not None:
+    fail("v6-to-v7 must unlink custom camera references from preserved work history")
+if old.execute("SELECT status FROM creative_work WHERE creative_work_id = 8").fetchone()[0] != 2:
+    fail("v6-to-v7 must preserve completed work history")
+if old.execute("SELECT COUNT(*) FROM media_asset").fetchone()[0] != old_media_count:
+    fail("v6-to-v7 must preserve all existing media")
+if old.execute("SELECT COUNT(*) FROM photo_set").fetchone()[0] != old_set_count:
+    fail("v6-to-v7 must preserve all existing photo sets")
+
+for conn, label in ((fresh, "fresh"), (old, "migrated")):
+    states = {
+        row[0]: (row[1], row[2])
+        for row in conn.execute("SELECT profile_key, is_enabled, is_unlocked FROM camera_profile")
+    }
+    for key in ("native", "cutout", "nine-grid", "gif"):
+        if states.get(key) != (1, 1):
+            fail(f"{label} catalog must preserve the existing {key} enabled/unlocked state")
+    for key in expected_profile_ids:
+        if states.get(key) != (0, 0):
+            fail(f"{label} catalog must seed {key} locked and unapplied")
+    if conn.execute(
+        "SELECT COUNT(*) FROM camera_asset WHERE camera_asset_id IN (1001, 1002, 1003)"
+    ).fetchone()[0] != 3:
+        fail(f"{label} catalog must contain all three bundled background assets")
 
 if one("SELECT COUNT(*) FROM album WHERE album_origin = 0") != 0:
     fail("official albums must be removed")
@@ -201,8 +300,6 @@ for join, where, args in shapes:
 if columns(old) != columns(fresh):
     fail(f"column mismatch:\nmigrated={columns(old)}\nfresh={columns(fresh)}")
 
-if one("SELECT COUNT(*) FROM camera_profile WHERE is_unlocked = 1") != one("SELECT COUNT(*) FROM camera_profile"):
-    fail("every camera must stay unlocked after the v5 step")
 for conn in (old, fresh):
     index = [r[2] for r in conn.execute("PRAGMA index_info(idx_camera_profile_display)")]
     if index != ["is_enabled", "sort_order", "camera_profile_id"]:
@@ -224,10 +321,6 @@ if not camera_cols or not enabled_query or not all_query:
 fresh.execute("UPDATE camera_profile SET is_unlocked = 0 WHERE profile_key = 'gif'")
 fresh.execute("UPDATE camera_profile SET is_enabled = 0 WHERE profile_key = 'cutout'")
 fresh.execute("UPDATE camera_profile SET sort_order = 5 WHERE profile_key = 'nine-grid'")
-fresh.execute(
-    "INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, base_camera_profile_id, sort_order) "
-    "VALUES ('custom-b', 1, 1, 'B', 1, 25)"
-)
 
 
 def camera_keys(template):
@@ -235,64 +328,14 @@ def camera_keys(template):
     return [r[1] for r in fresh.execute(sql).fetchall()]
 
 
-if camera_keys(enabled_query.group(1)) != ["nine-grid", "native", "custom-b"]:
+if camera_keys(enabled_query.group(1)) != ["nine-grid", "native"]:
     fail("the dial must list unlocked, applied cameras in the shared sort_order")
-if camera_keys(all_query.group(1)) != ["nine-grid", "native", "cutout", "custom-b", "gif"]:
-    fail("the manager must list every camera in the shared sort_order")
-
-# CameraDeleteSql, the statements CameraProfileDao.deleteCustom runs: unlink works, then delete
-# the camera. A built-in camera must stay untouched, and reusing its freed rowid must not pull
-# old works back onto the new camera.
-def fresh_one(sql, *args):
-    return fresh.execute(sql, args).fetchone()[0]
-
-
-delete_sql_src = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/dao/CameraDeleteSql.kt")
-unlink_works = re.search(r'UNLINK_WORKS = "([^"]+)"', delete_sql_src)
-delete_custom = re.search(r'DELETE_CUSTOM = "([^"]+)"', delete_sql_src)
-detach_assets = re.search(r'DETACH_ASSETS = "([^"]+)"', delete_sql_src)
-if not unlink_works or not delete_custom or not detach_assets:
-    fail("cannot find CameraDeleteSql constants in CameraDeleteSql.kt")
-fresh.execute(
-    "INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, base_camera_profile_id, sort_order) "
-    "VALUES ('custom-c', 1, 1, 'C', 1, 35)"
-)
-custom_c_id = fresh_one("SELECT last_insert_rowid()")
-fresh.executescript(
-    f"""
-    INSERT INTO creative_work (creative_work_id, work_kind, status, camera_profile_id, created_at) VALUES
-      (100, 0, 2, {custom_c_id}, 9000), (101, 0, 2, {custom_c_id}, 9100);
-    """
-)
-fresh.execute(
-    "INSERT INTO camera_asset (camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key) "
-    "VALUES (900, ?, 'draft-x', 0, 'assets/deleted-camera.png', 8, 8, 'bg', 'procedural')",
-    (custom_c_id,),
-)
-fresh.execute(detach_assets.group(1), (custom_c_id,))
-if fresh_one("SELECT COUNT(*) FROM camera_asset WHERE camera_asset_id = 900 AND camera_profile_id IS NULL AND draft_key IS NULL") != 1:
-    fail("DETACH_ASSETS must clear camera_profile_id and draft_key of the deleted camera's assets")
-fresh.execute("DELETE FROM camera_asset WHERE camera_asset_id = 900")
-fresh.execute(unlink_works.group(1), (custom_c_id,))
-if fresh_one("SELECT COUNT(*) FROM creative_work WHERE creative_work_id IN (100, 101) AND camera_profile_id IS NULL") != 2:
-    fail("UNLINK_WORKS must null out camera_profile_id on every work pointing at the deleted camera")
-fresh.execute(delete_custom.group(1), (custom_c_id,))
-if fresh_one("SELECT COUNT(*) FROM camera_profile WHERE camera_profile_id = ?", custom_c_id) != 0:
-    fail("DELETE_CUSTOM must remove the camera row")
-fresh.execute(
-    "INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, base_camera_profile_id, sort_order) "
-    "VALUES ('custom-d', 1, 1, 'D', 1, 36)"
-)
-custom_d_id = fresh_one("SELECT last_insert_rowid()")
-if custom_d_id != custom_c_id:
-    fail(f"this scenario expects the deleted camera's rowid ({custom_c_id}) to be reused, got {custom_d_id}")
-if fresh_one("SELECT COUNT(*) FROM creative_work WHERE creative_work_id IN (100, 101) AND camera_profile_id IS NOT NULL") != 0:
-    fail("a new camera reusing a deleted camera's rowid must not inherit its old works")
-if fresh.execute(delete_custom.group(1), (1,)).rowcount != 0:
-    fail("DELETE_CUSTOM must affect 0 rows for a built-in camera id")
-if fresh_one("SELECT COUNT(*) FROM camera_profile WHERE camera_profile_id = 1") != 1:
-    fail("a built-in camera must survive DELETE_CUSTOM")
-fresh.execute("DELETE FROM creative_work WHERE creative_work_id IN (100, 101)")
+if camera_keys(all_query.group(1)) != [
+    "nine-grid", "native", "cutout", "gif",
+    "ai-summer-cartoon", "ai-sakura-city", "ai-tropical-island",
+    "sticker-summer-sky", "sticker-sakura-city", "sticker-tropical-island",
+]:
+    fail("the manager must list every built-in camera in the shared sort_order")
 
 fresh.executescript("""
 INSERT INTO media_asset (media_asset_id, media_kind, origin_kind, storage_path, thumbnail_path, mime_type, captured_at, created_at) VALUES

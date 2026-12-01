@@ -48,29 +48,29 @@ CREATE INDEX idx_media_asset_kind_created
 CREATE INDEX idx_media_asset_set
   ON media_asset (photo_set_id);
 
--- camera_profile: built-in camera/effect presets and user-created camera profiles.
+-- camera_profile: built-in camera/effect presets.
 CREATE TABLE camera_profile (
   -- Stable local identifier for a camera profile.
   camera_profile_id INTEGER PRIMARY KEY,
-  -- App-level key such as native, cutout, or a generated custom key.
+  -- Stable app-level key for a bundled camera profile.
   profile_key TEXT NOT NULL UNIQUE,
-  -- Profile owner: 0=built-in; 1=user-created.
+  -- Profile origin: 0=built-in; 1=legacy custom retained only for v7 migration cleanup.
   profile_origin INTEGER NOT NULL DEFAULT 0 CHECK (profile_origin IN (0, 1)),
   -- Camera workflow: 0=standard photo; 1=parameter effect; 2=AI; 3=GIF; 4=image split; 5=video.
   camera_kind INTEGER NOT NULL CHECK (camera_kind IN (0, 1, 2, 3, 4, 5)),
-  -- Display name; the prototype limits user-created names to 18 characters.
+  -- Stored profile name, limited to 18 characters; current catalog labels are localized in the UI.
   name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 18),
   -- Short user-facing description of the camera result.
   description TEXT,
-  -- Base built-in profile for a user-created profile; null for built-in profiles.
+  -- Base built-in profile for a legacy custom profile; null for bundled profiles.
   base_camera_profile_id INTEGER,
-  -- Optional prompt for AI-based profiles.
+  -- Legacy prompt field; fixed AI prompts are stored in config_json.workflow.generationPrompt.
   prompt TEXT CHECK (prompt IS NULL OR length(prompt) <= 120),
   -- Variable effect configuration; stored as JSON text and validated by the application.
   config_json TEXT NOT NULL DEFAULT '{}',
   -- Optional app resource key or app-private relative path for the preview cover.
   preview_ref TEXT,
-  -- Display ordering within the camera selector, shared by built-in and user-created profiles.
+  -- Display ordering within the shared camera catalog.
   sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
   -- Applied flag: 0=hidden from the camera selector; 1=shown. Only unlocked profiles may be applied.
   is_enabled INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
@@ -80,7 +80,7 @@ CREATE TABLE camera_profile (
   updated_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
   -- Unlock flag: 0=locked behind the unlock flow; 1=unlocked.
   is_unlocked INTEGER NOT NULL DEFAULT 1 CHECK (is_unlocked IN (0, 1)),
-  -- User-created profiles must retain the built-in profile they were based on.
+  -- Legacy custom profiles retain the built-in profile they were based on.
   CHECK (
     (profile_origin = 0 AND base_camera_profile_id IS NULL)
     OR (profile_origin = 1 AND base_camera_profile_id IS NOT NULL)
@@ -90,7 +90,7 @@ CREATE TABLE camera_profile (
 -- Camera selector: applied profiles in their configured order.
 CREATE INDEX idx_camera_profile_display
   ON camera_profile (is_enabled, sort_order, camera_profile_id);
--- Locate user-created profiles derived from a given built-in profile.
+-- Locate legacy custom profiles derived from a given built-in profile.
 CREATE INDEX idx_camera_profile_base
   ON camera_profile (base_camera_profile_id);
 
@@ -219,35 +219,34 @@ CREATE TABLE album_photo_set (
 CREATE UNIQUE INDEX idx_album_photo_set_one
   ON album_photo_set (photo_set_id);
 
--- camera_asset: AI-generated backgrounds/decorations/glow textures made while designing a camera.
--- Belongs to a draft (draft_key) until the camera is saved, then belongs to that camera instead.
+-- camera_asset: packaged camera materials and legacy custom-camera assets.
 CREATE TABLE camera_asset (
-  -- Stable local identifier for one generated asset.
+  -- Stable local identifier for one camera material.
   camera_asset_id INTEGER PRIMARY KEY,
-  -- Camera the asset is attached to once its draft is saved; null while still a draft asset.
+  -- Camera the asset is attached to; null only for legacy draft or detached rows.
   camera_profile_id INTEGER,
-  -- Draft session that generated this asset; null once detached from its camera (e.g. on delete).
+  -- Legacy draft session key; new bundled materials do not use drafts.
   draft_key TEXT,
   -- Asset kind: 0=background; 1=decoration; 2=glow_texture.
   asset_kind INTEGER NOT NULL CHECK (asset_kind IN (0, 1, 2)),
-  -- App-private relative path to the generated PNG.
+  -- App-private relative path to a bundled or legacy asset file.
   storage_path TEXT NOT NULL UNIQUE,
-  -- Pixel width of the generated asset.
+  -- Pixel width of the stored asset.
   width INTEGER NOT NULL,
-  -- Pixel height of the generated asset.
+  -- Pixel height of the stored asset.
   height INTEGER NOT NULL,
-  -- Description the asset was generated from, shown back to the architect/user.
+  -- Short material description.
   description TEXT NOT NULL,
-  -- Key of the adapter (mock or model) that produced this asset.
+  -- Source key such as bundled.
   adapter_key TEXT NOT NULL,
   -- Asset creation time in UTC epoch milliseconds.
   created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
 ) STRICT;
 
--- Assets of a camera (shown in the architect/manage-camera asset list).
+-- Materials attached to a camera profile.
 CREATE INDEX idx_camera_asset_camera
   ON camera_asset (camera_profile_id);
--- Assets of a draft not yet attached to a saved camera.
+-- Legacy draft assets not yet attached to a camera.
 CREATE INDEX idx_camera_asset_draft
   ON camera_asset (draft_key);
 
@@ -292,16 +291,41 @@ BEGIN
    WHERE creative_work_id = NEW.creative_work_id;
 END;
 
--- Built-in profiles: native photo, portrait cutout (on-device ML), nine-grid split and GIF.
+-- Built-in profiles: native, cutout, nine-grid, GIF, fixed-prompt AI, and local sticker cameras.
 INSERT INTO camera_profile (
   camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
-  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled
+  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked
 ) VALUES
-  (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL, NULL, '{}', NULL, 10, 1),
-  (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL, '{"preset":"cutout"}', NULL, 20, 1),
-  (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 30, 1),
-  (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 40, 1);
+  (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL, NULL, '{}', NULL, 10, 1, 1),
+  (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL, '{"preset":"cutout"}', NULL, 20, 1, 1),
+  (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 30, 1, 1),
+  (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 40, 1, 1),
+  (6, 'ai-summer-cartoon', 0, 2, 'AI 夏日卡通', '将人像创作成明亮的夏日插画', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":"Create an original polished summer-cartoon portrait from the captured photo. Preserve the subject identity, face, hairstyle, body shape, pose, and clothing. Transform only the scene into a bright illustrated summer sky with soft clouds, warm sun, distant palms, and a subtle shoreline. Fill the full canvas edge to edge and preserve the captured aspect ratio. Do not add a second person, borders, or blank areas."}}',
+   NULL, 50, 0, 0),
+  (7, 'ai-sakura-city', 0, 2, 'AI 樱花城市', '将人像创作成春日樱花城市写真', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":"Create an original spring sakura-city portrait from the captured photo. Preserve the subject identity, face, hairstyle, body shape, pose, and clothing. Transform only the scene into a graceful city street with blooming cherry trees, soft petals, and gentle spring light. Fill the full canvas edge to edge and preserve the captured aspect ratio. Do not add a second person, borders, or blank areas."}}',
+   NULL, 60, 0, 0),
+  (8, 'ai-tropical-island', 0, 2, 'AI 热带海岛', '将人像创作成温暖的海岛写真', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":"Create an original tropical-island portrait from the captured photo. Preserve the subject identity, face, hairstyle, body shape, pose, and clothing. Transform only the scene into a sunlit island with palms, turquoise water, and warm coastal light. Fill the full canvas edge to edge and preserve the captured aspect ratio. Do not add a second person, borders, or blank areas."}}',
+   NULL, 70, 0, 0),
+  (9, 'sticker-summer-sky', 0, 2, '夏日天空贴图', '本机抠出人像并合成夏日天空背景', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1001,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
+   NULL, 80, 0, 0),
+  (10, 'sticker-sakura-city', 0, 2, '樱花城市贴图', '本机抠出人像并合成樱花城市背景', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1002,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
+   NULL, 90, 0, 0),
+  (11, 'sticker-tropical-island', 0, 2, '热带海岛贴图', '本机抠出人像并合成海岛背景', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1003,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
+   NULL, 100, 0, 0);
 
-PRAGMA user_version = 6;
+INSERT INTO camera_asset (
+  camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
+) VALUES
+  (1001, 9, NULL, 0, 'assets/sticker_background_summer_sky.jpg', 2160, 4680, 'Summer sky background', 'bundled'),
+  (1002, 10, NULL, 0, 'assets/sticker_background_sakura_city.jpg', 2160, 4320, 'Sakura city background', 'bundled'),
+  (1003, 11, NULL, 0, 'assets/sticker_background_tropical_island.jpg', 2160, 3845, 'Tropical island background', 'bundled');
+
+PRAGMA user_version = 7;
 
 COMMIT;

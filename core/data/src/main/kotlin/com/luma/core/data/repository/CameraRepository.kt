@@ -17,6 +17,4 @@ class CameraRepository(private val dao: CameraProfileDao) {
     suspend fun unlock(id: Long): LumaResult<Unit> = runLuma { dao.unlock(id) }
 
     suspend fun reorder(orderedIds: List<Long>): LumaResult<Unit> = runLuma { dao.reorder(orderedIds) }
-
-    suspend fun deleteCustom(profile: CameraProfile): LumaResult<Unit> = runLuma { dao.deleteCustom(profile.id) }
 }

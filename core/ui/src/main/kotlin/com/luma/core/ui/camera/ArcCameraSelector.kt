@@ -53,8 +53,6 @@ import com.luma.core.designsystem.LumaDims
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.model.camera.CameraProfile
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import com.luma.core.ui.R
 import com.luma.core.ui.localizedName
 import kotlin.math.abs
 import kotlin.math.cos
@@ -96,7 +94,6 @@ fun ArcCameraSelector(
     onShutterDoubleTap: () -> Unit,
     onShutterLongPress: () -> Unit,
     modifier: Modifier = Modifier,
-    showAddSlot: Boolean = false,
     iconRotation: Float = 0f,
 ) {
     var pos by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
@@ -108,7 +105,7 @@ fun ArcCameraSelector(
     val currentTap by rememberUpdatedState(onShutterTap)
     val currentDoubleTap by rememberUpdatedState(onShutterDoubleTap)
     val currentLong by rememberUpdatedState(onShutterLongPress)
-    val slotCount = cameras.size + if (showAddSlot) 1 else 0
+    val slotCount = cameras.size
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
     LaunchedEffect(selectedIndex, dragging) {
@@ -216,8 +213,8 @@ fun ArcCameraSelector(
         for (i in 0 until slotCount) {
             val d = i - pos
             if (abs(d) > 4.5f) continue
-            val cam = cameras.getOrNull(i)
-            key(cam?.id ?: Long.MIN_VALUE) {
+            val cam = cameras.getOrNull(i) ?: continue
+            key(cam.id) {
                 ArcItem(
                     camera = cam,
                     d = d,
@@ -232,13 +229,13 @@ fun ArcCameraSelector(
 }
 
 @Composable
-private fun ArcItem(camera: CameraProfile?, d: Float, radiusPx: Float, recording: Boolean, iconRotation: Float, modifier: Modifier) {
+private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording: Boolean, iconRotation: Float, modifier: Modifier) {
     val ad = min(abs(d), 3f)
     val active = abs(d) < 0.5f
     val t by animateFloatAsState(if (active) 1f else 0f, tween(300), label = "arcActive")
     val a = Math.toRadians((d * STEP_DEG).toDouble())
     val outer = lerp(LumaDims.ArcItem, LumaDims.ArcActiveOuter, t)
-    val label = camera?.localizedName() ?: stringResource(R.string.camera_add_name)
+    val label = camera.localizedName()
 
     Box(
         modifier
@@ -264,9 +261,9 @@ private fun ArcItem(camera: CameraProfile?, d: Float, radiusPx: Float, recording
                 .background(lerp(LumaColors.CamItemBg, LumaColors.ActiveRingGlass, t))
                 .border(1.dp, lerp(LumaColors.CamBorder, Color.White.copy(alpha = 0.54f), t), LumaShapes.Circle),
         ) {
-            if (camera != null) CameraCover(camera, Modifier.size(outer).alpha(1f - t), iconRotation) else AddCover(Modifier.size(outer))
+            CameraCover(camera, Modifier.size(outer).alpha(1f - t), iconRotation)
         }
-        if (camera != null && t > 0.01f) ShutterFace(camera, recording = recording, iconRotation = iconRotation, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
+        if (t > 0.01f) ShutterFace(camera, recording = recording, iconRotation = iconRotation, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
     }
 }
 

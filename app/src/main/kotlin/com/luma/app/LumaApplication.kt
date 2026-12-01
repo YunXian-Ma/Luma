@@ -7,17 +7,11 @@ import coil3.SingletonImageLoader
 import com.luma.core.creation.prompt.AssetPromptSource
 import com.luma.core.creation.prompt.Prompts
 import com.luma.core.creation.provider.ModelEndpointSettings
-import com.luma.core.creation.provider.OpenAiCompatibleChatClient
 import com.luma.core.creation.provider.InlineReferenceImageClient
-import com.luma.core.creation.remote.ConsentAwareCameraArchitect
-import com.luma.core.creation.remote.LocalReferenceImageDataSource
-import com.luma.core.creation.remote.RemoteCameraArchitect
-import com.luma.core.data.creation.CameraCreation
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.data.processor.WorkProcessor
 import com.luma.core.data.repository.AlbumRepository
 import com.luma.core.data.repository.AssetManager
-import com.luma.core.data.repository.CameraCreationRepository
 import com.luma.core.data.repository.CameraRepository
 import com.luma.core.data.repository.MediaRepository
 import com.luma.core.data.repository.PhotoSetRepository
@@ -47,14 +41,11 @@ import kotlinx.coroutines.launch
 class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val preferences by lazy { LumaPreferences(this) }
-    private val textEndpoint by lazy {
-        ModelEndpointSettings(BuildConfig.AI_TEXT_BASE_URL, BuildConfig.AI_TEXT_API_KEY, BuildConfig.AI_TEXT_MODEL)
-    }
     private val imageEndpoint by lazy {
         ModelEndpointSettings(BuildConfig.AI_IMAGE_BASE_URL, BuildConfig.AI_IMAGE_API_KEY, BuildConfig.AI_IMAGE_MODEL)
     }
     override val remoteAiAvailable: Boolean
-        get() = textEndpoint.isConfigured && imageEndpoint.isConfigured
+        get() = imageEndpoint.isConfigured
     override val remoteAiConsent
         get() = preferences.remoteAiConsent
 
@@ -70,8 +61,6 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         private set
     override lateinit var albums: AlbumRepository
         private set
-    override lateinit var creation: CameraCreation
-        private set
     override lateinit var assets: AssetManager
         private set
 
@@ -84,6 +73,7 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         super.onCreate()
         val db = LumaDatabase.open(this)
         store = LumaFileStore(this)
+        BundledCameraAssetInstaller(this, store).install()
         val mediaDao = MediaAssetDao(db)
         val workDao = CreativeWorkDao(db)
         val setDao = PhotoSetDao(db)
@@ -98,14 +88,7 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
 
         val prompts = Prompts(AssetPromptSource(this))
         val remoteConsentEnabled = { remoteAiAvailable && preferences.remoteAiConsent.value }
-        val remoteTextClient = if (remoteAiAvailable) OpenAiCompatibleChatClient(textEndpoint) else null
         val remoteImageClient = if (remoteAiAvailable) InlineReferenceImageClient(imageEndpoint) else null
-        val architect = ConsentAwareCameraArchitect(
-            remote = remoteTextClient?.let { RemoteCameraArchitect(it, prompts, LocalReferenceImageDataSource(store)) },
-            remoteConsentEnabled = remoteConsentEnabled,
-        )
-        val creationRepository = CameraCreationRepository(cameraDao, assetDao)
-        creation = CameraCreation(architect, assets, creationRepository, { segmenter -> WorkflowEngine(segmenter, assets) }, media)
 
         val finalRenderer = remoteImageClient?.let { imageClient ->
             val encoder = LocalWorkflowImageEncoder(assets)

@@ -17,17 +17,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.luma.core.designsystem.LocalLumaToast
 import com.luma.feature.camera.CameraScreen
-import com.luma.feature.camera.create.CreateAiCameraScreen
-import com.luma.feature.gallery.CameraCreationChoiceScreen
-import com.luma.feature.gallery.CreateCameraScreen
 import kotlinx.coroutines.launch
 
 private object Routes {
     const val CAMERA = "camera"
     const val LIBRARY = "library"
-    const val CREATE_CAMERA = "create-camera"
-    const val CREATE_CAMERA_AI = "create-camera-ai"
-    const val CREATE_CAMERA_STICKER = "create-camera-sticker"
 }
 
 /** The outer navigation keeps the camera independent from the library's tab and detail stack. */
@@ -58,7 +52,6 @@ fun LumaNavHost(app: LumaApplication, onChrome: (lightStatusBar: Boolean, lightN
                 CameraScreen(
                     graph = app,
                     onOpenGallery = { nav.navigate(Routes.LIBRARY) },
-                    onCreateCamera = { nav.navigate(Routes.CREATE_CAMERA) },
                     preferences = preferences,
                     onUpdatePreferences = { update ->
                         scope.launch {
@@ -73,29 +66,7 @@ fun LumaNavHost(app: LumaApplication, onChrome: (lightStatusBar: Boolean, lightN
                     onBackToCamera = {
                         if (!nav.popBackStack()) nav.navigate(Routes.CAMERA) { launchSingleTop = true }
                     },
-                    onCreateCamera = { nav.navigate(Routes.CREATE_CAMERA) },
                     onChrome = onChrome,
-                )
-            }
-            composable(Routes.CREATE_CAMERA) {
-                CameraCreationChoiceScreen(
-                    onBack = { nav.popBackStack() },
-                    onCreateAi = { nav.navigate(Routes.CREATE_CAMERA_AI) },
-                    onCreateSticker = { nav.navigate(Routes.CREATE_CAMERA_STICKER) },
-                )
-            }
-            composable(Routes.CREATE_CAMERA_AI) {
-                CreateAiCameraScreen(
-                    app,
-                    onBack = { nav.popBackStack() },
-                    onCreated = { nav.popBackStack(Routes.CREATE_CAMERA, inclusive = true) },
-                )
-            }
-            composable(Routes.CREATE_CAMERA_STICKER) {
-                CreateCameraScreen(
-                    app,
-                    onBack = { nav.popBackStack() },
-                    onCreated = { nav.popBackStack(Routes.CREATE_CAMERA, inclusive = true) },
                 )
             }
         }

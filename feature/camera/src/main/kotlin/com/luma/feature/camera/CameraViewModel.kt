@@ -20,6 +20,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+internal fun clampCameraSelectionIndex(index: Int, cameraCount: Int): Int =
+    index.coerceIn(0, (cameraCount - 1).coerceAtLeast(0))
+
 class CameraViewModel(private val graph: LumaGraph) : ViewModel() {
     val cameras: StateFlow<List<CameraProfile>> =
         graph.cameras.observeEnabled().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -35,13 +38,13 @@ class CameraViewModel(private val graph: LumaGraph) : ViewModel() {
         viewModelScope.launch {
             cameras.collect { list ->
                 val index = selectedId?.let { id -> list.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
-                _selected.value = index ?: _selected.value.coerceIn(0, list.size)
+                _selected.value = index ?: clampCameraSelectionIndex(_selected.value, list.size)
             }
         }
     }
 
     fun select(index: Int) {
-        _selected.value = index.coerceIn(0, cameras.value.size)
+        _selected.value = clampCameraSelectionIndex(index, cameras.value.size)
         selectedId = cameras.value.getOrNull(_selected.value)?.id
     }
 
