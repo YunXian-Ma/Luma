@@ -111,6 +111,7 @@ import com.luma.core.sensor.rememberLevelCorrection
 import com.luma.core.sensor.rememberUprightRotation
 import com.luma.core.ui.camera.ArcCameraSelector
 import com.luma.core.ui.camera.ArcCenterY
+import com.luma.core.ui.camera.CameraLabel
 import com.luma.core.ui.localizedDescription
 import com.luma.core.ui.localizedName
 import com.luma.core.workflow.previewPlan
@@ -181,6 +182,7 @@ fun CameraScreen(
     val selected by vm.selected.collectAsState()
     val badge by vm.badge.collectAsState()
     val remoteAiConsent by graph.remoteAiConsent.collectAsState()
+    val imageModelSettings by graph.imageModelSettings.collectAsState()
     var showRemoteAiConsent by remember { mutableStateOf(false) }
 
     var granted by remember {
@@ -408,7 +410,7 @@ fun CameraScreen(
     }
 
     fun onShutterTap() {
-        val aiCaptureGate = remoteAiCaptureGate(camera?.key, graph.remoteAiAvailable, remoteAiConsent)
+        val aiCaptureGate = remoteAiCaptureGate(camera?.key, imageModelSettings.isConfigured, remoteAiConsent)
         when {
             recording != null -> recording?.stop()
             countdown > 0 -> cancelCountdown()

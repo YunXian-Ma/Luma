@@ -1,5 +1,6 @@
 package com.luma.core.data.di
 
+import com.luma.core.creation.provider.ModelEndpointSettings
 import com.luma.core.data.repository.AlbumRepository
 import com.luma.core.data.repository.AssetManager
 import com.luma.core.data.repository.CameraRepository
@@ -20,6 +21,8 @@ interface LumaGraph {
     val assets: AssetManager
     val remoteAiAvailable: Boolean
     val remoteAiConsent: StateFlow<Boolean>
+    val imageModelSettings: StateFlow<ModelEndpointSettings>
 
     suspend fun updateRemoteAiConsent(enabled: Boolean): Boolean
+    suspend fun updateImageModelSettings(settings: ModelEndpointSettings): Boolean
 }

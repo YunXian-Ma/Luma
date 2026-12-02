@@ -11,7 +11,17 @@
     <string name="profile_local">只在本机的个人空间</string>
     <string name="profile_ai_title">在线 AI</string>
     <string name="profile_ai_consent">允许 AI 相机上传照片</string>
-    <string name="profile_ai_description">AI 相机的照片和预置提示词会发送给已配置的生图模型。你可以随时关闭；贴图相机仍只在本机处理。</string>
-    <string name="profile_ai_unavailable">当前版本未配置生图模型。</string>
+    <string name="profile_ai_description">仅在此开关开启时，AI 相机的照片和预置提示词才会发送到已配置的生图模型。修改模型配置后需要重新授权；贴图相机仍只在本机处理。</string>
+    <string name="profile_ai_unavailable">请先在下方配置生图模型。</string>
     <string name="profile_ai_save_failed">无法保存在线 AI 设置。</string>
+    <string name="profile_model_title">生图模型设置</string>
+    <string name="profile_model_endpoint_hint">填写 HTTPS 的 OpenAI 兼容 Base URL，应用会在末尾请求 /images/generations。</string>
+    <string name="profile_model_base_url">Base URL</string>
+    <string name="profile_model_base_url_hint">https://api.example.com/v1</string>
+    <string name="profile_model_api_key">API Key</string>
+    <string name="profile_model_name">模型名称</string>
+    <string name="profile_model_invalid">请输入有效的 HTTPS Base URL、API Key 和模型名称；清空全部字段可移除配置。</string>
+    <string name="profile_model_save">保存模型设置</string>
+    <string name="profile_model_saved">生图模型设置已保存。</string>
+    <string name="profile_model_save_failed">无法保存生图模型设置。</string>
 </resources>

@@ -8,6 +8,7 @@ import com.luma.core.creation.prompt.AssetPromptSource
 import com.luma.core.creation.prompt.Prompts
 import com.luma.core.creation.provider.ModelEndpointSettings
 import com.luma.core.creation.provider.InlineReferenceImageClient
+import com.luma.core.creation.provider.SettingsBackedImageModelClient
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.data.processor.WorkProcessor
 import com.luma.core.data.repository.AlbumRepository
@@ -41,13 +42,12 @@ import kotlinx.coroutines.launch
 class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val preferences by lazy { LumaPreferences(this) }
-    private val imageEndpoint by lazy {
-        ModelEndpointSettings(BuildConfig.AI_IMAGE_BASE_URL, BuildConfig.AI_IMAGE_API_KEY, BuildConfig.AI_IMAGE_MODEL)
-    }
     override val remoteAiAvailable: Boolean
-        get() = imageEndpoint.isConfigured
+        get() = preferences.imageModelSettings.value.isConfigured
     override val remoteAiConsent
         get() = preferences.remoteAiConsent
+    override val imageModelSettings
+        get() = preferences.imageModelSettings
 
     override lateinit var store: LumaFileStore
         private set
@@ -69,6 +69,9 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         return preferences.updateRemoteAiConsent(enabled)
     }
 
+    override suspend fun updateImageModelSettings(settings: ModelEndpointSettings): Boolean =
+        preferences.updateImageModelSettings(settings)
+
     override fun onCreate() {
         super.onCreate()
         val db = LumaDatabase.open(this)
@@ -88,12 +91,15 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
 
         val prompts = Prompts(AssetPromptSource(this))
         val remoteConsentEnabled = { remoteAiAvailable && preferences.remoteAiConsent.value }
-        val remoteImageClient = if (remoteAiAvailable) InlineReferenceImageClient(imageEndpoint) else null
-
-        val finalRenderer = remoteImageClient?.let { imageClient ->
-            val encoder = LocalWorkflowImageEncoder(assets)
-            RemoteWorkflowImageRenderer(imageClient, prompts, encoder, encoder)
-        }
+        val imageClient = SettingsBackedImageModelClient(
+            currentSettings = {
+                preferences.imageModelSettings.value.takeIf { preferences.remoteAiConsent.value }
+                    ?: ModelEndpointSettings("", "", "")
+            },
+            clientFactory = ::InlineReferenceImageClient,
+        )
+        val encoder = LocalWorkflowImageEncoder(assets)
+        val finalRenderer = RemoteWorkflowImageRenderer(imageClient, prompts, encoder, encoder)
         val subjectSegmenter = MediaPipeSubjectSegmenter(
             this,
             MediaPipeSubjectSegmenter.MODEL_ASSET_PATH,

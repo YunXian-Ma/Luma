@@ -18,7 +18,7 @@ Luma 以手机相机为唯一默认入口，结合本地图像处理、移动传
 - **时刻**：原图按年份、周末和连续拍摄形成图集，点开后可浏览该图集的照片；不推断地点、人物或语义事件。照片切换不增加声音功能。
 - **我的**：提供语言、版本、隐私说明和在线 AI 授权开关，可随时撤销生图授权。界面使用单一清爽配色（薄荷青强调色）和轻微毛玻璃卡片，底栏是悬浮的玻璃胶囊，不提供主题切换，也不使用贴纸装饰；相机轮盘封面是各自配色的柔和渐变圆底加白色简约图标（来自 `docs/prototype/icons.png`：相机、人像取景、九宫格、GIF 相机），横屏拍摄时图标随手机方向转正。
 - **相机设置**：右上角齿轮可选照片比例、参考线、水平仪与 3 秒／10 秒倒计时。
-- **隐私与本地优先**：不含账号、信息流和遥测上报；在线 AI 默认关闭，首次使用 AI 相机时会先请求授权。获准后，拍摄照片和所选预置的固定提示词才会发送给已配置的生图模型；“我的”页可随时撤销授权。贴图相机、内置相机效果、GIF 与图库处理均在设备上完成。原始媒体仍保存在应用私有存储，模型输出为衍生文件。Release 构建不含模型密钥且不含网络权限。
+- **隐私与本地优先**：不含账号、信息流和遥测上报；在线 AI 默认关闭，首次使用 AI 相机时会先请求授权。获准后，拍摄照片和所选预置的固定提示词才会发送给已配置的生图模型；“我的”页可随时撤销授权。贴图相机、内置相机效果、GIF 与图库处理均在设备上完成。原始媒体仍保存在应用私有存储，模型输出为衍生文件。Release 包含普通的 `INTERNET` 权限以支持用户配置的生图服务，但 APK 不内置 API 密钥，未授权时不会发送 AI 请求。
 
 应用禁用系统备份；贴图相机使用随 APK 打包的 MediaPipe SelfieMulticlass 模型，在设备上本地分割，不运行时下载模型或上传图像。构建检查会验证合并后的 Manifest：仅 Debug 可有网络权限，Release、短信和安装应用权限均禁止，并验证备份关闭；可单独运行 `.\gradlew.bat :app:verifyDebugPrivacy :app:verifyReleasePrivacy`。这些检查不代表厂商安全扫描一定通过；发现告警时应核对具体 APK、签名和检测详情，不能直接认定为误报。主动分享使用 Android 分享面板，接收应用的联网行为不由 Luma 控制。
 
@@ -39,10 +39,10 @@ Luma 以手机相机为唯一默认入口，结合本地图像处理、移动传
 | **端侧 AI** | MediaPipe Tasks Vision 1.2.3 + 打包的 SelfieMulticlass `selfie_multiclass_256x256.tflite`（Apache-2.0）；离线推理，不运行时下载模型 | [MediaPipe 源码](https://github.com/google-ai-edge/mediapipe)、[Image Segmenter Android 指南](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter/android)、[模型卡与许可](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass) |
 | **本地存储与数据库** | AndroidX SQLite Bundled 2.6.2（SQLite 3.37+ `STRICT` 表 + `WAL` 模式） | [AndroidX SQLite 封装](https://github.com/androidx/androidx)、[SQLite 源码](https://github.com/sqlite/sqlite) |
 | **后台任务** | AndroidX WorkManager 2.12.0 | [AndroidX 源码仓库](https://github.com/androidx/androidx) |
-| **在线模型 API** | Ktor 3.6.2（供应商无关 `ImageModelClient` adapter 与 MockEngine 测试） | [Ktor](https://github.com/ktorio/ktor) |
+| **在线模型 API** | Ktor 3.6.2（供应商无关 `ImageModelClient`；“我的”页可配置 OpenAI 兼容生图服务） | [Ktor](https://github.com/ktorio/ktor) |
 | **单元测试** | JUnit 4.13.2、Robolectric 4.18.1（`Canvas` / `Bitmap` JVM 测试） | [JUnit 4](https://github.com/junit-team/junit4)、[Robolectric](https://github.com/robolectric/robolectric) |
 
-> **AI 服务配置：** Debug 构建只从 Gradle 用户属性读取 `luma.ai.imageBaseUrl`、`luma.ai.imageApiKey`、`luma.ai.imageModel`。密钥只应保存在本机 `~/.gradle/gradle.properties` 或安全 CI 配置中；Debug APK 的编译期密钥可被提取，不可分发。Release 会清空这些字段并移除网络权限。应用仅通过供应商无关的 `ImageModelClient` 接入生图服务；无文本模型配置或请求。
+> **AI 服务配置：** 在“我的”页填写 HTTPS Base URL、API Key 和模型名称；设置保存在应用本地，切换服务配置后需重新授权。AI 相机仅在授权开关开启时将照片和提示词发送到该地址，应用会请求 `/images/generations`。API Key 不写入源码或 APK；分享照片仍由 Android 分享面板处理。
 
 ---
 

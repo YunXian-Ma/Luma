@@ -11,7 +11,17 @@
     <string name="profile_local">Your space, on this device</string>
     <string name="profile_ai_title">Online AI</string>
     <string name="profile_ai_consent">Allow AI camera uploads</string>
-    <string name="profile_ai_description">AI camera photos and preset prompts are sent to the configured image model. You can turn this off anytime. Sticker cameras remain local.</string>
-    <string name="profile_ai_unavailable">No image model is configured in this build.</string>
+    <string name="profile_ai_description">AI camera photos and preset prompts are sent to the configured image model only while this is enabled. Changing model settings requires consent again. Sticker cameras remain local.</string>
+    <string name="profile_ai_unavailable">Configure an image model below to enable online AI.</string>
     <string name="profile_ai_save_failed">Could not save your online AI setting.</string>
+    <string name="profile_model_title">Image model settings</string>
+    <string name="profile_model_endpoint_hint">Use an HTTPS OpenAI-compatible base URL. Luma appends /images/generations.</string>
+    <string name="profile_model_base_url">Base URL</string>
+    <string name="profile_model_base_url_hint">https://api.example.com/v1</string>
+    <string name="profile_model_api_key">API key</string>
+    <string name="profile_model_name">Model name</string>
+    <string name="profile_model_invalid">Enter a valid HTTPS base URL, API key and model name, or clear all fields to remove the model.</string>
+    <string name="profile_model_save">Save model settings</string>
+    <string name="profile_model_saved">Image model settings saved.</string>
+    <string name="profile_model_save_failed">Could not save image model settings.</string>
 </resources>

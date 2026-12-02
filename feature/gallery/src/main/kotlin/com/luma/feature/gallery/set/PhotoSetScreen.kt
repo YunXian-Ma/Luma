@@ -3,6 +3,7 @@ package com.luma.feature.gallery.set
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -40,6 +41,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -66,10 +68,13 @@ import com.luma.core.model.camera.RecreateRules
 import com.luma.core.model.photoset.PhotoSetItems
 import com.luma.core.ui.camera.ArcCameraSelector
 import com.luma.core.ui.camera.ArcCenterY
+import com.luma.core.ui.camera.CameraLabel
+import com.luma.core.ui.localizedDescription
 import com.luma.core.ui.localizedName
 import com.luma.core.ui.localizedText
 import com.luma.feature.gallery.R
 import java.io.File
+import kotlinx.coroutines.delay
 import com.luma.core.ui.R as UiR
 
 private const val HINTS = "luma_hints"
@@ -107,25 +112,30 @@ fun PhotoSetScreen(
     // Pager lambdas can outlive a recomposition; always read the latest list through this state.
     val itemsState = rememberUpdatedState(items)
     val pager = rememberPagerState(pageCount = { itemsState.value.size })
-    var initialSelectionHandled by remember(initialAssetId) { mutableStateOf(false) }
+    var initialPhotoSelection by remember(initialAssetId) {
+        mutableStateOf(
+            initialAssetId?.let(InitialPhotoSelection::Pending) ?: InitialPhotoSelection.NotRequested,
+        )
+    }
     LaunchedEffect(loaded, initialAssetId) {
-        if (!initialSelectionHandled && loaded != null) {
-            initialAssetId?.let { assetId ->
-                PhotoSetItems.originalPageIndex(loaded.orEmpty(), assetId)?.let { pager.scrollToPage(it) }
-            }
-            initialSelectionHandled = true
+        val resolved = initialPhotoSelection.resolve(loaded)
+        if (resolved != initialPhotoSelection) initialPhotoSelection = resolved
+        if (resolved is InitialPhotoSelection.Selected && pager.currentPage != resolved.pageIndex) {
+            pager.scrollToPage(resolved.pageIndex)
         }
     }
-    val initialAssetUnavailable = initialAssetId != null && loaded != null &&
-        PhotoSetItems.originalPageIndex(items, initialAssetId) == null
-    val initialSelectionPending = initialAssetId != null && !initialSelectionHandled
-    val current = if (initialAssetId != null && (initialSelectionPending || initialAssetUnavailable)) {
+    val initialSelectionPending = initialPhotoSelection is InitialPhotoSelection.Pending
+    val initialAssetUnavailable = initialPhotoSelection is InitialPhotoSelection.Unavailable
+    val current = if (initialSelectionPending || initialAssetUnavailable) {
         null
     } else {
         items.getOrNull(pager.currentPage.coerceAtMost((items.size - 1).coerceAtLeast(0)))
     }
     var tiles by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
     var dialIndex by remember { mutableIntStateOf(0) }
+    var dialFocusIndex by remember { mutableIntStateOf(0) }
+    var dialDragging by remember { mutableStateOf(false) }
+    var cameraLabelVisible by remember { mutableStateOf(true) }
     var jumpToFirst by remember { mutableStateOf(false) }
 
     LaunchedEffect(items.firstOrNull()?.key) {
@@ -142,7 +152,21 @@ fun PhotoSetScreen(
     }
     LaunchedEffect(dialCameras.size) {
         dialIndex = dialIndex.coerceIn(0, (dialCameras.size - 1).coerceAtLeast(0))
+        dialFocusIndex = dialIndex
     }
+    LaunchedEffect(dialIndex, dialCameras.size, dialDragging) {
+        cameraLabelVisible = dialCameras.isNotEmpty()
+        if (!dialDragging && dialCameras.isNotEmpty()) {
+            delay(1_400)
+            cameraLabelVisible = false
+        }
+    }
+    val dialCamera = dialCameras.getOrNull(if (dialDragging) dialFocusIndex else dialIndex)
+    val cameraLabelAlpha by animateFloatAsState(
+        if (cameraLabelVisible) 1f else 0f,
+        tween(500),
+        label = "photoSetCameraLabel",
+    )
 
     val hints = remember { ctx.getSharedPreferences(HINTS, Context.MODE_PRIVATE) }
     val showSwipeHint = remember { !hints.getBoolean(KEY_SWIPE_HINT, false) }
@@ -240,8 +264,11 @@ fun PhotoSetScreen(
                 cameras = dialCameras,
                 selectedIndex = dialIndex,
                 recording = false,
-                onSelect = { dialIndex = it },
-                onFocusChange = { _, _ -> },
+                onSelect = { dialIndex = it; dialFocusIndex = it },
+                onFocusChange = { index, dragging ->
+                    dialFocusIndex = index
+                    dialDragging = dragging
+                },
                 onShutterTap = {
                     val cam = dialCameras.getOrNull(dialIndex)
                     val item = current
@@ -263,6 +290,16 @@ fun PhotoSetScreen(
                 onShutterLongPress = {},
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dialHeight),
             )
+            dialCamera?.let { activeCamera ->
+                CameraLabel(
+                    name = activeCamera.localizedName(ctx),
+                    description = activeCamera.localizedDescription(ctx),
+                    rotation = 0f,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = dialHeight + 10.dp)
+                        .alpha(cameraLabelAlpha),
+                )
+            }
         }
     }
 

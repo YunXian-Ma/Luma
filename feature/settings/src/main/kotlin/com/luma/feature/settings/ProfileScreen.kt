@@ -14,17 +14,22 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,12 +37,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.LocaleListCompat
+import com.luma.core.creation.provider.ModelEndpointSettings
 import com.luma.core.designsystem.LocalBottomBarInset
 import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalLumaToast
+import com.luma.core.designsystem.LumaColors
 import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
@@ -59,6 +69,11 @@ fun ProfileScreen(graph: LumaGraph) {
     val toast = LocalLumaToast.current
     val scope = rememberCoroutineScope()
     val remoteAiConsent by graph.remoteAiConsent.collectAsState()
+    val imageSettings by graph.imageModelSettings.collectAsState()
+    var baseUrl by remember(imageSettings.baseUrl) { mutableStateOf(imageSettings.baseUrl) }
+    var apiKey by remember(imageSettings.apiKey) { mutableStateOf(imageSettings.apiKey) }
+    var model by remember(imageSettings.model) { mutableStateOf(imageSettings.model) }
+    var invalidSettings by remember { mutableStateOf(false) }
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     val language = AppCompatDelegate.getApplicationLocales().get(0)?.language
     val current = AppLanguage.entries.firstOrNull { it.tag == language } ?: AppLanguage.SYSTEM
@@ -105,6 +120,66 @@ fun ProfileScreen(graph: LumaGraph) {
             }
         }
         Text(stringResource(R.string.profile_ai_title), style = LumaType.Caption, color = palette.mute, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+        Column(
+            Modifier.fillMaxWidth().glass(LumaShapes.Sheet).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.profile_model_title), style = LumaType.Button.copy(fontSize = 14.sp), color = palette.ink)
+            Text(
+                stringResource(R.string.profile_model_endpoint_hint),
+                style = LumaType.Caption,
+                color = palette.mute,
+            )
+            OutlinedTextField(
+                value = baseUrl,
+                onValueChange = { baseUrl = it; invalidSettings = false },
+                label = { Text(stringResource(R.string.profile_model_base_url)) },
+                placeholder = { Text(stringResource(R.string.profile_model_base_url_hint)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it; invalidSettings = false },
+                label = { Text(stringResource(R.string.profile_model_api_key)) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = model,
+                onValueChange = { model = it; invalidSettings = false },
+                label = { Text(stringResource(R.string.profile_model_name)) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (invalidSettings) {
+                Text(stringResource(R.string.profile_model_invalid), style = LumaType.Caption, color = LumaColors.ErrorCoral)
+            }
+            TextButton(
+                onClick = {
+                    val settings = ModelEndpointSettings(baseUrl, apiKey, model)
+                    val empty = baseUrl.isBlank() && apiKey.isBlank() && model.isBlank()
+                    if (!empty && !settings.isConfigured) {
+                        invalidSettings = true
+                    } else {
+                        scope.launch {
+                            if (graph.updateImageModelSettings(settings)) {
+                                toast.show(context.getString(R.string.profile_model_saved))
+                            } else {
+                                toast.show(context.getString(R.string.profile_model_save_failed))
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(stringResource(R.string.profile_model_save))
+            }
+        }
         Row(
             Modifier.fillMaxWidth().glass(LumaShapes.Sheet).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -112,14 +187,14 @@ fun ProfileScreen(graph: LumaGraph) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(stringResource(R.string.profile_ai_consent), style = LumaType.Button.copy(fontSize = 14.sp), color = palette.ink)
                 Text(
-                    stringResource(if (graph.remoteAiAvailable) R.string.profile_ai_description else R.string.profile_ai_unavailable),
+                    stringResource(if (imageSettings.isConfigured) R.string.profile_ai_description else R.string.profile_ai_unavailable),
                     style = LumaType.Caption,
                     color = palette.mute,
                 )
             }
             Switch(
                 checked = remoteAiConsent,
-                enabled = graph.remoteAiAvailable || remoteAiConsent,
+                enabled = imageSettings.isConfigured || remoteAiConsent,
                 onCheckedChange = { enabled ->
                     scope.launch {
                         if (!graph.updateRemoteAiConsent(enabled)) {
