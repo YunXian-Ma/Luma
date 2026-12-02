@@ -1,66 +1,51 @@
 package com.luma.core.image
 
 import android.graphics.Bitmap
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.segmentation.Segmentation
-import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
-import java.nio.ByteOrder
 import kotlin.math.roundToInt
 import com.luma.core.common.LumaError
 import com.luma.core.common.ensure
+import com.luma.core.image.workflow.SubjectSegmenter
 
-/**
- * On-device portrait cutout using ML Kit's bundled selfie segmenter (no Google Play services
- * needed). Must be called off the main thread.
- */
+/** Builds transparent portrait cutouts from a local subject-confidence mask. */
 object PortraitCutout {
     private const val EDGE_LOW = 0.35f
     private const val EDGE_HIGH = 0.75f
     private const val MIN_SUBJECT_RATIO = 0.01f
     private const val PADDING_RATIO = 0.04f
 
-    /**
-     * Returns an ARGB_8888 bitmap the size of [src] whose alpha channel is the subject mask (RGB
-     * is copied from [src]). Throws `LumaException(NO_PERSON)` when nobody is detected.
-     */
-    fun matte(src: Bitmap): Bitmap {
+    fun confidenceMaskToMatte(src: Bitmap, personConfidence: FloatArray): Bitmap {
+        val w = src.width
+        val h = src.height
+        ensure(personConfidence.size == w * h, LumaError.UNKNOWN)
+        ensure(personConfidence.all { it.isFinite() && it in 0f..1f }, LumaError.UNKNOWN)
+
         val input = if (src.config == Bitmap.Config.ARGB_8888) src else src.copy(Bitmap.Config.ARGB_8888, false)
-        val segmenter = Segmentation.getClient(
-            SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build(),
-        )
-        val mask = try {
-            Tasks.await(segmenter.process(InputImage.fromBitmap(input, 0)))
+        try {
+            val pixels = IntArray(w * h)
+            input.getPixels(pixels, 0, w, 0, 0, w, h)
+
+            var solid = 0
+            for (i in pixels.indices) {
+                val alpha = ((personConfidence[i] - EDGE_LOW) / (EDGE_HIGH - EDGE_LOW))
+                    .coerceIn(0f, 1f)
+                    .times(255)
+                    .roundToInt()
+                pixels[i] = (alpha shl 24) or (pixels[i] and 0x00FFFFFF)
+                if (alpha == 255) solid++
+            }
+            ensure(solid >= w * h * MIN_SUBJECT_RATIO, LumaError.NO_PERSON)
+
+            return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+                setPixels(pixels, 0, w, 0, 0, w, h)
+            }
         } finally {
-            segmenter.close()
+            if (input !== src) input.recycle()
         }
-
-        val w = input.width
-        val h = input.height
-        ensure(mask.width == w && mask.height == h, LumaError.UNKNOWN)
-        val buffer = mask.buffer.order(ByteOrder.nativeOrder()).asFloatBuffer()
-        val pixels = IntArray(w * h)
-        input.getPixels(pixels, 0, w, 0, 0, w, h)
-
-        var solid = 0
-        for (i in pixels.indices) {
-            // Remap confidence so the soft ML edge becomes a tighter, cleaner matte.
-            val a = ((buffer.get(i) - EDGE_LOW) / (EDGE_HIGH - EDGE_LOW)).coerceIn(0f, 1f)
-            val alpha = (a * 255).roundToInt()
-            pixels[i] = (alpha shl 24) or (pixels[i] and 0x00FFFFFF)
-            if (alpha == 255) solid++
-        }
-        ensure(solid >= w * h * MIN_SUBJECT_RATIO, LumaError.NO_PERSON)
-
-        val full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        full.setPixels(pixels, 0, w, 0, 0, w, h)
-        if (input !== src) input.recycle()
-        return full
     }
 
     /** Returns an ARGB bitmap where the background is transparent, cropped around the person. */
-    fun cut(src: Bitmap): Bitmap {
-        val full = matte(src)
+    fun cut(src: Bitmap, segmenter: SubjectSegmenter): Bitmap {
+        val full = segmenter.matte(src)
         val w = full.width
         val h = full.height
         val pixels = IntArray(w * h)

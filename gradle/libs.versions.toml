@@ -14,7 +14,7 @@ workManager = "2.12.0"
 coil = "3.6.3"
 squareGifencoder = "0.10.1"
 ktor = "3.6.2"
-mlkitSelfie = "16.0.0-beta6"
+mediapipeTasksVision = "1.2.3"
 sqlite = "2.6.2"
 coroutines = "1.9.0"
 serialization = "1.8.1"
@@ -59,7 +59,7 @@ coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" 
 coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }
 coil-video = { module = "io.coil-kt.coil3:coil-video", version.ref = "coil" }
 
-mlkit-segmentation-selfie = { module = "com.google.mlkit:segmentation-selfie", version.ref = "mlkitSelfie" }
+mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipeTasksVision" }
 
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }

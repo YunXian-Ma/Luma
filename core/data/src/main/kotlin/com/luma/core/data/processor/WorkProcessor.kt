@@ -11,6 +11,7 @@ import com.luma.core.image.BitmapLoader
 import com.luma.core.image.BitmapSplitter
 import com.luma.core.image.EffectRenderer
 import com.luma.core.image.PortraitCutout
+import com.luma.core.image.workflow.SubjectSegmenter
 import com.luma.core.image.workflow.WorkflowEngine
 import com.luma.core.media.GifEncoder
 import com.luma.core.media.VideoFrames
@@ -50,6 +51,7 @@ class WorkProcessor(
     private val media: MediaRepository,
     private val store: LumaFileStore,
     private val engine: WorkflowEngine,
+    private val subjectSegmenter: SubjectSegmenter,
     private val remoteWorkflowRenderer: WorkflowImageRenderer? = null,
     private val remoteProcessingEnabled: () -> Boolean = { false },
 ) {
@@ -153,7 +155,7 @@ class WorkProcessor(
     private suspend fun cutout(a: Attempt): MediaAsset {
         val p = LumaJson.decodeFromString(CutoutParams.serializer(), a.w.work.parametersJson)
         val source = a.w.inputs.firstOrNull { it.id == p.sourceAssetId } ?: a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
-        val cut = PortraitCutout.cut(still(source, 2048))
+        val cut = PortraitCutout.cut(still(source, 2048), subjectSegmenter)
         val (rel, file) = store.newFile(StoreDir.OUTPUTS, "png", "cut_")
         BitmapLoader.savePng(cut, file)
         return output(a, rel, MediaKind.IMAGE, "image/png")

@@ -20,7 +20,7 @@ Luma 以手机相机为唯一默认入口，结合本地图像处理、移动传
 - **相机设置**：右上角齿轮可选照片比例、参考线、水平仪与 3 秒／10 秒倒计时。
 - **隐私与本地优先**：不含账号、信息流和遥测上报；在线 AI 默认关闭，首次使用 AI 相机时会先请求授权。获准后，拍摄照片和所选预置的固定提示词才会发送给已配置的生图模型；“我的”页可随时撤销授权。贴图相机、内置相机效果、GIF 与图库处理均在设备上完成。原始媒体仍保存在应用私有存储，模型输出为衍生文件。Release 构建不含模型密钥且不含网络权限。
 
-应用禁用系统备份，移除 ML Kit 的遥测后端和调度组件。构建检查会验证合并后的 Manifest：仅 Debug 可有网络权限，Release、短信和安装应用权限均禁止，并验证备份关闭；可单独运行 `.\gradlew.bat :app:verifyDebugPrivacy :app:verifyReleasePrivacy`。这些检查不代表厂商安全扫描一定通过；发现告警时应核对具体 APK、签名和检测详情，不能直接认定为误报。主动分享使用 Android 分享面板，接收应用的联网行为不由 Luma 控制。
+应用禁用系统备份；贴图相机使用随 APK 打包的 MediaPipe SelfieMulticlass 模型，在设备上本地分割，不运行时下载模型或上传图像。构建检查会验证合并后的 Manifest：仅 Debug 可有网络权限，Release、短信和安装应用权限均禁止，并验证备份关闭；可单独运行 `.\gradlew.bat :app:verifyDebugPrivacy :app:verifyReleasePrivacy`。这些检查不代表厂商安全扫描一定通过；发现告警时应核对具体 APK、签名和检测详情，不能直接认定为误报。主动分享使用 Android 分享面板，接收应用的联网行为不由 Luma 控制。
 
 ---
 
@@ -31,11 +31,12 @@ Luma 以手机相机为唯一默认入口，结合本地图像处理、移动传
 | **开发语言** | Kotlin 2.4.10、Coroutines 1.9.0、Kotlinx Serialization 1.8.1 | [Kotlin](https://github.com/JetBrains/kotlin)、[Coroutines](https://github.com/Kotlin/kotlinx.coroutines)、[Serialization](https://github.com/Kotlin/kotlinx.serialization) |
 | **构建工具** | Gradle 9.6.0（Kotlin DSL + Version Catalog + `build-logic` Convention Plugins）、AGP 9.5.2 | [Gradle](https://github.com/gradle/gradle)、[AGP 官方源码（Google Git）](https://android.googlesource.com/platform/tools/base/) |
 | **Target / Compile SDK** | `compileSdk = 37` | [Android SDK / API 参考](https://developer.android.com/tools/releases/platforms) |
+| **Minimum SDK** | `minSdk = 26`；保留项目现有最低版本，尽管官方安装指南写 API 28、Tasks Vision 1.2.3 AAR 声明 API 24；API 26/27 尚未实体设备验证 | [MediaPipe Android 环境要求](https://developers.google.com/edge/mediapipe/solutions/setup_android) |
 | **UI 框架** | Jetpack Compose（Compose BOM 2026.02.01、Material 3、自定义 `LumaTheme` 设计系统） | [AndroidX 源码仓库](https://github.com/androidx/androidx) |
 | **路由导航** | Jetpack Navigation Compose 2.10.2 | [AndroidX 源码仓库](https://github.com/androidx/androidx) |
 | **相机与多媒体** | AndroidX CameraX 1.7.0（Core / Camera2 / Lifecycle / Video / View）、Coil 3.6.3（Compose / GIF / Video） | [CameraX / AndroidX](https://github.com/androidx/androidx)、[Coil](https://github.com/coil-kt/coil) |
 | **GIF 编码** | Square gifencoder 0.10.1（纯 Java，Apache-2.0；每帧独立 256 色中值切分调色板 + Floyd-Steinberg 抖动） | [Square gifencoder](https://github.com/square/gifencoder) |
-| **端侧 AI** | Google ML Kit Selfie Segmentation 16.0.0-beta6（离线内置模型） | [官方 Android 文档](https://developers.google.com/ml-kit/vision/selfie-segmentation/android)；ML Kit SDK 为闭源发布物，无公开 GitHub 源码仓库 |
+| **端侧 AI** | MediaPipe Tasks Vision 1.2.3 + 打包的 SelfieMulticlass `selfie_multiclass_256x256.tflite`（Apache-2.0）；离线推理，不运行时下载模型 | [MediaPipe 源码](https://github.com/google-ai-edge/mediapipe)、[Image Segmenter Android 指南](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter/android)、[模型卡与许可](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass) |
 | **本地存储与数据库** | AndroidX SQLite Bundled 2.6.2（SQLite 3.37+ `STRICT` 表 + `WAL` 模式） | [AndroidX SQLite 封装](https://github.com/androidx/androidx)、[SQLite 源码](https://github.com/sqlite/sqlite) |
 | **后台任务** | AndroidX WorkManager 2.12.0 | [AndroidX 源码仓库](https://github.com/androidx/androidx) |
 | **在线模型 API** | Ktor 3.6.2（供应商无关 `ImageModelClient` adapter 与 MockEngine 测试） | [Ktor](https://github.com/ktorio/ktor) |
@@ -82,7 +83,7 @@ Luma/
 │   ├── data/                   # 数据仓库实现（Repositories）、工作流成片与数据源协调
 │   ├── camera/                 # CameraX 相机控制封装
 │   ├── media/                  # 音视频与媒体编解码处理
-│   ├── image/                  # 图像处理、工作流合成、切图、GIF 与 ML Kit 人像分割
+│   ├── image/                  # 图像处理、工作流合成、切图、GIF 与 MediaPipe 人像分割
 │   └── sensor/                 # 陀螺仪、加速度计等移动设备传感器封装
 ├── feature/                    # 业务功能层（各模块相互独立，仅依赖 core 与 service）
 │   ├── camera/                 # 相机取景与拍摄首页

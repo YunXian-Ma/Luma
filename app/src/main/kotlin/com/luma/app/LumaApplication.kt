@@ -26,7 +26,7 @@ import com.luma.core.database.dao.CreativeWorkDao
 import com.luma.core.database.dao.MediaAssetDao
 import com.luma.core.database.dao.PhotoSetDao
 import com.luma.core.designsystem.lumaImageLoader
-import com.luma.core.image.workflow.MlKitSubjectSegmenter
+import com.luma.core.image.workflow.MediaPipeSubjectSegmenter
 import com.luma.core.image.workflow.WorkflowEngine
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.MediaExporter
@@ -94,11 +94,17 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
             val encoder = LocalWorkflowImageEncoder(assets)
             RemoteWorkflowImageRenderer(imageClient, prompts, encoder, encoder)
         }
+        val subjectSegmenter = MediaPipeSubjectSegmenter(
+            this,
+            MediaPipeSubjectSegmenter.MODEL_ASSET_PATH,
+        )
+        val workflowEngine = WorkflowEngine(subjectSegmenter, assets)
         WorkerDependencies.processor = WorkProcessor(
             workDao,
             media,
             store,
-            WorkflowEngine(MlKitSubjectSegmenter, assets),
+            workflowEngine,
+            subjectSegmenter,
             remoteWorkflowRenderer = finalRenderer,
             remoteProcessingEnabled = remoteConsentEnabled,
         )
