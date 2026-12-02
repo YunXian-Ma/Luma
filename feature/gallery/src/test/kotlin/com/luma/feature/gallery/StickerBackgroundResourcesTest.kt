@@ -14,7 +14,9 @@ import com.luma.core.workflow.BlendNode
 import com.luma.core.workflow.CameraWorkflow
 import com.luma.core.workflow.CameraWorkflowMode
 import com.luma.core.workflow.SubjectNode
+import java.util.zip.ZipInputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,17 +32,32 @@ import kotlin.math.roundToInt
 @Config(sdk = [35])
 class StickerBackgroundResourcesTest {
     @Test
-    fun bundledPortraitBackgroundsDecodeAtTheirPackagedDimensions() {
+    fun resourcePacksContainOnlyFixedCameraSpecificFiles() {
+        val context = RuntimeEnvironment.getApplication()
+        listOf("ai-summer-cartoon", "ai-sakura-city", "ai-tropical-island").forEach { cameraKey ->
+            val entries = resourcePack(context, cameraKey)
+            assertEquals(setOf("reference.png", "prompt.txt"), entries.keys)
+            assertTrue(entries.getValue("prompt.txt").decodeToString().isNotBlank())
+        }
+        listOf("sticker-summer-sky", "sticker-sakura-city", "sticker-tropical-island").forEach { cameraKey ->
+            val entries = resourcePack(context, cameraKey)
+            assertEquals(setOf("background.jpg"), entries.keys)
+        }
+    }
+
+    @Test
+    fun resourcePackStickerBackgroundsDecodeAtTheirPackagedDimensions() {
         val context = RuntimeEnvironment.getApplication()
         val backgrounds = listOf(
-            Background(R.drawable.sticker_background_summer_sky, 2160, 4680),
-            Background(R.drawable.sticker_background_sakura_city, 2160, 4320),
-            Background(R.drawable.sticker_background_tropical_island, 2160, 3845),
+            Background("sticker-summer-sky", 2160, 4680),
+            Background("sticker-sakura-city", 2160, 4320),
+            Background("sticker-tropical-island", 2160, 3845),
         )
 
         backgrounds.forEach { background ->
+            val bytes = resourcePack(context, background.cameraKey).getValue("background.jpg")
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeResource(context.resources, background.resourceId, bounds)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             assertEquals(background.width, bounds.outWidth)
             assertEquals(background.height, bounds.outHeight)
 
@@ -48,8 +65,8 @@ class StickerBackgroundResourcesTest {
                 inSampleSize = 16
                 inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
             }
-            val bitmap = BitmapFactory.decodeResource(context.resources, background.resourceId, sample)
-                ?: error("Bundled background ${background.resourceId} could not be decoded")
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, sample)
+                ?: error("Packaged background for ${background.cameraKey} could not be decoded")
             listOf(
                 bitmap.getPixel(0, 0),
                 bitmap.getPixel(bitmap.width - 1, 0),
@@ -61,22 +78,23 @@ class StickerBackgroundResourcesTest {
     }
 
     @Test
-    fun bundledStickerBackgroundsCoverCapturedCanvasesWithoutDistortingSubject() {
-        val context = RuntimeEnvironment.getApplication()
+    fun packagedStickerBackgroundsCoverCapturedCanvasesWithoutDistortingSubject() {
         val captures = listOf(
-            Capture(R.drawable.sticker_background_summer_sky, 1280, 1792),
-            Capture(R.drawable.sticker_background_tropical_island, 1080, 1440),
+            Capture("sticker-summer-sky", 1280, 1792),
+            Capture("sticker-tropical-island", 1080, 1440),
         )
 
         captures.forEach { capture ->
-            val background = BitmapFactory.decodeResource(
-                context.resources,
-                capture.resourceId,
+            val backgroundBytes = resourcePack(RuntimeEnvironment.getApplication(), capture.cameraKey).getValue("background.jpg")
+            val background = BitmapFactory.decodeByteArray(
+                backgroundBytes,
+                0,
+                backgroundBytes.size,
                 BitmapFactory.Options().apply {
                     inSampleSize = 16
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 },
-            ) ?: error("Bundled background ${capture.resourceId} could not be decoded")
+            )             ?: error("Packaged background for ${capture.cameraKey} could not be decoded")
             val left = capture.width / 3
             val right = capture.width * 2 / 3
             val top = capture.height / 4
@@ -162,7 +180,20 @@ class StickerBackgroundResourcesTest {
         return intArrayOf(minX, minY, maxX, maxY)
     }
 
-    private data class Background(val resourceId: Int, val width: Int, val height: Int)
+    private fun resourcePack(context: android.content.Context, cameraKey: String): Map<String, ByteArray> =
+        context.assets.open("camera-packs/$cameraKey.zip").use { input ->
+            ZipInputStream(input).use { zip ->
+                buildMap {
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        if (!entry.isDirectory) put(entry.name, zip.readBytes())
+                        zip.closeEntry()
+                    }
+                }
+            }
+        }
 
-    private data class Capture(val resourceId: Int, val width: Int, val height: Int)
+    private data class Background(val cameraKey: String, val width: Int, val height: Int)
+
+    private data class Capture(val cameraKey: String, val width: Int, val height: Int)
 }
