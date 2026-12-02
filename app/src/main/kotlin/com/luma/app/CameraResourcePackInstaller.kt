@@ -48,7 +48,7 @@ internal class CameraPackPromptSource(
     }
 
     private companion object {
-        fun promptPath(assetId: Long) = "assets/camera-pack-prompts/$assetId.txt"
+        fun promptPath(assetId: Long) = "assets/camera-pack-prompts/$assetId.md"
     }
 }
 
@@ -94,7 +94,7 @@ internal class CameraResourcePackInstaller(
         installFile(asset.storagePath, entries.getValue(imageName), asset.width to asset.height)
 
         if (asset.kind == AssetKind.AI_REFERENCE) {
-            val promptBytes = entries.getValue("prompt.txt")
+            val promptBytes = entries.getValue("prompt.md")
             ensure(promptBytes.size <= MAX_PROMPT_BYTES, LumaError.ASSET_FAILED)
             val prompt = promptBytes.toString(Charsets.UTF_8).trim()
             ensure(prompt.isNotBlank(), LumaError.ASSET_FAILED)
@@ -196,7 +196,7 @@ internal class CameraResourcePackInstaller(
     private fun ByteArray.endsWith(suffix: ByteArray): Boolean =
         size >= suffix.size && suffix.indices.all { this[size - suffix.size + it] == suffix[it] }
 
-    private fun promptPath(assetId: Long): String = "${PROMPT_DIRECTORY}/$assetId.txt"
+    private fun promptPath(assetId: Long): String = "${PROMPT_DIRECTORY}/$assetId.md"
 
     private companion object {
         const val RESOURCE_PACK_ADAPTER = "resource_pack"
@@ -209,7 +209,7 @@ internal class CameraResourcePackInstaller(
         const val MAX_IMAGE_DIMENSION = 8192
         const val IMAGE_DECODE_MAX_SIDE = 2048
         val CAMERA_KEY_PATTERN = Regex("[a-z0-9-]+")
-        val AI_PACKAGE_ENTRIES = setOf("reference.png", "prompt.txt")
+        val AI_PACKAGE_ENTRIES = setOf("reference.png", "prompt.md")
         val STICKER_PACKAGE_ENTRIES = setOf("background.jpg")
         val JPEG_START = byteArrayOf(0xFF.toByte(), 0xD8.toByte())
         val JPEG_END = byteArrayOf(0xFF.toByte(), 0xD9.toByte())

@@ -50,7 +50,7 @@ class CameraResourcePackInstallerTest {
         val image = store.resolve(asset.storagePath)
         assertEquals(imageBytes.size.toLong(), image.length())
         assertEquals(asset.width to asset.height, BitmapLoader.bounds(image))
-        assertTrue(CameraPackPromptSource(store).promptFor(asset.id).orEmpty().contains("Reference 1"))
+        assertTrue(CameraPackPromptSource(store).promptFor(asset.id).orEmpty().contains("参考图 1"))
         assertFalse(store.resolve(resourceMetadata.getValue("sticker-summer-sky").storagePath).exists())
     }
 
@@ -82,7 +82,7 @@ class CameraResourcePackInstallerTest {
         assertTrue(prompt.isFile)
         assertTrue(prompt.setLastModified(System.currentTimeMillis() - 3_600_001))
         assertFalse(store.storedFiles(minAgeMs = 3_600_000).contains(promptPath))
-        assertTrue(CameraPackPromptSource(store).promptFor(1004L).orEmpty().contains("Reference 1"))
+        assertTrue(CameraPackPromptSource(store).promptFor(1004L).orEmpty().contains("参考图 1"))
     }
 
     @Test
@@ -117,7 +117,7 @@ class CameraResourcePackInstallerTest {
         val invalidImage = zipArchive(
             mapOf(
                 "reference.png" to byteArrayOf(1, 2, 3),
-                "prompt.txt" to "prompt".toByteArray(),
+                "prompt.md" to "prompt".toByteArray(),
             ),
         )
         val invalidImageInstaller = installer(context, store, CameraResourcePackSource { _ ->
@@ -132,7 +132,7 @@ class CameraResourcePackInstallerTest {
         val unexpectedEntry = zipArchive(
             mapOf(
                 "reference.png" to validReference,
-                "prompt.txt" to "prompt".toByteArray(),
+                "prompt.md" to "prompt".toByteArray(),
                 "background.jpg" to byteArrayOf(1),
             ),
         )
@@ -175,7 +175,7 @@ class CameraResourcePackInstallerTest {
         val context = RuntimeEnvironment.getApplication()
         val store = LumaFileStore(isolatedContext(context))
         val entries = linkedMapOf("reference.png" to cameraPack(context, "ai-summer-cartoon").getValue("reference.png"))
-        prompt?.let { entries["prompt.txt"] = it }
+        prompt?.let { entries["prompt.md"] = it }
         val installer = installer(context, store, CameraResourcePackSource { _ ->
             ByteArrayInputStream(zipArchive(entries))
         })
@@ -255,7 +255,7 @@ class CameraResourcePackInstallerTest {
             (it.toInt() and 0xFF).toString(16).padStart(2, '0')
         }
 
-    private fun promptPath(assetId: Long) = "assets/camera-pack-prompts/$assetId.txt"
+    private fun promptPath(assetId: Long) = "assets/camera-pack-prompts/$assetId.md"
 
     private fun aiCamera() = CameraProfile(
         id = 6,

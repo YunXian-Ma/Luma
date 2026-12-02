@@ -36,8 +36,8 @@ class StickerBackgroundResourcesTest {
         val context = RuntimeEnvironment.getApplication()
         listOf("ai-summer-cartoon", "ai-sakura-city", "ai-tropical-island").forEach { cameraKey ->
             val entries = resourcePack(context, cameraKey)
-            assertEquals(setOf("reference.png", "prompt.txt"), entries.keys)
-            assertTrue(entries.getValue("prompt.txt").decodeToString().isNotBlank())
+            assertEquals(setOf("reference.png", "prompt.md"), entries.keys)
+            assertTrue(entries.getValue("prompt.md").decodeToString().isNotBlank())
         }
         listOf("sticker-summer-sky", "sticker-sakura-city", "sticker-tropical-island").forEach { cameraKey ->
             val entries = resourcePack(context, cameraKey)

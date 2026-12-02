@@ -7,7 +7,7 @@ Each camera must be independently downloadable and installable. A shared package
 ## Goals
 
 - One ZIP package per built-in camera, with no manifest inside the ZIP and no shared catalog manifest.
-- AI camera packages contain exactly `reference.png` and `prompt.txt`.
+- AI camera packages contain exactly `reference.png` and `prompt.md`.
 - Sticker camera packages contain only `background.jpg`.
 - Download and install only the selected camera package; the APK-backed mock source must use the same per-camera boundary as a future network source.
 - A camera becomes unlocked only after its package installs successfully. Applying it remains a separate user action.
@@ -37,7 +37,7 @@ Each camera must be independently downloadable and installable. A shared package
   ```text
   feature/gallery/resource-packs/
     ai-summer-cartoon/reference.png
-    ai-summer-cartoon/prompt.txt
+    ai-summer-cartoon/prompt.md
     sticker-summer-sky/background.jpg
   ```
 

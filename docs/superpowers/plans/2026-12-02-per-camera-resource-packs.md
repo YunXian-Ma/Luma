@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Each camera is one ZIP; no package or catalog `manifest.json`.
-- AI ZIP contents are exactly `reference.png` and `prompt.txt`; sticker ZIP contents are exactly `background.jpg`.
+- AI ZIP contents are exactly `reference.png` and `prompt.md`; sticker ZIP contents are exactly `background.jpg`.
 - Download only the selected camera after the unlock action; mark it unlocked only after successful installation.
 - Applying a downloaded/unlocked camera remains a separate user action.
 - Never download or install all camera packages during application startup.
@@ -32,9 +32,9 @@
 
 **Files:**
 - Move: existing images into `feature/gallery/resource-packs/<cameraKey>/`
-- Create: `feature/gallery/resource-packs/ai-summer-cartoon/prompt.txt`
-- Create: `feature/gallery/resource-packs/ai-sakura-city/prompt.txt`
-- Create: `feature/gallery/resource-packs/ai-tropical-island/prompt.txt`
+- Create: `feature/gallery/resource-packs/ai-summer-cartoon/prompt.md`
+- Create: `feature/gallery/resource-packs/ai-sakura-city/prompt.md`
+- Create: `feature/gallery/resource-packs/ai-tropical-island/prompt.md`
 - Modify: `feature/gallery/resource-packs/README.md`
 - Delete: `feature/gallery/resource-packs/default-v1/manifest.json` and its combined-category directory layout
 - Modify: `feature/gallery/build.gradle.kts`
@@ -47,7 +47,7 @@
 
 - [ ] **Step 1: Write package tests**
 
-  Update `StickerBackgroundResourcesTest.resourcePacksContainOnlyFixedCameraSpecificFiles` to open each of the six `camera-packs/<cameraKey>.zip` assets. Assert that AI packs contain exactly `reference.png` and nonblank `prompt.txt`; sticker packs contain exactly `background.jpg`; no pack contains `manifest.json` or another camera's files. Keep the existing image-dimension checks.
+  Update `StickerBackgroundResourcesTest.resourcePacksContainOnlyFixedCameraSpecificFiles` to open each of the six `camera-packs/<cameraKey>.zip` assets. Assert that AI packs contain exactly `reference.png` and nonblank `prompt.md`; sticker packs contain exactly `background.jpg`; no pack contains `manifest.json` or another camera's files. Keep the existing image-dimension checks.
 
 - [ ] **Step 2: Run the focused test and confirm it fails**
 
@@ -57,7 +57,7 @@
 
 - [ ] **Step 3: Move assets and implement `packageCameraResourcePacks`**
 
-  Move the existing AI reference images and sticker backgrounds into their camera-keyed folders. Move each AI prompt from the old manifest to that camera's `prompt.txt`. Implement a Gradle task that discovers camera folders and writes one ZIP per folder; register its output directory as generated Android assets. Remove the old combined-package task.
+  Move the existing AI reference images and sticker backgrounds into their camera-keyed folders. Move each AI prompt from the old manifest to that camera's `prompt.md`. Implement a Gradle task that discovers camera folders and writes one ZIP per folder; register its output directory as generated Android assets. Remove the old combined-package task.
 
 - [ ] **Step 4: Run the focused package test**
 
@@ -103,7 +103,7 @@
 
 - [ ] **Step 3: Implement keyed source, installer, and prompt lookup**
 
-  Change the source to accept a camera key. Resolve that key to one database asset record, then require exactly the entry names allowed by `AssetKind`: AI reference `reference.png` plus `prompt.txt`, or sticker background `background.jpg`. Validate prompt nonblankness, image decoding and dimensions, reject all extra entries, and install only that camera's image and prompt sidecar. Remove manifest parsing and the aggregate `CameraResourcePackCatalog`.
+  Change the source to accept a camera key. Resolve that key to one database asset record, then require exactly the entry names allowed by `AssetKind`: AI reference `reference.png` plus `prompt.md`, or sticker background `background.jpg`. Validate prompt nonblankness, image decoding and dimensions, reject all extra entries, and install only that camera's image and prompt sidecar. Remove manifest parsing and the aggregate `CameraResourcePackCatalog`.
 
 - [ ] **Step 4: Remove eager installation from application startup**
 
