@@ -1,10 +1,12 @@
 # Bundled Camera Catalog Design
 
+> Resource packaging in this earlier catalog design is superseded by [Per-Camera Resource Packages](./2026-12-02-per-camera-resource-packs-design.md): each camera now has its own manifest-free ZIP, downloaded only when that camera is unlocked.
+
 ## Intent
 
 Replace user-created camera flows with a curated, bundled camera catalog. The catalog is designed by the app: users unlock and apply cameras, but cannot create prompts, choose arbitrary material, or save custom camera profiles.
 
-Text-model camera creation is removed. AI cameras continue to send a captured photo and their bundled fixed prompt to the configured image model at capture time. Sticker cameras remain fully local and replace the captured background with a bundled scene behind an on-device person cutout.
+Text-model camera creation is removed. AI cameras segment the person on-device, then send the transparent cutout, selected example image, and its resource-pack prompt to the configured image model. Sticker cameras remain fully local and composite a resource-pack background behind an on-device person cutout.
 
 The test device showed that the captured source and local sticker output are both 1280×1792. The render pipeline already sizes the person and output to the captured bitmap; backgrounds must be aspect-preserving `COVER` fits into that actual canvas, not resized to a fixed preview size.
 
@@ -17,12 +19,10 @@ The test device showed that the captured source and local sticker output are bot
   - Tropical island
 - Add three unlockable local sticker presets using the corresponding user-supplied background images.
 - Use one shared database-backed built-in profile catalog for the camera dial and the Gallery Cameras tab. Preset profile records, unlock state, applied state, and order must be visible through the existing `CameraRepository` flows.
-- Store AI prompts in the preset workflow configuration. Each AI capture uses the image model directly; no text-model call is made at camera creation or capture time.
+- Store only an AI reference asset ID in the preset workflow configuration. Load `reference.png` and `prompt.txt` from that camera's ZIP; no text-model call is made at camera creation or capture time.
 - Keep sticker capture on device: segment the person from the captured bitmap, fit the chosen background to that bitmap's dimensions, composite without distortion, and retain the original photo.
-- Rename and package the supplied files under valid Android resource names:
-  - `sticker_background_summer_sky.jpg`
-  - `sticker_background_sakura_city.jpg`
-  - `sticker_background_tropical_island.jpg`
+- Keep each camera's resources independent: an AI ZIP contains its example and prompt, while a sticker ZIP contains only its background.
+- Install only the requested camera ZIP into app-private storage; use an APK-backed mock source now and retain a source interface for a future network download implementation.
 
 ## Non-goals
 
@@ -42,7 +42,7 @@ The test device showed that the captured source and local sticker output are bot
 
 ### A. Seed the existing camera-profile database (selected)
 
-Represent all six new presets as built-in `camera_profile` rows. The existing camera manager remains the single source for ordering, applying, unlocking, and showing cameras in both the dial and Gallery. Sticker assets are bundled and installed into app-private asset storage, then referenced by the local workflow. AI prompt text is embedded in each preset's `AI_CREATIVE` workflow configuration.
+Represent all six new presets as built-in `camera_profile` rows. The existing camera manager remains the single source for ordering, applying, unlocking, and showing cameras in both the dial and Gallery. Keep each camera's materials and prompt in its own ZIP; install only the selected camera package into app-private storage for the workflow engine and AI renderer.
 
 This reuses the database and rendering contracts already used by the app. It requires a schema/data version bump and an idempotent packaged-asset installer.
 
@@ -52,25 +52,25 @@ Define presets in a Kotlin list and persist only unlock state. This avoids profi
 
 ### Decision
 
-Use approach A. The existing app already uses `camera_profile` as the shared catalog, and the requested unlock behavior is persisted there.
+Use approach A for camera profiles and package metadata. The existing app already uses `camera_profile` as the shared catalog, and the requested unlock behavior is persisted there. Keep downloadable content in per-camera ZIPs instead of embedding individual image resources or prompts in Kotlin/database configuration.
 
 ## Product behavior
 
 - The camera dial contains only applied, unlocked built-in cameras.
 - The Gallery Cameras tab lists all built-in cameras, including locked presets, with the current unlock and apply controls.
 - The three supplied sticker backgrounds each map to a separate camera profile and a fixed local workflow. There is no background picker in the app.
-- Each AI preset has a fixed, original generation prompt matched to its theme. The prompt must preserve the captured subject's identity, face, body shape, pose, and clothing; fill the full captured frame; and preserve its aspect ratio.
+- Each AI preset references a matching example image and fixed prompt in its camera ZIP. The model receives the cutout first and example second; the prompt preserves identity and directs generation to match the reference composition.
 - The first use of an AI camera shows an explicit consent dialog before capture; accepting persists the existing online-AI consent. The Profile ("My") page provides a switch to revoke that consent at any time.
-- Online-AI consent applies only to the captured photo sent to the image model with the selected preset's fixed prompt. Missing image-model configuration, missing consent, or model failure is surfaced as an error.
+- Online-AI consent covers the on-device cutout and selected camera-package example/prompt sent to the image model. Missing image-model configuration, missing consent, or model failure is surfaced as an error.
 - The four existing built-in cameras retain their current initial state. The six new presets are proposed to start locked and not applied; this is a builder choice for approval, not a previously specified pricing decision.
 - The v6-to-v7 development migration deletes `profile_origin = 1` camera profiles and their `camera_asset` rows/files, and nulls `creative_work.camera_profile_id` for those profiles. Existing photo sets, source media, completed works, and their camera snapshots remain.
 
 ## Data and resource design
 
-- Bump the database catalog version and keep `docs/database/schema.sql` and `Migrations.kt` aligned. The v6-to-v7 migration removes the unshipped user-camera records/assets while preserving photo and work history; it then seeds the same built-in profile catalog as a fresh install.
+- Keep `docs/database/schema.sql` and `Migrations.kt` aligned at schema v8. The v6-to-v7 migration removes the unshipped user-camera records/assets while preserving photo and work history; v7-to-v8 adds the AI reference asset kind and updates existing AI work snapshots to reference IDs without changing work status or outputs.
 - Seed six stable built-in keys, three `AI_CREATIVE` and three `LOCAL_STICKER`, using the existing workflow JSON format. The custom camera flow and its `profile_origin = 1` creation paths are removed.
-- Register bundled background assets against their sticker camera profiles. The installer must be idempotent and copy bundled data to app-private asset storage, where the existing `AssetManager` and `WorkflowEngine` can load it.
-- Put the supplied JPEGs in `feature/gallery/src/main/res/drawable-nodpi/` with lowercase ASCII names. `res/background/` is not a valid Android resource directory.
+- Register each camera asset against its profile. The installer selects one ZIP by `cameraKey`, checks that its fixed filenames match the database asset type and dimensions, then copies the image into app-private storage for the `AssetManager` and `WorkflowEngine`.
+- Store one source folder per camera under `feature/gallery/resource-packs/<cameraKey>/`; Gradle packages each folder as `camera-packs/<cameraKey>.zip`. The mock source opens only the requested camera ZIP; a future network source can resolve the same key without a shared manifest.
 - Remove the previous hand-authored landscape backgrounds if they are no longer referenced; retain only bundled overlay assets that are actually assigned to a preset.
 - Use `AssetFit.COVER` to crop backgrounds proportionally to the current captured bitmap. Do not apply a preview-derived fixed width/height.
 
@@ -84,7 +84,8 @@ Use approach A. The existing app already uses `camera_profile` as the shared cat
 ## Validation
 
 - Add a regression test that renders bundled sticker backgrounds over multiple captured canvas aspect ratios and asserts the result exactly matches the source dimensions without transparent side bands.
-- Test that each built-in workflow references an available bundled asset and that fixed AI presets carry a non-blank prompt.
+- Test that each built-in workflow references an available package asset; AI ZIPs contain a reference and prompt while sticker ZIPs contain only a background.
+- Test that a single camera ZIP is installed and validated, including type separation, image dimensions, prompt lookup, and rejection of the old manifest format.
 - Verify new installs and a development database at the current schema version receive the same preset catalog and correct initial lock state.
 - Verify the Gallery Cameras list and camera dial observe the same seeded profiles.
 - Run workflow, image, data, camera, gallery, migration, Debug build, and privacy-manifest checks.

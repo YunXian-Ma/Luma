@@ -10,6 +10,16 @@
 
 **Spec:** [2026-12-01-bundled-camera-catalog-design.md](../specs/2026-12-01-bundled-camera-catalog-design.md)
 
+## Current Per-Camera Resource-Pack Amendment
+
+The approved [per-camera resource-pack design](../specs/2026-12-02-per-camera-resource-packs-design.md) supersedes any combined-package details in this historical catalog plan:
+
+- The database remains schema v8. AI workflows and existing AI work snapshots store `referenceImageAssetId`; prompts are not embedded in camera configuration.
+- Each `feature/gallery/resource-packs/<cameraKey>/` folder becomes one ZIP with fixed contents and no manifest: AI has `reference.png` and `prompt.txt`; sticker has only `background.jpg`.
+- The mock source opens `camera-packs/<cameraKey>.zip` for the selected camera. A future network source resolves the same key.
+- Unlock installs that camera's package and only then persists the unlocked state. Startup does not download all packages; apply remains separate.
+- The AI image request uses the segmented subject cutout followed by the selected example image; local sticker rendering continues to use only its background.
+
 ## Global Constraints
 
 - Add exactly three fixed-prompt AI presets and three fixed-background local sticker presets.
@@ -17,7 +27,7 @@
 - Sticker output uses the actual captured bitmap dimensions; use aspect-preserving `AssetFit.COVER`, never stretch the person or hardcode preview dimensions.
 - New presets start locked and unapplied; the existing native, cutout, nine-grid, and GIF states stay unchanged.
 - The v6-to-v7 development migration deletes custom camera profiles and their camera assets, unlinks their camera-profile IDs from work history, and preserves media, photo sets, and completed works.
-- Package the supplied JPEGs under valid `drawable-nodpi` resource names: `sticker_background_summer_sky.jpg`, `sticker_background_sakura_city.jpg`, and `sticker_background_tropical_island.jpg`.
+- Keep each camera's resources under `feature/gallery/resource-packs/<cameraKey>/`; do not add a combined package or shared manifest.
 - Keep Debug-only network permissions and Release privacy checks unchanged.
 
 ## Review Focus
@@ -26,35 +36,33 @@
 - A new database and a migrated database expose the same ten built-in profiles and initial lock state; verify both camera queries in Task 1.
 - Missing/corrupt bundled JPEG files must not create a successful sticker camera whose background later fails to load; test installer and resource decoding in Task 1.
 - Captured photos with different dimensions/aspect ratios must produce sticker outputs of exactly those dimensions, with no uncovered background edges; test in Task 4.
-- AI presets must use their stored fixed prompts and only the captured photo, and must still fail visibly if image service or consent is unavailable; verify in Task 2.
+- AI presets must use the resource-pack prompt with the cutout and selected example image, and must still fail visibly if image service or consent is unavailable; verify in Task 2.
 
 ---
 
-### Task 1: Seed the Built-In Catalog and Install Background Assets
+### Task 1: Seed the Built-In Catalog and Install Camera Resource Packs
 
 **Files:**
 - Modify: `docs/database/schema.sql`
 - Modify: `core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt`
 - Modify: `docs/database/verify_migrations.py`
 - Modify: `core/model/src/main/kotlin/com/luma/core/model/camera/BuiltInCameraKey.kt`
+- Modify: `feature/gallery/build.gradle.kts`
 - Modify: `feature/gallery/src/test/kotlin/com/luma/feature/gallery/StickerBackgroundResourcesTest.kt`
 - Modify: `app/build.gradle.kts` to enable Android-resource unit tests and add JUnit/Robolectric test dependencies
-- Create: `app/src/main/kotlin/com/luma/app/BundledCameraAssetInstaller.kt`
-- Test: `app/src/test/kotlin/com/luma/app/BundledCameraAssetInstallerTest.kt`
-- Move and rename:
-  - `feature/gallery/src/main/res/background/【哲风壁纸】卡通插画-夏日-天空.jpg` to `feature/gallery/src/main/res/drawable-nodpi/sticker_background_summer_sky.jpg`
-  - `feature/gallery/src/main/res/background/【哲风壁纸】城市建筑-春日-樱花.jpg` to `feature/gallery/src/main/res/drawable-nodpi/sticker_background_sakura_city.jpg`
-  - `feature/gallery/src/main/res/background/【哲风壁纸】手机-椰树-海岛风光.jpg` to `feature/gallery/src/main/res/drawable-nodpi/sticker_background_tropical_island.jpg`
+- Move/Create: camera-keyed source folders under `feature/gallery/resource-packs/` with fixed package filenames
+- Create: `app/src/main/kotlin/com/luma/app/CameraResourcePackInstaller.kt`
+- Test: `app/src/test/kotlin/com/luma/app/CameraResourcePackInstallerTest.kt`
 
 **Interfaces:**
 - Add `BuiltInCameraKey.AI_SUMMER_CARTOON`, `AI_SAKURA_CITY`, `AI_TROPICAL_ISLAND`, `STICKER_SUMMER_SKY`, `STICKER_SAKURA_CITY`, and `STICKER_TROPICAL_ISLAND`, with stable values matching their kebab-case names.
-- Seed camera profile IDs `6..11` in that order. AI profiles use `CameraKind.AI`, `AI_CREATIVE`, empty nodes, and a non-blank theme prompt. Sticker profiles use `CameraKind.AI`, `LOCAL_STICKER`, and a workflow containing the matching `AssetNode`, `SubjectNode`, and person-over-background `BlendNode`.
-- Seed bundled background asset IDs `1001..1003`, attached to sticker profile IDs `9..11`, with storage paths `assets/sticker_background_<theme>.jpg` and dimensions matching the supplied files: `2160×4680`, `2160×4320`, and `2160×3845`.
-- Add `BundledCameraAssetInstaller(context: Context, store: LumaFileStore).install()`; it copies each packaged resource to its exact app-private storage path when the target is missing or fails the expected-dimensions check, and leaves a valid installed file untouched.
+- Seed camera profile IDs `6..11` in that order. AI profiles use `CameraKind.AI`, `AI_CREATIVE`, empty nodes, and a `referenceImageAssetId`; their prompts come from `ai_reference` manifest entries. Sticker profiles use `CameraKind.AI`, `LOCAL_STICKER`, and a workflow containing the matching background `AssetNode`, `SubjectNode`, and person-over-background `BlendNode`.
+- Seed resource IDs `1001..1006`: three sticker backgrounds attached to profile IDs `9..11`, and three AI references attached to profile IDs `6..8`. Store all six under `assets/` with their manifest dimensions and `adapter_key = resource_pack`.
+- Add a mock `CameraResourcePackSource.open(cameraKey)` and `CameraResourcePackInstaller.install(cameraKey)`; validate the exact entry set, asset type, prompt, and dimensions before copying files to app-private storage.
 
 - [ ] **Step 1: Extend migration verification for the built-in catalog**
 
-  Update `verify_migrations.py` to assert that a fresh schema and a v6-to-v7 migrated database each contain the four existing built-ins plus the six new profile keys; the six new profiles are locked and unapplied; the AI configs parse with non-blank prompts; and sticker configs reference the three seeded asset IDs.
+  Update `verify_migrations.py` to assert that a fresh schema and a migrated database each contain the ten built-in profiles; new profiles are locked and unapplied; AI configs reference the correct resource IDs and contain no prompt text; and sticker configs reference their background IDs.
 
   Add a v6 fixture case with a user-created profile, attached `camera_asset`, a work referencing that profile, and a photo set. Assert that migration removes the profile and asset rows, nulls the work's camera reference, and retains the work, media assets, and photo set.
 
@@ -62,29 +70,29 @@
 
   Run: `python3 docs/database/verify_migrations.py`
 
-  Expected: it fails because schema/migration version 6 has no new presets and does not clean up development-only custom cameras.
+  Expected: it fails because the fresh schema/migration does not yet contain the complete resource-pack catalog and v8 references.
 
 - [ ] **Step 3: Add the database v7 seed and migration**
 
-  Set `Migrations.CURRENT_VERSION` and `PRAGMA user_version` to `7`. Seed profile IDs `6..11` and asset IDs `1001..1003` in `schema.sql`; add a `6L to listOf(...)` migration with the same rows. The migration must delete profile-origin-1 profiles and their asset rows, unlink `creative_work.camera_profile_id`, then insert the six new profiles and three asset records. Preserve all media and photo-set rows.
+  Set `Migrations.CURRENT_VERSION` and `PRAGMA user_version` to `8`. Keep the v6-to-v7 catalog migration, then add a v7-to-v8 step that permits `asset_kind = 3`, converts AI configs to reference IDs, and inserts the three AI reference records. Preserve existing sticker assets, media, and photo-set rows.
 
   Keep the existing built-in profiles' unlock/applied state unchanged. Set the six new profiles to `is_unlocked = 0` and `is_enabled = 0`.
 
 - [ ] **Step 4: Add failing tests for the supplied Android background resources**
 
-  Update `StickerBackgroundResourcesTest` to decode each renamed JPEG from `drawable-nodpi`, assert the expected source dimensions, and verify opaque pixels. Do not retain tests for the old hand-authored landscape backgrounds.
+  Update `StickerBackgroundResourcesTest` to open the ZIP package, assert AI/sticker resource separation, decode the three backgrounds and verify their source dimensions.
 
-  Add `BundledCameraAssetInstallerTest` using Robolectric resources and an isolated app-private `LumaFileStore`; assert missing files are installed, valid files are unchanged on a second install, and a corrupt/wrong-size file is repaired from the packaged resource.
+  Add `CameraResourcePackInstallerTest` using an isolated app-private `LumaFileStore`; assert one selected package installs at a time, fixed filenames match the camera kind, AI prompts load from their sidecars, and legacy manifest packages are rejected.
 
 - [ ] **Step 5: Run the targeted resource tests and confirm they fail**
 
-  Run: `./gradlew :feature:gallery:testDebugUnitTest --tests '*StickerBackgroundResourcesTest*' :app:testDebugUnitTest --tests '*BundledCameraAssetInstallerTest*'`
+  Run: `./gradlew :feature:gallery:testDebugUnitTest --tests '*StickerBackgroundResourcesTest*' :app:testDebugUnitTest --tests '*CameraResourcePackInstallerTest*'`
 
-  Expected: compilation or assertions fail because the resources have not been moved/renamed and the installer does not exist yet.
+  Expected: assertions fail because per-camera ZIPs and the keyed installer are not yet implemented.
 
 - [ ] **Step 6: Package the three supplied backgrounds and implement the installer**
 
-  Move the JPEGs into `drawable-nodpi` with the exact resource names above. Implement the installer to copy each resource to its corresponding relative path in `StoreDir.ASSETS`; add it to application startup before the workflow worker can process captures. Keep the original media and other files untouched.
+  Put each camera's files in its own source folder. Use a Gradle task to stage one ZIP per camera as Android assets. Implement the keyed mock source and installer; do not install packages at application startup.
 
 - [ ] **Step 7: Verify catalog, migration, and resource tests**
 
@@ -92,10 +100,10 @@
 
   ```bash
   python3 docs/database/verify_migrations.py
-  ./gradlew :feature:gallery:testDebugUnitTest --tests '*StickerBackgroundResourcesTest*' :app:testDebugUnitTest --tests '*BundledCameraAssetInstallerTest*'
+  ./gradlew :feature:gallery:testDebugUnitTest --tests '*StickerBackgroundResourcesTest*' :app:testDebugUnitTest --tests '*CameraResourcePackInstallerTest*'
   ```
 
-  Expected: fresh and migrated databases have identical preset rows and camera query results; all three resources are packaged and installed at the paths referenced by the sticker workflows.
+  Expected: fresh and migrated databases have identical preset rows and camera query results; each camera ZIP installs only its own files at the paths referenced by AI and sticker workflows.
 
 ### Task 2: Remove Text-Model Camera Creation, Retain Image-Model Capture
 
@@ -167,7 +175,7 @@
 
 - [ ] **Step 1: Confirm the fixed-prompt image-renderer contract**
 
-  Keep `RemoteWorkflowImageRendererTest.aiCreativeUsesSavedPromptAndOnlyTheCapturedPhoto` as the contract test: the image request uses the preset's saved prompt and contains only the captured photo reference.
+  Keep `RemoteWorkflowImageRendererTest.aiCreativeSendsTheCutoutAndItsExampleImageInsteadOfTheOriginalPhoto` as the contract test: the image request uses the resource-pack prompt and contains the transparent cutout followed by the selected example image.
 
 - [ ] **Step 2: Run the focused renderer test**
 
@@ -270,12 +278,12 @@
 
 **Interfaces:**
 - Fresh and v6-upgraded databases expose the same ten built-in profiles.
-- AI profiles route to the remote image model only after consent; local sticker profiles route to the local workflow engine and never require the image endpoint.
-- Sticker outputs preserve the captured bitmap's dimensions; AI requests use the captured dimensions and fixed prompt. Originals remain in the photo set.
+- AI profiles route the cutout and selected resource-pack example/prompt to the remote image model only after consent; local sticker profiles route to the local workflow engine and never require the image endpoint.
+- Sticker outputs preserve the captured bitmap's dimensions; AI requests use the captured dimensions and the reference-matched prompt. Originals remain in the photo set.
 
 - [ ] **Step 1: Update product, privacy, and database documentation**
 
-  Remove text-model camera creation, arbitrary user camera creation, and generated/draft sticker asset descriptions. Document the three fixed-prompt AI presets, three local sticker backgrounds, image-model consent, and schema v7 catalog.
+  Remove text-model camera creation, arbitrary user camera creation, and generated/draft sticker asset descriptions. Document the three AI reference presets, three local sticker backgrounds, image-model consent, resource-package source, and schema v8 catalog.
 
 - [ ] **Step 2: Run all targeted module tests and migration verification**
 
