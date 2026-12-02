@@ -63,6 +63,8 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         private set
     override lateinit var assets: AssetManager
         private set
+    internal lateinit var cameraResourcePackInstaller: CameraResourcePackInstaller
+        private set
 
     override suspend fun updateRemoteAiConsent(enabled: Boolean): Boolean {
         if (enabled && !remoteAiAvailable) return false
@@ -76,12 +78,19 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         super.onCreate()
         val db = LumaDatabase.open(this)
         store = LumaFileStore(this)
-        BundledCameraAssetInstaller(this, store).install()
+        val assetDao = CameraAssetDao(db)
+        val cameraDao = CameraProfileDao(db)
+        cameraResourcePackInstaller = CameraResourcePackInstaller(
+            source = MockCameraResourcePackSource(this),
+            store = store,
+            assetLookup = { cameraKey ->
+                cameraDao.getByKey(cameraKey)?.let { camera -> assetDao.getForCameraProfile(camera.id) }
+            },
+        )
+        val referencePrompts = CameraPackPromptSource(store)
         val mediaDao = MediaAssetDao(db)
         val workDao = CreativeWorkDao(db)
         val setDao = PhotoSetDao(db)
-        val cameraDao = CameraProfileDao(db)
-        val assetDao = CameraAssetDao(db)
         media = MediaRepository(mediaDao, store, setDao)
         cameras = CameraRepository(cameraDao)
         works = WorkRepository(workDao, setDao, media, store, MediaExporter(this), WorkManagerScheduler(this))
@@ -99,10 +108,17 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
             clientFactory = ::InlineReferenceImageClient,
         )
         val encoder = LocalWorkflowImageEncoder(assets)
-        val finalRenderer = RemoteWorkflowImageRenderer(imageClient, prompts, encoder, encoder)
         val subjectSegmenter = MediaPipeSubjectSegmenter(
             this,
             MediaPipeSubjectSegmenter.MODEL_ASSET_PATH,
+        )
+        val finalRenderer = RemoteWorkflowImageRenderer(
+            imageClient = imageClient,
+            prompts = prompts,
+            imageEncoder = encoder,
+            assetImages = encoder,
+            aiReferencePrompts = referencePrompts,
+            subjectSegmenter = subjectSegmenter,
         )
         val workflowEngine = WorkflowEngine(subjectSegmenter, assets)
         WorkerDependencies.processor = WorkProcessor(

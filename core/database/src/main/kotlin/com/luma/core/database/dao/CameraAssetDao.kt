@@ -12,6 +12,13 @@ class CameraAssetDao(private val db: LumaDatabase) {
         c.queryOne("SELECT $CAMERA_ASSET_COLS FROM camera_asset WHERE camera_asset_id = ?", listOf(id)) { it.toCameraAsset() }
     }
 
+    suspend fun getForCameraProfile(profileId: Long): CameraAsset? = db.read { c ->
+        c.queryOne(
+            "SELECT $CAMERA_ASSET_COLS FROM camera_asset WHERE camera_profile_id = ? ORDER BY camera_asset_id LIMIT 1",
+            listOf(profileId),
+        ) { it.toCameraAsset() }
+    }
+
     /** Every file path a camera_asset row still references. */
     suspend fun knownPaths(): Set<String> = db.read { c ->
         c.query("SELECT storage_path FROM camera_asset") { it.getText(0) }.toSet()
