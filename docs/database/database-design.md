@@ -5,14 +5,14 @@
 - 设计依据为 `docs/prd/v1.0.1.md` 与 `docs/prototype/v1.0.0.html`。PRD 明确当前是本地应用，不含账号、社区、云同步或自有后端。
 - 相机目录由 10 台内置相机构成：原生、抠图、九宫格、GIF，以及三台固定提示词 AI 相机和三台本地贴图相机。六台新预置相机初始锁定且未应用；应用只提供解锁、应用/隐藏和排序，不提供用户创建或删除相机。
 - 三台 AI 相机使用 `camera_kind = 2` 和 `workflow.mode = AI_CREATIVE`；工作流通过 `referenceImageAssetId` 关联 AI 示例图，提示词与示例图放在各自相机 ZIP 中。三台贴图相机也使用 `camera_kind = 2`，由 `workflow.mode = LOCAL_STICKER` 区分，各自 ZIP 只提供背景图并按原图尺寸 `COVER` 合成。
-- 脚本版本记录在 `PRAGMA user_version`（当前为 8）；已安装的旧库由 `core/database/.../migration/Migrations.kt` 逐版本升级。v6 → v7 清理未发布的用户自建相机及素材，v7 → v8 增加 AI 参考素材类型和记录，并把 AI 提示词从相机配置迁入资源包。
+- 脚本版本记录在 `PRAGMA user_version`（当前为 9）；已安装的旧库由 `core/database/.../migration/Migrations.kt` 逐版本升级。v6 → v7 清理未发布的用户自建相机及素材，v7 → v8 增加 AI 参考素材类型和记录并把提示词迁入资源包，v8 → v9 将 AI 相机名称与说明对齐参考图主题且保留稳定 profile key。
 - 原始文件和成品存放在应用私有文件目录；数据库只存相对路径与媒体元数据。导入系统照片/视频时先复制到应用管理的存储，避免保存临时授权 URI。
 - 用一条 `creative_work` 表示可再次编辑的创作记录；`creative_work_asset` 以输入/输出角色和顺序连接源素材与成品，支持一对多、多对多和组合创作。
 - 创作参数和相机效果配置为按类型变化的 JSON 文本，仅用于还原编辑状态，不参与筛选、排序或连接。JSON 内容由应用校验。
 - 导出到系统相册和分享属于一次性操作，不持久化导出历史；批量切块/抽帧作为一个作品组导出。若未来需要中断恢复或导出审计，再增加导出任务表。
 - 时间戳统一为 UTC Unix epoch 毫秒。脚本要求 SQLite 3.37+（`STRICT` 表），并启用 WAL。
 - 本脚本不声明外键约束，逻辑关系由应用服务维护；删除策略见下文。
-- `camera_asset` 保存三条贴图背景（ID `1001`–`1003`）和三张 AI 示例图（ID `1004`–`1006`），每次只安装当前相机对应 ZIP 中的资源。AI 提示词随 AI 相机包作为 `prompt.txt` 安装到应用私有目录；贴图包只提供背景，不携带提示词。`draft_key` 与相关索引保留在表结构中用于迁移/遗留数据清理，不再用于新目录。
+- `camera_asset` 保存三条贴图背景（ID `1001`–`1003`）和三张 AI 示例图（ID `1004`–`1006`），每次只安装当前相机对应 ZIP 中的资源。AI 提示词随 AI 相机包作为 `prompt.md` 安装到应用私有目录；贴图包只提供背景，不携带提示词。`draft_key` 与相关索引保留在表结构中用于迁移/遗留数据清理，不再用于新目录。
 - 图库以“照片集合”组织：每张原图开启一个 photo_set，之后的作品与输出都带 photo_set_id；删除原图只清空 root_media_asset_id，集合在没有任何项时才删除。图库先展示相册：“全部”“最近”是虚拟相册，其余是用户自建相册，一个照片集合最多属于一个自建相册。改动需运行 `python3 docs/database/verify_migrations.py`。
 
 ## ERD
@@ -183,6 +183,8 @@ v6 → v7：将开发期用户自建相机目录替换为十台内置预置；�
 
 v7 → v8：重建 `camera_asset` 以允许 `asset_kind = 3`（AI 参考图），保留既有贴图背景并新增三条 AI 示例图记录；AI 相机配置及既有 AI 作品快照改为引用参考素材 ID、移除内嵌提示词，作品状态与成品保持不变。
 
+v8 → v9：更新三台内置 AI 相机的名称与说明，使其对应霓虹都市、暗黑幻想和方块世界参考图；不改动 profile key、资源包映射、解锁状态或作品记录。
+
 ### `album`（相册）
 
 - **Purpose:** 用户自建相册。图库里的“全部”和“最近”是虚拟相册，不入库。
@@ -237,7 +239,7 @@ v7 → v8：重建 `camera_asset` 以允许 `asset_kind = 3`（AI 参考图）�
 - **Indexes:**
   - `idx_camera_asset_camera`：按所属预置相机定位素材。
   - `idx_camera_asset_draft`：保留的遗留草稿索引。
-- **Notes:** `1001`–`1003` 分别对应贴图背景，`1004`–`1006` 对应 AI 示例图，存储路径见 `schema.sql`。安装器按 `cameraKey` 获取单个 ZIP，依 `asset_kind` 只接受贴图包的 `background.jpg` 或 AI 包的 `reference.png` 与 `prompt.txt`，并校验图片尺寸后安装到应用私有目录；AI prompt 侧车文件按 asset ID 读取，放在嵌套 assets 目录以避开顶层孤儿文件扫描。`AssetManager.cleanUnused()` 仍使用 `deleteUnused` 清理游离素材：仅当 `camera_profile_id IS NULL`、（`draft_key IS NULL` 或 `created_at` 早于 24 小时）且没有 `status IN (1, 3)` 的 `creative_work` 经 `json_tree(camera_config_snapshot_json)` 以 `key = 'assetId' AND value = camera_asset_id` 引用时，才删除数据行和对应文件；处理中/失败作品引用的素材仍保留。
+- **Notes:** `1001`–`1003` 分别对应贴图背景，`1004`–`1006` 对应 AI 示例图，存储路径见 `schema.sql`。安装器按 `cameraKey` 获取单个 ZIP，依 `asset_kind` 只接受贴图包的 `background.jpg` 或 AI 包的 `reference.png` 与 `prompt.md`，并校验图片尺寸后安装到应用私有目录；AI prompt 侧车文件按 asset ID 读取，放在嵌套 assets 目录以避开顶层孤儿文件扫描。`AssetManager.cleanUnused()` 仍使用 `deleteUnused` 清理游离素材：仅当 `camera_profile_id IS NULL`、（`draft_key IS NULL` 或 `created_at` 早于 24 小时）且没有 `status IN (1, 3)` 的 `creative_work` 经 `json_tree(camera_config_snapshot_json)` 以 `key = 'assetId' AND value = camera_asset_id` 引用时，才删除数据行和对应文件；处理中/失败作品引用的素材仍保留。
 
 ## Query-to-index map
 
@@ -279,7 +281,7 @@ v7 → v8：重建 `camera_asset` 以允许 `asset_kind = 3`（AI 参考图）�
 
 ## Verification
 
-- `python3 docs/database/verify_migrations.py`：用 `schema.sql` 建新库，再用 v2 快照建旧库并执行 `Migrations.kt` 中的迁移，检查照片集合回填、相册规则、相机解锁与排序、资源类型约束和 `deleteUnused` 清理，以及 v6 → v7、v7 → v8 的目录迁移；最后比对新库与升级库的表结构及十台预置目录。
+- `python3 docs/database/verify_migrations.py`：用 `schema.sql` 建新库，再用 v2 快照建旧库并执行 `Migrations.kt` 中的迁移，检查照片集合回填、相册规则、相机解锁与排序、资源类型约束和 `deleteUnused` 清理，以及 v6 → v7、v7 → v8 资源迁移和 v8 → v9 AI 名称更新；最后比对新库与升级库的表结构及十台预置目录。
 - 使用 `sqlite3 3.53.4` 在内存数据库执行完整 `schema.sql`，建表、触发器与内置相机配置写入成功。
 - 插入代表性素材/创作/关联记录并更新创作状态；`updated_at` 触发器生效，`PRAGMA integrity_check` 返回 `ok`。
 - `EXPLAIN QUERY PLAN` 确认作品类型列表、未读作品列表、处理中/失败队列、素材反查分别使用 `idx_creative_work_kind_created`、`idx_creative_work_unseen_done`、`idx_creative_work_processing_failed_updated` 和 `idx_creative_work_asset_media_role`。

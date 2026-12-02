@@ -14,12 +14,12 @@ The test device showed that the captured source and local sticker output are bot
 
 - Keep the existing native, cutout, nine-grid, and GIF cameras.
 - Add three unlockable AI presets with fixed prompts:
-  - Summer cartoon
-  - Spring sakura city
-  - Tropical island
+  - Neon city
+  - Dark fantasy
+  - Voxel world
 - Add three unlockable local sticker presets using the corresponding user-supplied background images.
 - Use one shared database-backed built-in profile catalog for the camera dial and the Gallery Cameras tab. Preset profile records, unlock state, applied state, and order must be visible through the existing `CameraRepository` flows.
-- Store only an AI reference asset ID in the preset workflow configuration. Load `reference.png` and `prompt.txt` from that camera's ZIP; no text-model call is made at camera creation or capture time.
+- Store only an AI reference asset ID in the preset workflow configuration. Load `reference.png` and `prompt.md` from that camera's ZIP; no text-model call is made at camera creation or capture time.
 - Keep sticker capture on device: segment the person from the captured bitmap, fit the chosen background to that bitmap's dimensions, composite without distortion, and retain the original photo.
 - Keep each camera's resources independent: an AI ZIP contains its example and prompt, while a sticker ZIP contains only its background.
 - Install only the requested camera ZIP into app-private storage; use an APK-backed mock source now and retain a source interface for a future network download implementation.
@@ -67,7 +67,7 @@ Use approach A for camera profiles and package metadata. The existing app alread
 
 ## Data and resource design
 
-- Keep `docs/database/schema.sql` and `Migrations.kt` aligned at schema v8. The v6-to-v7 migration removes the unshipped user-camera records/assets while preserving photo and work history; v7-to-v8 adds the AI reference asset kind and updates existing AI work snapshots to reference IDs without changing work status or outputs.
+- Keep `docs/database/schema.sql` and `Migrations.kt` aligned at schema v9. The v6-to-v7 migration removes the unshipped user-camera records/assets while preserving photo and work history; v7-to-v8 adds AI reference assets and updates existing AI work snapshots; v8-to-v9 aligns AI display labels with their reference images while preserving stable profile keys.
 - Seed six stable built-in keys, three `AI_CREATIVE` and three `LOCAL_STICKER`, using the existing workflow JSON format. The custom camera flow and its `profile_origin = 1` creation paths are removed.
 - Register each camera asset against its profile. The installer selects one ZIP by `cameraKey`, checks that its fixed filenames match the database asset type and dimensions, then copies the image into app-private storage for the `AssetManager` and `WorkflowEngine`.
 - Store one source folder per camera under `feature/gallery/resource-packs/<cameraKey>/`; Gradle packages each folder as `camera-packs/<cameraKey>.zip`. The mock source opens only the requested camera ZIP; a future network source can resolve the same key without a shared manifest.

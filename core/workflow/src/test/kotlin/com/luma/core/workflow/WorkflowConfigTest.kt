@@ -81,14 +81,14 @@ class WorkflowConfigTest {
     }
 
     @Test
-    fun promptOnlyAiCreativeModeRoundTrips() {
-        val json = """{"workflow":{"version":1,"mode":"AI_CREATIVE","generationPrompt":"Soft film portrait","nodes":[],"output":""}}"""
+    fun aiCreativeReferenceResourceRoundTripsWithoutEmbeddingItsPrompt() {
+        val json = """{"workflow":{"version":1,"mode":"AI_CREATIVE","referenceImageAssetId":1004,"nodes":[],"output":""}}"""
 
         val parsed = parseWorkflow(json)
 
         assertNotNull(parsed)
         val encoded = Json.parseToJsonElement(parsed!!.toConfigJson()).jsonObject.getValue("workflow").jsonObject
         assertEquals("AI_CREATIVE", encoded.getValue("mode").jsonPrimitive.content)
-        assertEquals("Soft film portrait", encoded.getValue("generationPrompt").jsonPrimitive.content)
+        assertEquals(1004, encoded.getValue("referenceImageAssetId").jsonPrimitive.content.toLong())
     }
 }

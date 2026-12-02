@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 7L
+    const val CURRENT_VERSION = 9L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -200,14 +200,14 @@ internal object Migrations {
                  camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
                  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked
                ) VALUES
-                 (6, 'ai-summer-cartoon', 0, 2, 'AI 夏日卡通', '将人像创作成明亮的夏日插画', NULL, NULL,
-                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":"Create an original polished summer-cartoon portrait from the captured photo. Preserve the subject identity, face, hairstyle, body shape, pose, and clothing. Transform only the scene into a bright illustrated summer sky with soft clouds, warm sun, distant palms, and a subtle shoreline. Fill the full canvas edge to edge and preserve the captured aspect ratio. Do not add a second person, borders, or blank areas."}}',
+                 (6, 'ai-summer-cartoon', 0, 2, 'AI 霓虹都市', '霓虹夜景与漫画光影风格人像', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
                   NULL, 50, 0, 0),
-                 (7, 'ai-sakura-city', 0, 2, 'AI 樱花城市', '将人像创作成春日樱花城市写真', NULL, NULL,
-                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":"Create an original spring sakura-city portrait from the captured photo. Preserve the subject identity, face, hairstyle, body shape, pose, and clothing. Transform only the scene into a graceful city street with blooming cherry trees, soft petals, and gentle spring light. Fill the full canvas edge to edge and preserve the captured aspect ratio. Do not add a second person, borders, or blank areas."}}',
+                 (7, 'ai-sakura-city', 0, 2, 'AI 暗黑幻想', '暗黑奇幻造型与蓝紫色光影人像', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
                   NULL, 60, 0, 0),
-                 (8, 'ai-tropical-island', 0, 2, 'AI 热带海岛', '将人像创作成温暖的海岛写真', NULL, NULL,
-                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":"Create an original tropical-island portrait from the captured photo. Preserve the subject identity, face, hairstyle, body shape, pose, and clothing. Transform only the scene into a sunlit island with palms, turquoise water, and warm coastal light. Fill the full canvas edge to edge and preserve the captured aspect ratio. Do not add a second person, borders, or blank areas."}}',
+                 (8, 'ai-tropical-island', 0, 2, 'AI 方块世界', '方块世界构图的趣味人像', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
                   NULL, 70, 0, 0),
                  (9, 'sticker-summer-sky', 0, 2, '夏日天空贴图', '本机抠出人像并合成夏日天空背景', NULL, NULL,
                   '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1001,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
@@ -224,6 +224,63 @@ internal object Migrations {
                  (1001, 9, NULL, 0, 'assets/sticker_background_summer_sky.jpg', 2160, 4680, 'Summer sky background', 'bundled'),
                  (1002, 10, NULL, 0, 'assets/sticker_background_sakura_city.jpg', 2160, 4320, 'Sakura city background', 'bundled'),
                  (1003, 11, NULL, 0, 'assets/sticker_background_tropical_island.jpg', 2160, 3845, 'Tropical island background', 'bundled')""",
+        ),
+        // v7 -> v8: add AI reference assets and move AI prompts into the versioned resource pack.
+        7L to listOf(
+            """CREATE TABLE camera_asset_v8 (
+                 camera_asset_id INTEGER PRIMARY KEY,
+                 camera_profile_id INTEGER,
+                 draft_key TEXT,
+                 asset_kind INTEGER NOT NULL CHECK (asset_kind IN (0, 1, 2, 3)),
+                 storage_path TEXT NOT NULL UNIQUE,
+                 width INTEGER NOT NULL,
+                 height INTEGER NOT NULL,
+                 description TEXT NOT NULL,
+                 adapter_key TEXT NOT NULL,
+                 created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+               ) STRICT""",
+            "INSERT INTO camera_asset_v8 SELECT * FROM camera_asset",
+            "DROP TABLE camera_asset",
+            "ALTER TABLE camera_asset_v8 RENAME TO camera_asset",
+            "CREATE INDEX idx_camera_asset_camera ON camera_asset (camera_profile_id)",
+            "CREATE INDEX idx_camera_asset_draft ON camera_asset (draft_key)",
+            "UPDATE camera_asset SET adapter_key = 'resource_pack'",
+            """UPDATE camera_profile
+               SET config_json = CASE profile_key
+                 WHEN 'ai-summer-cartoon' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1004}}'
+                 WHEN 'ai-sakura-city' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1005}}'
+                 WHEN 'ai-tropical-island' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1006}}'
+               END
+               WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
+            """UPDATE creative_work
+               SET camera_config_snapshot_json = CASE camera_profile_id
+                 WHEN 6 THEN json_set(json_remove(camera_config_snapshot_json, '$.workflow.generationPrompt'), '$.workflow.referenceImageAssetId', 1004)
+                 WHEN 7 THEN json_set(json_remove(camera_config_snapshot_json, '$.workflow.generationPrompt'), '$.workflow.referenceImageAssetId', 1005)
+                 WHEN 8 THEN json_set(json_remove(camera_config_snapshot_json, '$.workflow.generationPrompt'), '$.workflow.referenceImageAssetId', 1006)
+               END
+               WHERE camera_profile_id IN (6, 7, 8)
+                 AND json_extract(camera_config_snapshot_json, '$.workflow.mode') = 'AI_CREATIVE'""",
+            """INSERT INTO camera_asset (
+                 camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
+               ) VALUES
+                 (1004, 6, NULL, 3, 'assets/ai_reference_neon_city.png', 1664, 2496, 'AI reference: neon comic city composition and pose', 'resource_pack'),
+                 (1005, 7, NULL, 3, 'assets/ai_reference_dark_fantasy.png', 1664, 2496, 'AI reference: dark fantasy portrait and dramatic lighting', 'resource_pack'),
+                 (1006, 8, NULL, 3, 'assets/ai_reference_voxel_world.png', 1664, 2496, 'AI reference: blocky voxel-world selfie composition', 'resource_pack')""",
+        ),
+        // v8 -> v9: align AI camera labels with their reference images while keeping stable profile keys.
+        8L to listOf(
+            """UPDATE camera_profile
+               SET name = CASE profile_key
+                     WHEN 'ai-summer-cartoon' THEN 'AI 霓虹都市'
+                     WHEN 'ai-sakura-city' THEN 'AI 暗黑幻想'
+                     WHEN 'ai-tropical-island' THEN 'AI 方块世界'
+                   END,
+                   description = CASE profile_key
+                     WHEN 'ai-summer-cartoon' THEN '霓虹夜景与漫画光影风格人像'
+                     WHEN 'ai-sakura-city' THEN '暗黑奇幻造型与蓝紫色光影人像'
+                     WHEN 'ai-tropical-island' THEN '方块世界构图的趣味人像'
+                   END
+               WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
         ),
     )
 }

@@ -1,6 +1,6 @@
 package com.luma.core.model.camera
 
-/** One AI-generated asset (background, decoration or glow texture); mirrors the `camera_asset` table. */
+/** One packaged camera resource; mirrors the `camera_asset` table. */
 data class CameraAsset(
     val id: Long,
     val cameraProfileId: Long?,

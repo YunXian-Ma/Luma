@@ -116,4 +116,5 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(project(":core:ui"))
 }

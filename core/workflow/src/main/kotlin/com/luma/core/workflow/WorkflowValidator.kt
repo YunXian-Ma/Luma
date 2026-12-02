@@ -5,7 +5,8 @@ import com.luma.core.common.fail
 
 enum class WorkflowIssueCode {
     EMPTY,
-    MISSING_GENERATION_PROMPT,
+    MISSING_REFERENCE_IMAGE,
+    UNKNOWN_REFERENCE_IMAGE,
     AI_CREATIVE_HAS_WORKFLOW_NODES,
     TOO_MANY_NODES,
     TOO_MANY_ASSETS,
@@ -27,8 +28,11 @@ object WorkflowValidator {
     fun validate(workflow: CameraWorkflow, knownAssetIds: Set<Long>): List<WorkflowIssue> {
         if (workflow.mode == CameraWorkflowMode.AI_CREATIVE) {
             return buildList {
-                if (workflow.generationPrompt.isNullOrBlank()) {
-                    add(WorkflowIssue(WorkflowIssueCode.MISSING_GENERATION_PROMPT, null))
+                val referenceImageAssetId = workflow.referenceImageAssetId
+                if (referenceImageAssetId == null) {
+                    add(WorkflowIssue(WorkflowIssueCode.MISSING_REFERENCE_IMAGE, null))
+                } else if (referenceImageAssetId !in knownAssetIds) {
+                    add(WorkflowIssue(WorkflowIssueCode.UNKNOWN_REFERENCE_IMAGE, null))
                 }
                 if (workflow.nodes.isNotEmpty()) {
                     add(WorkflowIssue(WorkflowIssueCode.AI_CREATIVE_HAS_WORKFLOW_NODES, null))

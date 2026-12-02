@@ -23,6 +23,7 @@ data class CameraWorkflow(
     val output: String,
     val mode: CameraWorkflowMode = CameraWorkflowMode.LEGACY_AI_WORKFLOW,
     val generationPrompt: String? = null,
+    val referenceImageAssetId: Long? = null,
 )
 
 @Serializable

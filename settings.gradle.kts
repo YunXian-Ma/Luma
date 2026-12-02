@@ -30,7 +30,6 @@ include(
     ":core:storage",
     ":core:data",
     ":core:ui",
-    ":core:camera",
     ":core:media",
     ":core:image",
     ":core:sensor",

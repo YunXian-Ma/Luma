@@ -168,29 +168,44 @@ class WorkflowValidatorTest {
     }
 
     @Test
-    fun aiCreativeAllowsPromptOnlyConfiguration() {
+    fun aiCreativeAllowsKnownReferenceImageWithoutEmbeddedPrompt() {
         val workflow = CameraWorkflow(
             nodes = emptyList(),
             output = "",
             mode = CameraWorkflowMode.AI_CREATIVE,
-            generationPrompt = "Soft film portrait with gentle window light",
+            referenceImageAssetId = 1004L,
         )
 
-        assertTrue(WorkflowValidator.validate(workflow, emptySet()).isEmpty())
+        assertTrue(WorkflowValidator.validate(workflow, setOf(1004L)).isEmpty())
     }
 
     @Test
-    fun aiCreativeRequiresNonBlankGenerationPrompt() {
+    fun aiCreativeRequiresAReferenceImage() {
         val workflow = CameraWorkflow(
             nodes = emptyList(),
             output = "",
             mode = CameraWorkflowMode.AI_CREATIVE,
-            generationPrompt = "   ",
         )
 
-        val issues = WorkflowValidator.validate(workflow, emptySet())
+        assertEquals(
+            listOf("MISSING_REFERENCE_IMAGE"),
+            WorkflowValidator.validate(workflow, emptySet()).map { it.code.name },
+        )
+    }
 
-        assertEquals(listOf("MISSING_GENERATION_PROMPT"), issues.map { it.code.name })
+    @Test
+    fun aiCreativeRejectsAnUnknownReferenceImage() {
+        val workflow = CameraWorkflow(
+            nodes = emptyList(),
+            output = "",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            referenceImageAssetId = 1004L,
+        )
+
+        assertEquals(
+            listOf("UNKNOWN_REFERENCE_IMAGE"),
+            WorkflowValidator.validate(workflow, emptySet()).map { it.code.name },
+        )
     }
 
     @Test
@@ -199,10 +214,10 @@ class WorkflowValidatorTest {
             nodes = listOf(SubjectNode(id = "subject")),
             output = "subject",
             mode = CameraWorkflowMode.AI_CREATIVE,
-            generationPrompt = "Soft film portrait with gentle window light",
+            referenceImageAssetId = 1004L,
         )
 
-        val issues = WorkflowValidator.validate(workflow, emptySet())
+        val issues = WorkflowValidator.validate(workflow, setOf(1004L))
 
         assertEquals(listOf("AI_CREATIVE_HAS_WORKFLOW_NODES"), issues.map { it.code.name })
     }

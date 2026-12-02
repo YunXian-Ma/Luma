@@ -14,8 +14,8 @@
 
 The approved [per-camera resource-pack design](../specs/2026-12-02-per-camera-resource-packs-design.md) supersedes any combined-package details in this historical catalog plan:
 
-- The database remains schema v8. AI workflows and existing AI work snapshots store `referenceImageAssetId`; prompts are not embedded in camera configuration.
-- Each `feature/gallery/resource-packs/<cameraKey>/` folder becomes one ZIP with fixed contents and no manifest: AI has `reference.png` and `prompt.txt`; sticker has only `background.jpg`.
+- AI workflows and existing AI work snapshots store `referenceImageAssetId`; prompts are not embedded in camera configuration. Schema v9 additionally aligns the AI preset names with their reference images without changing stable profile keys.
+- Each `feature/gallery/resource-packs/<cameraKey>/` folder becomes one ZIP with fixed contents and no manifest: AI has `reference.png` and `prompt.md`; sticker has only `background.jpg`.
 - The mock source opens `camera-packs/<cameraKey>.zip` for the selected camera. A future network source resolves the same key.
 - Unlock installs that camera's package and only then persists the unlocked state. Startup does not download all packages; apply remains separate.
 - The AI image request uses the segmented subject cutout followed by the selected example image; local sticker rendering continues to use only its background.
@@ -283,7 +283,7 @@ The approved [per-camera resource-pack design](../specs/2026-12-02-per-camera-re
 
 - [ ] **Step 1: Update product, privacy, and database documentation**
 
-  Remove text-model camera creation, arbitrary user camera creation, and generated/draft sticker asset descriptions. Document the three AI reference presets, three local sticker backgrounds, image-model consent, resource-package source, and schema v8 catalog.
+  Remove text-model camera creation, arbitrary user camera creation, and generated/draft sticker asset descriptions. Document the three AI reference presets, three local sticker backgrounds, image-model consent, resource-package source, and schema v9 catalog.
 
 - [ ] **Step 2: Run all targeted module tests and migration verification**
 
