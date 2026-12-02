@@ -149,7 +149,14 @@ internal class CameraResourcePackInstaller(
         try {
             temporaryFile.outputStream().use { output -> output.write(bytes) }
             if (expectedDimensions != null) {
-                ensure(BitmapLoader.bounds(temporaryFile) == expectedDimensions, LumaError.DECODE_FAILED)
+                ensure(isCompleteImageContainer(bytes, relativePath), LumaError.DECODE_FAILED)
+                val decoded = try {
+                    ensure(BitmapLoader.bounds(temporaryFile) == expectedDimensions, LumaError.DECODE_FAILED)
+                    BitmapLoader.load(temporaryFile, maxSide = IMAGE_DECODE_MAX_SIDE)
+                } catch (exception: RuntimeException) {
+                    throw LumaException(LumaError.DECODE_FAILED, exception)
+                }
+                decoded.recycle()
             }
             if (target.isFile &&
                 target.length() == bytes.size.toLong() &&
@@ -176,6 +183,19 @@ internal class CameraResourcePackInstaller(
             '\\' !in path &&
             path.split('/').all { it.isNotBlank() && it != "." && it != ".." }
 
+    private fun isCompleteImageContainer(bytes: ByteArray, path: String): Boolean =
+        when (path.substringAfterLast('.')) {
+            "jpg", "jpeg" -> bytes.startsWith(JPEG_START) && bytes.endsWith(JPEG_END)
+            "png" -> bytes.startsWith(PNG_SIGNATURE) && bytes.endsWith(PNG_IEND_CHUNK)
+            else -> false
+        }
+
+    private fun ByteArray.startsWith(prefix: ByteArray): Boolean =
+        size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
+
+    private fun ByteArray.endsWith(suffix: ByteArray): Boolean =
+        size >= suffix.size && suffix.indices.all { this[size - suffix.size + it] == suffix[it] }
+
     private fun promptPath(assetId: Long): String = "${PROMPT_DIRECTORY}/$assetId.txt"
 
     private companion object {
@@ -187,8 +207,17 @@ internal class CameraResourcePackInstaller(
         const val MAX_PACK_BYTES = 64 * 1024 * 1024
         const val MAX_PROMPT_BYTES = 128 * 1024
         const val MAX_IMAGE_DIMENSION = 8192
+        const val IMAGE_DECODE_MAX_SIDE = 2048
         val CAMERA_KEY_PATTERN = Regex("[a-z0-9-]+")
         val AI_PACKAGE_ENTRIES = setOf("reference.png", "prompt.txt")
         val STICKER_PACKAGE_ENTRIES = setOf("background.jpg")
+        val JPEG_START = byteArrayOf(0xFF.toByte(), 0xD8.toByte())
+        val JPEG_END = byteArrayOf(0xFF.toByte(), 0xD9.toByte())
+        val PNG_SIGNATURE = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        )
+        val PNG_IEND_CHUNK = byteArrayOf(
+            0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE.toByte(), 0x42, 0x60, 0x82.toByte(),
+        )
     }
 }

@@ -5,10 +5,14 @@ import android.content.Context
 import android.content.ContextWrapper
 import com.luma.core.common.LumaError
 import com.luma.core.common.LumaResult
+import com.luma.core.data.repository.CameraPackUnlocker
 import com.luma.core.image.BitmapLoader
 import com.luma.core.model.camera.AssetKind
+import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraAsset
+import com.luma.core.model.camera.CameraProfile
 import com.luma.core.storage.LumaFileStore
+import com.luma.core.storage.StoreDir
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -96,6 +100,16 @@ class CameraResourcePackInstallerTest {
     }
 
     @Test
+    fun missingAiPromptDoesNotUnlockCamera() = runBlocking {
+        assertInvalidPromptDoesNotUnlock(prompt = null)
+    }
+
+    @Test
+    fun blankAiPromptDoesNotUnlockCamera() = runBlocking {
+        assertInvalidPromptDoesNotUnlock(prompt = " \n\t".toByteArray())
+    }
+
+    @Test
     fun rejectsUnexpectedEntriesAndInvalidImages() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val metadata = resourceMetadata.getValue("ai-summer-cartoon")
@@ -130,6 +144,55 @@ class CameraResourcePackInstallerTest {
 
         assertEquals(LumaError.ASSET_FAILED, (unexpectedEntryResult as LumaResult.Err).error)
         assertFalse(store.resolve(metadata.storagePath).exists())
+    }
+
+    @Test
+    fun rejectsTruncatedImageWithReadableDimensions() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val store = LumaFileStore(isolatedContext(context))
+        val asset = resourceMetadata.getValue("sticker-summer-sky")
+        val validBackground = cameraPack(context, "sticker-summer-sky").getValue("background.jpg")
+        val truncatedBackground = validBackground.copyOf(validBackground.size / 2)
+        val (temporaryPath, temporaryFile) = store.newFile(StoreDir.TEMP, "jpg")
+        temporaryFile.writeBytes(truncatedBackground)
+        assertEquals(asset.width to asset.height, BitmapLoader.bounds(temporaryFile))
+        store.delete(temporaryPath)
+        val archive = zipArchive(
+            mapOf("background.jpg" to truncatedBackground),
+        )
+        val installer = installer(context, store, CameraResourcePackSource { _ ->
+            ByteArrayInputStream(archive)
+        })
+
+        val result = installer.install("sticker-summer-sky")
+
+        assertTrue(result is LumaResult.Err)
+        assertEquals(LumaError.DECODE_FAILED, (result as LumaResult.Err).error)
+        assertFalse(store.resolve(asset.storagePath).exists())
+    }
+
+    private suspend fun assertInvalidPromptDoesNotUnlock(prompt: ByteArray?) {
+        val context = RuntimeEnvironment.getApplication()
+        val store = LumaFileStore(isolatedContext(context))
+        val entries = linkedMapOf("reference.png" to cameraPack(context, "ai-summer-cartoon").getValue("reference.png"))
+        prompt?.let { entries["prompt.txt"] = it }
+        val installer = installer(context, store, CameraResourcePackSource { _ ->
+            ByteArrayInputStream(zipArchive(entries))
+        })
+        var unlockCalls = 0
+        val unlocker = CameraPackUnlocker(
+            installPack = installer::install,
+            markUnlocked = {
+                unlockCalls++
+                LumaResult.Ok(Unit)
+            },
+        )
+
+        val result = unlocker.unlock(aiCamera())
+
+        assertTrue(result is LumaResult.Err)
+        assertEquals(LumaError.ASSET_FAILED, (result as LumaResult.Err).error)
+        assertEquals(0, unlockCalls)
     }
 
     private fun installer(
@@ -193,6 +256,21 @@ class CameraResourcePackInstallerTest {
         }
 
     private fun promptPath(assetId: Long) = "assets/camera-pack-prompts/$assetId.txt"
+
+    private fun aiCamera() = CameraProfile(
+        id = 6,
+        key = "ai-summer-cartoon",
+        isUserCreated = false,
+        kind = CameraKind.AI,
+        name = "AI Summer",
+        description = null,
+        baseProfileId = null,
+        prompt = null,
+        configJson = "{}",
+        sortOrder = 50,
+        isEnabled = false,
+        isUnlocked = false,
+    )
 
     private fun isolatedContext(base: Context): Context {
         val root = File(base.cacheDir, "camera-resource-pack-${UUID.randomUUID()}").apply { mkdirs() }
