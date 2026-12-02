@@ -30,14 +30,15 @@
     <string name="camera_manage_move_up">上移</string>
     <string name="camera_manage_move_down">下移</string>
     <string name="camera_unlock_title">解锁「%1$s」</string>
-    <string name="camera_unlock_message">观看一段短广告，即可永久解锁这台相机。</string>
+    <string name="camera_unlock_message">观看一段短广告，随后下载并解锁这台相机。</string>
     <string name="camera_unlock_watch">观看广告</string>
     <string name="camera_unlock_playing">广告播放中 · %1$d</string>
+    <string name="camera_unlock_downloading">正在下载相机资源包…</string>
     <string name="camera_unlock_done">「%1$s」已解锁</string>
 
     <string name="camera_ai_unavailable">当前版本尚未配置 AI 生图服务。</string>
     <string name="camera_remote_consent_title">允许 AI 在线拍摄？</string>
-    <string name="camera_remote_consent_message">使用 AI 相机拍摄时，照片和预置提示词会发送给已配置的生图模型以生成结果。贴图相机仍只在本机处理。是否启用在线 AI？</string>
+    <string name="camera_remote_consent_message">使用 AI 相机拍摄时，应用会将端侧抠出的人像、该相机的参考图和提示词发送给已配置的生图模型。贴图相机仍只在本机处理。是否启用在线 AI？</string>
     <string name="camera_remote_consent_accept">启用在线 AI</string>
     <string name="camera_remote_consent_cancel">暂不启用</string>
     <string name="camera_remote_consent_unavailable">无法保存在线 AI 权限设置。</string>

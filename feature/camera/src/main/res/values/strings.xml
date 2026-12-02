@@ -33,14 +33,15 @@
     <string name="camera_manage_move_up">Move up</string>
     <string name="camera_manage_move_down">Move down</string>
     <string name="camera_unlock_title">Unlock %1$s</string>
-    <string name="camera_unlock_message">Watch a short ad to unlock this camera for good.</string>
+    <string name="camera_unlock_message">Watch a short ad, then download and unlock this camera.</string>
     <string name="camera_unlock_watch">Watch ad</string>
     <string name="camera_unlock_playing">Ad playing · %1$d</string>
+    <string name="camera_unlock_downloading">Downloading camera package…</string>
     <string name="camera_unlock_done">%1$s unlocked</string>
 
     <string name="camera_ai_unavailable">AI image generation isn\'t configured in this build.</string>
     <string name="camera_remote_consent_title">Allow online AI capture?</string>
-    <string name="camera_remote_consent_message">When you shoot with an AI camera, the captured photo and its preset prompt are sent to the configured image model to generate a result. Sticker cameras stay on this device. Enable online AI?</string>
+    <string name="camera_remote_consent_message">When you shoot with an AI camera, the on-device person cutout, selected reference image, and its prompt are sent to the configured image model. Sticker cameras stay on this device. Enable online AI?</string>
     <string name="camera_remote_consent_accept">Enable online AI</string>
     <string name="camera_remote_consent_cancel">Not now</string>
     <string name="camera_remote_consent_unavailable">Online AI permission could not be saved.</string>

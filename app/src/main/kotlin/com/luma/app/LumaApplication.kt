@@ -13,6 +13,7 @@ import com.luma.core.data.di.LumaGraph
 import com.luma.core.data.processor.WorkProcessor
 import com.luma.core.data.repository.AlbumRepository
 import com.luma.core.data.repository.AssetManager
+import com.luma.core.data.repository.CameraPackUnlocker
 import com.luma.core.data.repository.CameraRepository
 import com.luma.core.data.repository.MediaRepository
 import com.luma.core.data.repository.PhotoSetRepository
@@ -55,6 +56,8 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         private set
     override lateinit var cameras: CameraRepository
         private set
+    override lateinit var cameraPackUnlocker: CameraPackUnlocker
+        private set
     override lateinit var works: WorkRepository
         private set
     override lateinit var photoSets: PhotoSetRepository
@@ -93,6 +96,10 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         val setDao = PhotoSetDao(db)
         media = MediaRepository(mediaDao, store, setDao)
         cameras = CameraRepository(cameraDao)
+        cameraPackUnlocker = CameraPackUnlocker(
+            installPack = cameraResourcePackInstaller::install,
+            markUnlocked = cameras::unlock,
+        )
         works = WorkRepository(workDao, setDao, media, store, MediaExporter(this), WorkManagerScheduler(this))
         photoSets = PhotoSetRepository(setDao, workDao, store)
         albums = AlbumRepository(AlbumDao(db))

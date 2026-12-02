@@ -102,6 +102,7 @@ fun CamerasScreen(graph: LumaGraph) {
     var draggedId by remember { mutableStateOf<Long?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var unlocking by remember { mutableStateOf<CameraProfile?>(null) }
+    var downloadingCameraId by remember { mutableStateOf<Long?>(null) }
     val listState = rememberLazyListState()
 
     // Database changes replace the local order, except while a card is being dragged.
@@ -203,12 +204,27 @@ fun CamerasScreen(graph: LumaGraph) {
     unlocking?.let { camera ->
         UnlockDialog(
             camera = camera,
+            isDownloading = downloadingCameraId == camera.id,
             onUnlocked = {
-                vm.unlock(camera, ::onFailure)
-                toast.show(ctx.getString(R.string.camera_unlock_done, camera.localizedName(ctx)))
+                downloadingCameraId = camera.id
+                vm.unlock(
+                    camera = camera,
+                    onFailure = { error ->
+                        downloadingCameraId = null
+                        unlocking = null
+                        onFailure(error)
+                    },
+                    onSuccess = {
+                        downloadingCameraId = null
+                        toast.show(ctx.getString(R.string.camera_unlock_done, camera.localizedName(ctx)))
+                        unlocking = null
+                    },
+                )
+            },
+            onDismiss = {
+                downloadingCameraId = null
                 unlocking = null
             },
-            onDismiss = { unlocking = null },
         )
     }
 }
@@ -325,7 +341,12 @@ private fun LockGlyph(color: Color, modifier: Modifier = Modifier) {
 
 /** Stand-in for a rewarded ad: counts down, then reports the unlock. */
 @Composable
-private fun UnlockDialog(camera: CameraProfile, onUnlocked: () -> Unit, onDismiss: () -> Unit) {
+private fun UnlockDialog(
+    camera: CameraProfile,
+    isDownloading: Boolean,
+    onUnlocked: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     var playing by remember { mutableStateOf(false) }
     var remaining by remember { mutableIntStateOf(AD_SECONDS) }
     LaunchedEffect(playing) {
@@ -337,14 +358,24 @@ private fun UnlockDialog(camera: CameraProfile, onUnlocked: () -> Unit, onDismis
         onUnlocked()
     }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isDownloading) onDismiss() },
         title = { Text(stringResource(R.string.camera_unlock_title, camera.localizedName())) },
         text = {
-            Text(if (playing) stringResource(R.string.camera_unlock_playing, remaining) else stringResource(R.string.camera_unlock_message))
+            Text(
+                when {
+                    isDownloading -> stringResource(R.string.camera_unlock_downloading)
+                    playing -> stringResource(R.string.camera_unlock_playing, remaining)
+                    else -> stringResource(R.string.camera_unlock_message)
+                },
+            )
         },
         confirmButton = {
-            TextButton(onClick = { playing = true }, enabled = !playing) { Text(stringResource(R.string.camera_unlock_watch)) }
+            TextButton(onClick = { playing = true }, enabled = !playing && !isDownloading) {
+                Text(stringResource(R.string.camera_unlock_watch))
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(UiR.string.action_cancel)) } },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isDownloading) { Text(stringResource(UiR.string.action_cancel)) }
+        },
     )
 }

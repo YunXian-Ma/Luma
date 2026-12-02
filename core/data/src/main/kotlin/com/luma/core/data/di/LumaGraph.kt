@@ -3,6 +3,7 @@ package com.luma.core.data.di
 import com.luma.core.creation.provider.ModelEndpointSettings
 import com.luma.core.data.repository.AlbumRepository
 import com.luma.core.data.repository.AssetManager
+import com.luma.core.data.repository.CameraPackUnlocker
 import com.luma.core.data.repository.CameraRepository
 import com.luma.core.data.repository.MediaRepository
 import com.luma.core.data.repository.PhotoSetRepository
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface LumaGraph {
     val media: MediaRepository
     val cameras: CameraRepository
+    val cameraPackUnlocker: CameraPackUnlocker
     val works: WorkRepository
     val photoSets: PhotoSetRepository
     val albums: AlbumRepository
