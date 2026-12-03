@@ -87,6 +87,10 @@ class RemoteWorkflowImageRendererTest {
 
         assertEquals(1, segmentationCalls)
         assertEquals(6 to 6, encodedCutoutSize)
+        assertEquals(6, received?.width)
+        assertEquals(6, received?.height)
+        assertEquals(6, result.width)
+        assertEquals(6, result.height)
         assertEquals(1004L, referenceAssetId)
         assertEquals(0, originalPhotoEncodes)
         assertEquals("Use the neon city reference composition.", received?.prompt)

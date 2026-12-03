@@ -58,11 +58,15 @@ class RemoteWorkflowImageRenderer(
                 prompts.cameraRenderPrompt(cameraName, "Apply the stored camera workflow faithfully.", WorkflowJson.encodeToString(CameraWorkflow.serializer(), workflow))
             CameraWorkflowMode.LOCAL_STICKER -> fail(LumaError.UNSUPPORTED_WORK)
         }
+        var targetWidth = source.width
+        var targetHeight = source.height
         val references = when (workflow.mode) {
             CameraWorkflowMode.AI_CREATIVE -> {
                 val referenceAssetId = workflow.referenceImageAssetId ?: fail(LumaError.AI_RESPONSE_INVALID)
                 val cutout = PortraitCutout.cut(source, subjectSegmenter)
                 try {
+                    targetWidth = cutout.width
+                    targetHeight = cutout.height
                     listOf(imageEncoder.dataUrlWithAlpha(cutout), assetImages.dataUrl(referenceAssetId))
                 } finally {
                     cutout.recycle()
@@ -79,8 +83,8 @@ class RemoteWorkflowImageRenderer(
         return imageClient.generate(
             ImageGenerationRequest(
                 prompt = prompt,
-                width = source.width,
-                height = source.height,
+                width = targetWidth,
+                height = targetHeight,
                 referenceImageDataUrls = references,
             ),
         )
