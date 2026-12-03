@@ -4,7 +4,7 @@ import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private val KNOWN_PLACEHOLDERS = setOf("scene_prompt")
+private val KNOWN_PLACEHOLDERS = setOf("scene_prompt", "rows", "columns", "frames")
 
 private fun markdownFiles(dir: File): List<File> = dir.listFiles().orEmpty().flatMap {
     if (it.isDirectory) markdownFiles(it) else if (it.extension == "md") listOf(it) else emptyList()

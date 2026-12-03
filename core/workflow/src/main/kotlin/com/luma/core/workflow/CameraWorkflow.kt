@@ -25,7 +25,20 @@ data class CameraWorkflow(
     val mode: CameraWorkflowMode = CameraWorkflowMode.LOCAL_STICKER,
     val generationPrompt: String? = null,
     val referenceImageAssetId: Long? = null,
+    /** AI_CREATIVE only: the model draws a rows×columns sheet of frames that is sliced into a looping GIF. */
+    val sprite: SpriteSheet? = null,
 )
+
+/** Layout of a generated animation sheet; frames are read left to right, top to bottom. */
+@Serializable
+data class SpriteSheet(
+    val rows: Int,
+    val columns: Int,
+    /** Display time of each frame. */
+    val frameMs: Int = 140,
+) {
+    val frameCount: Int get() = rows * columns
+}
 
 @Serializable
 sealed interface WorkflowNode {

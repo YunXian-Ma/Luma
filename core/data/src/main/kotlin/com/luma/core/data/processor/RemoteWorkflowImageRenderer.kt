@@ -26,8 +26,8 @@ fun interface WorkflowImageInputEncoder {
     suspend fun dataUrlWithAlpha(bitmap: Bitmap): String = dataUrl(bitmap)
 }
 
-/** A model-ready data URL plus the pixel size it was encoded at. */
-class EncodedImage(val dataUrl: String, val width: Int, val height: Int)
+/** A model-ready data URL plus the pixel size it was encoded at and, for templates, a tiny luminance grid. */
+class EncodedImage(val dataUrl: String, val width: Int, val height: Int, val fingerprint: FloatArray? = null)
 
 fun interface WorkflowAssetImageSource {
     suspend fun image(assetId: Long): EncodedImage
@@ -62,14 +62,21 @@ class RemoteWorkflowImageRenderer(
         val identity = identityImage(source)
         val template = assetImages.image(templateId)
         val (width, height) = fitLongSide(template.width, template.height, OUTPUT_LONG_SIDE)
-        return imageClient.generate(
-            ImageGenerationRequest(
-                prompt = prompts.aiCameraPrompt(scene),
-                width = width,
-                height = height,
-                referenceImageDataUrls = listOf(identity, template.dataUrl),
-            ),
-        )
+        val prompt = prompts.aiCameraPrompt(scene, workflow.sprite)
+        repeat(ECHO_RETRIES + 1) { attempt ->
+            val result = imageClient.generate(
+                ImageGenerationRequest(
+                    prompt = if (attempt == 0) prompt else prompt + ECHO_REMINDER,
+                    width = width,
+                    height = height,
+                    referenceImageDataUrls = listOf(identity, template.dataUrl),
+                ),
+            )
+            // Models sometimes hand the template straight back instead of swapping anyone in.
+            if (!isTemplateEcho(result, template.fingerprint)) return result
+            result.recycle()
+        }
+        fail(LumaError.AI_RESPONSE_INVALID)
     }
 
     /** A tight face crop carries far more identity than a full-body cutout; the cutout is only the fallback. */
@@ -92,6 +99,31 @@ class RemoteWorkflowImageRenderer(
     }
 }
 
+/** A grid of average luminance (0..1), enough to tell "the same picture" from "a redrawn picture". */
+internal fun luminanceFingerprint(bitmap: Bitmap): FloatArray {
+    val small = Bitmap.createScaledBitmap(bitmap, FINGERPRINT_SIDE, FINGERPRINT_SIDE, true)
+    try {
+        val pixels = IntArray(FINGERPRINT_SIDE * FINGERPRINT_SIDE)
+        small.getPixels(pixels, 0, FINGERPRINT_SIDE, 0, 0, FINGERPRINT_SIDE, FINGERPRINT_SIDE)
+        return FloatArray(pixels.size) { i ->
+            val p = pixels[i]
+            (0.299f * ((p shr 16) and 0xFF) + 0.587f * ((p shr 8) and 0xFF) + 0.114f * (p and 0xFF)) / 255f
+        }
+    } finally {
+        if (small !== bitmap) small.recycle()
+    }
+}
+
+/**
+ * True when [result] is the template returned unchanged: every cell stays within re-encoding noise. A real
+ * swap redraws at least the faces, so some cells always move well past [ECHO_MAX_CELL_DELTA].
+ */
+internal fun isTemplateEcho(result: Bitmap, templateFingerprint: FloatArray?): Boolean {
+    if (templateFingerprint == null) return false
+    val fingerprint = luminanceFingerprint(result)
+    return fingerprint.indices.all { kotlin.math.abs(fingerprint[it] - templateFingerprint[it]) < ECHO_MAX_CELL_DELTA }
+}
+
 internal fun fitLongSide(width: Int, height: Int, longSide: Int): Pair<Int, Int> {
     val scale = longSide.toFloat() / maxOf(width, height)
     return (width * scale).roundToInt().coerceAtLeast(1) to (height * scale).roundToInt().coerceAtLeast(1)
@@ -112,7 +144,12 @@ class LocalWorkflowImageEncoder(
         if (!file.isFile) fail(LumaError.READ_FAILED)
         val bitmap = BitmapLoader.load(file, TEMPLATE_INPUT_MAX_SIDE)
         try {
-            EncodedImage(encodeWorkflowInputImage(bitmap, preserveAlpha = false, maxSide = TEMPLATE_INPUT_MAX_SIDE), bitmap.width, bitmap.height)
+            EncodedImage(
+                encodeWorkflowInputImage(bitmap, preserveAlpha = false, maxSide = TEMPLATE_INPUT_MAX_SIDE),
+                bitmap.width,
+                bitmap.height,
+                luminanceFingerprint(bitmap),
+            )
         } finally {
             bitmap.recycle()
         }
@@ -157,4 +194,9 @@ private const val WORKFLOW_INPUT_MAX_SIDE = 1024
 private const val TEMPLATE_INPUT_MAX_SIDE = 1536
 private const val OUTPUT_LONG_SIDE = 1536
 private const val JPEG_QUALITY = 90
+private const val FINGERPRINT_SIDE = 32
+private const val ECHO_MAX_CELL_DELTA = 0.08f
+private const val ECHO_RETRIES = 1
+private const val ECHO_REMINDER =
+    "\n\n注意：上一次的输出与参考图 2 一模一样，没有替换任何人。这一次必须重新绘制，把模板里每一个目标角色的脸都换成参考图 1 的人。"
 private const val PNG_QUALITY = 100

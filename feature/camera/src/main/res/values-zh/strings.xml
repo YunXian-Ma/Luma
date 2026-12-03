@@ -52,4 +52,5 @@
     <string name="camera_type_sticker">贴图</string>
     <string name="camera_type_classic">经典</string>
     <string name="camera_unlock_later">以后再说</string>
+    <string name="camera_type_ai_gif">AI 动图</string>
 </resources>

@@ -24,7 +24,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 10
+CURRENT = 11
 
 
 def read(path):
@@ -85,13 +85,15 @@ camera_rows = {
 }
 AI_KEYS = {
     "ai-neon-city": (6, 1004, "AI 霓虹都市", "霓虹夜景与漫画光影风格人像"),
-    "ai-dark-fantasy": (7, 1005, "AI 暗黑幻想", "暗黑奇幻造型与蓝紫色光影人像"),
     "ai-voxel-buddy": (8, 1006, "AI 方块合影", "和方块冒险伙伴来张自拍"),
     "ai-action-figure": (12, 1007, "AI 盒装手办", "把你做成限量版收藏手办"),
     "ai-meme-stickers": (13, 1008, "AI 表情包", "四连专属表情包，主角是你"),
     "ai-renaissance-cat": (14, 1009, "AI 名画贵族", "抱着胖橘猫，入画十六世纪"),
     "ai-wanted-poster": (15, 1010, "AI 悬赏通缉", "因偷光甜甜圈被全城通缉"),
     "ai-claymation": (16, 1011, "AI 黏土小人", "被捏成定格动画里的黏土人"),
+    "ai-gif-dance": (17, 1012, "AI 魔性摇摆", "四帧魔性扭扭舞，循环到停不下来"),
+    "ai-gif-sneeze": (18, 1013, "AI 喷嚏火箭", "一个喷嚏把自己送上天"),
+    "ai-gif-bubblegum": (19, 1014, "AI 泡泡糖爆炸", "吹到最大，糊了一脸"),
 }
 STICKER_KEYS = {"sticker-summer-sky": 9, "sticker-sakura-city": 10, "sticker-tropical-island": 11}
 expected_camera_keys = {"native", "cutout", "nine-grid", "gif"} | set(AI_KEYS) | set(STICKER_KEYS)
@@ -131,13 +133,15 @@ expected_assets = [
     (1002, 10, 0, "assets/sticker_background_sakura_city.jpg", 2160, 4320, "resource_pack"),
     (1003, 11, 0, "assets/sticker_background_tropical_island.jpg", 2160, 3845, "resource_pack"),
     (1004, 6, 3, "assets/ai_reference_neon_city.png", 1664, 2496, "resource_pack"),
-    (1005, 7, 3, "assets/ai_reference_dark_fantasy.png", 1664, 2496, "resource_pack"),
     (1006, 8, 3, "assets/ai_reference_voxel_world.png", 1664, 2496, "resource_pack"),
     (1007, 12, 3, "assets/ai_reference_action_figure.png", 1024, 1536, "resource_pack"),
     (1008, 13, 3, "assets/ai_reference_meme_stickers.png", 1024, 1536, "resource_pack"),
     (1009, 14, 3, "assets/ai_reference_renaissance_cat.png", 1024, 1536, "resource_pack"),
     (1010, 15, 3, "assets/ai_reference_wanted_poster.png", 1024, 1536, "resource_pack"),
     (1011, 16, 3, "assets/ai_reference_claymation.png", 1024, 1536, "resource_pack"),
+    (1012, 17, 3, "assets/ai_reference_gif_dance.png", 1024, 1024, "resource_pack"),
+    (1013, 18, 3, "assets/ai_reference_gif_sneeze.png", 1024, 1024, "resource_pack"),
+    (1014, 19, 3, "assets/ai_reference_gif_bubblegum.png", 1024, 1024, "resource_pack"),
 ]
 if new_assets != expected_assets:
     fail(f"fresh catalog camera_asset rows must match the typed resource pack: {new_assets}")
@@ -406,9 +410,10 @@ if camera_keys(enabled_query.group(1)) != ["nine-grid", "native"]:
     fail("the dial must list unlocked, applied cameras in the shared sort_order")
 if camera_keys(all_query.group(1)) != [
     "nine-grid", "native", "cutout", "gif",
-    "ai-neon-city", "ai-dark-fantasy", "ai-voxel-buddy",
+    "ai-neon-city", "ai-voxel-buddy",
     "sticker-summer-sky", "sticker-sakura-city", "sticker-tropical-island",
     "ai-action-figure", "ai-meme-stickers", "ai-renaissance-cat", "ai-wanted-poster", "ai-claymation",
+    "ai-gif-dance", "ai-gif-sneeze", "ai-gif-bubblegum",
 ]:
     fail("the manager must list every built-in camera in the shared sort_order")
 

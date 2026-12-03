@@ -14,6 +14,7 @@ import com.luma.core.image.PortraitCutout
 import com.luma.core.image.workflow.SubjectSegmenter
 import com.luma.core.image.workflow.WorkflowEngine
 import com.luma.core.media.GifEncoder
+import com.luma.core.workflow.SpriteSheet
 import com.luma.core.media.VideoFrames
 import com.luma.core.model.LumaJson
 import com.luma.core.model.camera.EffectConfig
@@ -172,7 +173,7 @@ class WorkProcessor(
         return try {
             val result = workflowCaptureRenderer.render(captured, workflow)
             rendered = result
-            saveJpeg(a, result, "wf_")
+            workflow.sprite?.let { sheet -> saveSpriteGif(a, result, sheet) } ?: saveJpeg(a, result, "wf_")
         } finally {
             rendered?.takeIf { it !== captured }?.recycle()
             captured.recycle()
@@ -183,6 +184,20 @@ class WorkProcessor(
         val source = a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
         val rendered = EffectRenderer.apply(still(source, 3072), EffectConfig.parse(a.w.work.cameraConfigSnapshotJson))
         return saveJpeg(a, rendered, "fx_")
+    }
+
+    /** An AI animation sheet becomes a looping GIF, one frame per cell. */
+    private suspend fun saveSpriteGif(a: Attempt, sheet: Bitmap, layout: SpriteSheet): MediaAsset {
+        val frames = sliceSpriteSheet(sheet, layout)
+        try {
+            val (rel, file) = store.newFile(StoreDir.OUTPUTS, "gif", "aigif_")
+            val encoder = GifEncoder(file, frames[0].width, frames[0].height, loop = true)
+            frames.forEach { encoder.addFrame(it, layout.frameMs) }
+            encoder.finish()
+            return output(a, rel, MediaKind.GIF, "image/gif")
+        } finally {
+            frames.forEach(Bitmap::recycle)
+        }
     }
 
     private suspend fun saveJpeg(a: Attempt, bmp: Bitmap, prefix: String): MediaAsset {

@@ -91,6 +91,7 @@ import com.luma.core.ui.camera.CameraCover
 import com.luma.core.ui.localizedDescription
 import com.luma.core.ui.localizedName
 import com.luma.core.ui.localizedText
+import com.luma.core.workflow.CameraWorkflow
 import com.luma.core.workflow.CameraWorkflowMode
 import com.luma.core.workflow.parseWorkflow
 import kotlin.math.ceil
@@ -385,7 +386,7 @@ private fun CameraPrint(
     )
     val tilt = remember(camera.id) { ((camera.id * 37 % 7).toInt() - 3) * 0.55f }
     val tape = remember(camera.id) { TapeColors[(camera.id % TapeColors.size).toInt()] }
-    val mode = remember(camera.configJson) { parseWorkflow(camera.configJson)?.mode }
+    val workflow = remember(camera.configJson) { parseWorkflow(camera.configJson) }
     Box(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) {
             customActions = listOfNotNull(
@@ -409,7 +410,7 @@ private fun CameraPrint(
         ) {
             Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(PhotoShape)) {
                 CameraCover(camera, Modifier.fillMaxSize(), saturation = saturation, glyphBadge = false)
-                TypeChip(mode, Modifier.align(Alignment.TopStart).padding(7.dp))
+                TypeChip(workflow, Modifier.align(Alignment.TopStart).padding(7.dp))
                 if (dialPosition != null) DialNumber(dialPosition, Modifier.align(Alignment.TopEnd).padding(7.dp))
                 if (!camera.isUnlocked) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.12f)))
@@ -446,9 +447,9 @@ private fun CameraPrint(
 }
 
 @Composable
-private fun TypeChip(mode: CameraWorkflowMode?, modifier: Modifier = Modifier) {
-    val label = when (mode) {
-        CameraWorkflowMode.AI_CREATIVE -> R.string.camera_type_ai
+private fun TypeChip(workflow: CameraWorkflow?, modifier: Modifier = Modifier) {
+    val label = when (workflow?.mode) {
+        CameraWorkflowMode.AI_CREATIVE -> if (workflow.sprite != null) R.string.camera_type_ai_gif else R.string.camera_type_ai
         CameraWorkflowMode.LOCAL_STICKER -> R.string.camera_type_sticker
         null -> R.string.camera_type_classic
     }

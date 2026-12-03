@@ -5,8 +5,6 @@
     <string name="app_info_privacy">Luma stores and processes your photos on this device. No account or automatic uploads. You choose when to share.</string>
     <string name="app_info_language">Language</string>
     <string name="app_info_language_system">Follow system</string>
-    <string name="app_info_language_zh">简体中文</string>
-    <string name="app_info_language_en">English</string>
     <string name="profile_title">Me</string>
     <string name="profile_local">Photos live only on this phone</string>
     <string name="profile_ai_title">Online AI</string>
@@ -29,7 +27,6 @@
     <string name="profile_hero_title">Your private darkroom</string>
     <string name="profile_stat_photos">photos</string>
     <string name="profile_stat_cameras">cameras</string>
-    <string name="profile_stat_dial">on dial</string>
     <string name="profile_about_tagline">Every shutter press, a small piece of art.</string>
     <string name="profile_lab_steps">%1$d more taps to the lab</string>
     <string name="profile_lab_open">Welcome to the lab</string>
@@ -43,4 +40,45 @@
     <string name="profile_lab_save">Save</string>
     <string name="profile_lab_clear">Clear</string>
     <string name="profile_lab_close">Close the lab</string>
+    <string name="profile_stat_ai">AI works</string>
+    <string name="profile_section_badges">Achievements</string>
+    <string name="profile_badges_count">%1$d/%2$d lit</string>
+    <string name="badge_first_shot">First click</string>
+    <string name="badge_first_shot_hint">Take your first photo</string>
+    <string name="badge_hundred">Century club</string>
+    <string name="badge_hundred_hint">Reach 100 photos</string>
+    <string name="badge_ai_first">AI rookie</string>
+    <string name="badge_ai_first_hint">Finish your first AI work</string>
+    <string name="badge_ai_ten">AI addict</string>
+    <string name="badge_ai_ten_hint">Finish 10 AI works</string>
+    <string name="badge_gif">GIF factory</string>
+    <string name="badge_gif_hint">Own 5 GIFs</string>
+    <string name="badge_collector">Collector</string>
+    <string name="badge_collector_hint">Unlock 8 cameras</string>
+    <string name="badge_complete">Full set</string>
+    <string name="badge_complete_hint">Unlock every camera in the museum</string>
+    <string name="badge_locked">Not yet</string>
+    <string name="profile_section_settings">Preferences</string>
+    <string name="profile_language_sheet">Choose a language</string>
+    <string name="profile_language_hint">More languages are on the way</string>
+    <string name="profile_section_storage">Storage</string>
+    <string name="profile_storage_total">Luma uses %1$s</string>
+    <string name="profile_storage_originals">Originals</string>
+    <string name="profile_storage_creations">Creations</string>
+    <string name="profile_storage_packs">Camera packs</string>
+    <string name="profile_storage_other">Cache</string>
+    <string name="profile_storage_clean">Clear cache</string>
+    <string name="profile_storage_cleaned">Cleared %1$s</string>
+    <string name="profile_storage_nothing">Already squeaky clean</string>
+    <string name="profile_section_more">More</string>
+    <string name="profile_share">Tell a friend</string>
+    <string name="profile_share_hint">Let them play with the AI cameras too</string>
+    <string name="profile_share_text">I\'m shooting with Luma, a camera app that turns me into action figures, meme stickers and silly GIFs. Try it!</string>
+    <string name="profile_privacy">Privacy</string>
+    <string name="profile_privacy_hint">How your photos are stored and processed</string>
+    <string name="profile_privacy_body">· Every photo and creation stays in this phone\'s private app storage. No account, no automatic uploads.
+· Sticker cameras, cutouts, grids and GIFs are made entirely on this phone.
+· Only when you turn on "Allow AI camera uploads" do AI cameras send your face crop and the template to the image service you configured, and only to make that one picture.
+· You can turn consent off or delete any photo at any time.</string>
+    <string name="profile_privacy_ok">Got it</string>
 </resources>

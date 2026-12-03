@@ -24,6 +24,7 @@ import com.luma.core.model.photoset.PhotoSetItem
 import com.luma.core.model.photoset.PhotoSetItems
 import com.luma.core.model.work.CutoutParams
 import com.luma.core.model.work.GalleryBadge
+import com.luma.core.model.work.StudioStats
 import com.luma.core.model.work.GifParams
 import com.luma.core.model.work.NewWork
 import com.luma.core.model.work.SplitParams
@@ -52,6 +53,8 @@ class WorkRepository(
 ) {
     fun observe(id: Long): Flow<WorkWithAssets?> = dao.observe(id)
     fun observeBadge(): Flow<GalleryBadge> = dao.observeBadge()
+
+    fun observeStudioStats(): Flow<StudioStats> = dao.observeStudioStats()
     suspend fun get(id: Long): WorkWithAssets? = dao.get(id)
     suspend fun markViewed(id: Long) = dao.markViewed(id)
 

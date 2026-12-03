@@ -55,4 +55,5 @@
     <string name="camera_type_sticker">Sticker</string>
     <string name="camera_type_classic">Classic</string>
     <string name="camera_unlock_later">Maybe later</string>
+    <string name="camera_type_ai_gif">AI GIF</string>
 </resources>

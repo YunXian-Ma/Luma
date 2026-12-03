@@ -23,6 +23,9 @@ change**: add a directory here and its database rows.
    `"mode":"AI_CREATIVE","referenceImageAssetId":<asset id>` (AI) or the `LOCAL_STICKER` node graph (sticker),
    `preview_ref = 'file:///android_asset/camera-covers/<key>.jpg'`, `labels_json` with `zh`/`en` names and
    descriptions, `is_enabled = 0`, `is_unlocked = 0`.
+   For an animated camera add `"sprite":{"rows":3,"columns":3,"frameMs":140}` to the workflow: the model
+   draws that grid (the shared `ai_camera/sprite_sheet.v1.md` rules are appended automatically) and the
+   result is sliced into frames and saved as a looping GIF. Use a grid template as `reference.png`.
 2. `camera_asset`: `asset_kind = 3` (AI template) or `0` (background), `adapter_key = 'resource_pack'`,
    the app-private `storage_path`, and the image's exact `width`/`height` (the installer verifies them).
 

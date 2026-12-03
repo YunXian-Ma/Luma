@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 10L
+    const val CURRENT_VERSION = 11L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -200,13 +200,13 @@ internal object Migrations {
                  camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
                  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked
                ) VALUES
-                 (6, 'ai-neon-city', 0, 2, 'AI 霓虹都市', '霓虹夜景与漫画光影风格人像', NULL, NULL,
+                 (6, 'ai-summer-cartoon', 0, 2, 'AI 霓虹都市', '霓虹夜景与漫画光影风格人像', NULL, NULL,
                   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
                   NULL, 50, 0, 0),
-                 (7, 'ai-dark-fantasy', 0, 2, 'AI 暗黑幻想', '暗黑奇幻造型与蓝紫色光影人像', NULL, NULL,
+                 (7, 'ai-sakura-city', 0, 2, 'AI 暗黑幻想', '暗黑奇幻造型与蓝紫色光影人像', NULL, NULL,
                   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
                   NULL, 60, 0, 0),
-                 (8, 'ai-voxel-buddy', 0, 2, 'AI 方块世界', '方块世界构图的趣味人像', NULL, NULL,
+                 (8, 'ai-tropical-island', 0, 2, 'AI 方块世界', '方块世界构图的趣味人像', NULL, NULL,
                   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
                   NULL, 70, 0, 0),
                  (9, 'sticker-summer-sky', 0, 2, '夏日天空贴图', '本机抠出人像并合成夏日天空背景', NULL, NULL,
@@ -247,11 +247,11 @@ internal object Migrations {
             "UPDATE camera_asset SET adapter_key = 'resource_pack'",
             """UPDATE camera_profile
                SET config_json = CASE profile_key
-                 WHEN 'ai-neon-city' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1004}}'
-                 WHEN 'ai-dark-fantasy' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1005}}'
-                 WHEN 'ai-voxel-buddy' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1006}}'
+                 WHEN 'ai-summer-cartoon' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1004}}'
+                 WHEN 'ai-sakura-city' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1005}}'
+                 WHEN 'ai-tropical-island' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1006}}'
                END
-               WHERE profile_key IN ('ai-neon-city', 'ai-dark-fantasy', 'ai-voxel-buddy')""",
+               WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
             """UPDATE creative_work
                SET camera_config_snapshot_json = CASE camera_profile_id
                  WHEN 6 THEN json_set(json_remove(camera_config_snapshot_json, '$.workflow.generationPrompt'), '$.workflow.referenceImageAssetId', 1004)
@@ -271,23 +271,23 @@ internal object Migrations {
         8L to listOf(
             """UPDATE camera_profile
                SET name = CASE profile_key
-                     WHEN 'ai-neon-city' THEN 'AI 霓虹都市'
-                     WHEN 'ai-dark-fantasy' THEN 'AI 暗黑幻想'
-                     WHEN 'ai-voxel-buddy' THEN 'AI 方块世界'
+                     WHEN 'ai-summer-cartoon' THEN 'AI 霓虹都市'
+                     WHEN 'ai-sakura-city' THEN 'AI 暗黑幻想'
+                     WHEN 'ai-tropical-island' THEN 'AI 方块世界'
                    END,
                    description = CASE profile_key
-                     WHEN 'ai-neon-city' THEN '霓虹夜景与漫画光影风格人像'
-                     WHEN 'ai-dark-fantasy' THEN '暗黑奇幻造型与蓝紫色光影人像'
-                     WHEN 'ai-voxel-buddy' THEN '方块世界构图的趣味人像'
+                     WHEN 'ai-summer-cartoon' THEN '霓虹夜景与漫画光影风格人像'
+                     WHEN 'ai-sakura-city' THEN '暗黑奇幻造型与蓝紫色光影人像'
+                     WHEN 'ai-tropical-island' THEN '方块世界构图的趣味人像'
                    END
-               WHERE profile_key IN ('ai-neon-city', 'ai-dark-fantasy', 'ai-voxel-buddy')""",
+               WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
         ),
         // v9 -> v10: resource-pack cameras become data-driven (labels_json, preview_ref covers), AI keys are
         // renamed after their templates, and five new AI template cameras are registered.
         9L to listOf(
             "ALTER TABLE camera_profile ADD COLUMN labels_json TEXT NOT NULL DEFAULT '{}'",
-            """UPDATE camera_profile SET profile_key = CASE profile_key WHEN 'ai-neon-city' THEN 'ai-neon-city' WHEN 'ai-dark-fantasy' THEN 'ai-dark-fantasy' WHEN 'ai-voxel-buddy' THEN 'ai-voxel-buddy' END
-               WHERE profile_key IN ('ai-neon-city', 'ai-dark-fantasy', 'ai-voxel-buddy')""",
+            """UPDATE camera_profile SET profile_key = CASE profile_key WHEN 'ai-summer-cartoon' THEN 'ai-neon-city' WHEN 'ai-sakura-city' THEN 'ai-dark-fantasy' WHEN 'ai-tropical-island' THEN 'ai-voxel-buddy' END
+               WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
             """UPDATE camera_profile
                SET labels_json = CASE profile_key
                  WHEN 'native' THEN '{"zh":{"name":"原生","description":"拍下原汁原味的照片"},"en":{"name":"Photo","description":"Just the shot, as it is"}}'
@@ -367,6 +367,34 @@ internal object Migrations {
                  (1009, 14, NULL, 3, 'assets/ai_reference_renaissance_cat.png', 1024, 1536, 'AI template: Renaissance noble holding a crowned fat cat', 'resource_pack'),
                  (1010, 15, NULL, 3, 'assets/ai_reference_wanted_poster.png', 1024, 1536, 'AI template: Wild West donut-thief wanted poster', 'resource_pack'),
                  (1011, 16, NULL, 3, 'assets/ai_reference_claymation.png', 1024, 1536, 'AI template: claymation character in a clay kitchen', 'resource_pack')""",
+        ),
+        // v10 -> v11: retire the dark-fantasy camera (history keeps its snapshot) and add three sprite-sheet GIF cameras.
+        10L to listOf(
+            "UPDATE creative_work SET camera_profile_id = NULL WHERE camera_profile_id = 7",
+            "DELETE FROM camera_asset WHERE camera_asset_id = 1005",
+            "DELETE FROM camera_profile WHERE camera_profile_id = 7",
+            """INSERT INTO camera_profile (
+                 camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
+                 base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked, labels_json
+               ) VALUES
+                 (17, 'ai-gif-dance', 0, 2, 'AI 魔性摇摆', '四帧魔性扭扭舞，循环到停不下来', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1012,"sprite":{"rows":2,"columns":2,"frameMs":180}}}',
+                  'file:///android_asset/camera-covers/ai-gif-dance.jpg', 160, 0, 0,
+                  '{"zh":{"name":"AI 魔性摇摆","description":"四帧魔性扭扭舞，循环到停不下来"},"en":{"name":"AI Wiggle Dance","description":"A four-frame wiggle that never stops"}}'),
+                 (18, 'ai-gif-sneeze', 0, 2, 'AI 喷嚏火箭', '一个喷嚏把自己送上天', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1013,"sprite":{"rows":3,"columns":3,"frameMs":140}}}',
+                  'file:///android_asset/camera-covers/ai-gif-sneeze.jpg', 170, 0, 0,
+                  '{"zh":{"name":"AI 喷嚏火箭","description":"一个喷嚏把自己送上天"},"en":{"name":"AI Sneeze Rocket","description":"One sneeze, straight to orbit"}}'),
+                 (19, 'ai-gif-bubblegum', 0, 2, 'AI 泡泡糖爆炸', '吹到最大，糊了一脸', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1014,"sprite":{"rows":3,"columns":3,"frameMs":140}}}',
+                  'file:///android_asset/camera-covers/ai-gif-bubblegum.jpg', 180, 0, 0,
+                  '{"zh":{"name":"AI 泡泡糖爆炸","description":"吹到最大，糊了一脸"},"en":{"name":"AI Bubble Trouble","description":"Blow it big, wear it on your face"}}')""",
+            """INSERT INTO camera_asset (
+                 camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
+               ) VALUES
+                 (1012, 17, NULL, 3, 'assets/ai_reference_gif_dance.png', 1024, 1024, 'AI sprite sheet: 2x2 wiggle dance frames', 'resource_pack'),
+                 (1013, 18, NULL, 3, 'assets/ai_reference_gif_sneeze.png', 1024, 1024, 'AI sprite sheet: 3x3 sneeze rocket frames', 'resource_pack'),
+                 (1014, 19, NULL, 3, 'assets/ai_reference_gif_bubblegum.png', 1024, 1024, 'AI sprite sheet: 3x3 bubble gum pop frames', 'resource_pack')""",
         ),
     )
 }

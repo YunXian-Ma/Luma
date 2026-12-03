@@ -319,10 +319,6 @@ INSERT INTO camera_profile (
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1004}}',
    'file:///android_asset/camera-covers/ai-neon-city.jpg', 50, 0, 0,
    '{"zh":{"name":"AI 霓虹都市","description":"霓虹夜景与漫画光影风格人像"},"en":{"name":"AI Neon City","description":"Neon-lit city portrait with bold comic shading"}}'),
-  (7, 'ai-dark-fantasy', 0, 2, 'AI 暗黑幻想', '暗黑奇幻造型与蓝紫色光影人像', NULL, NULL,
-   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1005}}',
-   'file:///android_asset/camera-covers/ai-dark-fantasy.jpg', 60, 0, 0,
-   '{"zh":{"name":"AI 暗黑幻想","description":"暗黑奇幻造型与蓝紫色光影人像"},"en":{"name":"AI Dark Fantasy","description":"Dark fantasy portrait with dramatic blue-violet light"}}'),
   (8, 'ai-voxel-buddy', 0, 2, 'AI 方块合影', '和方块冒险伙伴来张自拍', NULL, NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1006}}',
    'file:///android_asset/camera-covers/ai-voxel-buddy.jpg', 70, 0, 0,
@@ -358,7 +354,19 @@ INSERT INTO camera_profile (
   (16, 'ai-claymation', 0, 2, 'AI 黏土小人', '被捏成定格动画里的黏土人', NULL, NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1011}}',
    'file:///android_asset/camera-covers/ai-claymation.jpg', 150, 0, 0,
-   '{"zh":{"name":"AI 黏土小人","description":"被捏成定格动画里的黏土人"},"en":{"name":"AI Claymation","description":"You, hand-sculpted in clay"}}');
+   '{"zh":{"name":"AI 黏土小人","description":"被捏成定格动画里的黏土人"},"en":{"name":"AI Claymation","description":"You, hand-sculpted in clay"}}'),
+  (17, 'ai-gif-dance', 0, 2, 'AI 魔性摇摆', '四帧魔性扭扭舞，循环到停不下来', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1012,"sprite":{"rows":2,"columns":2,"frameMs":180}}}',
+   'file:///android_asset/camera-covers/ai-gif-dance.jpg', 160, 0, 0,
+   '{"zh":{"name":"AI 魔性摇摆","description":"四帧魔性扭扭舞，循环到停不下来"},"en":{"name":"AI Wiggle Dance","description":"A four-frame wiggle that never stops"}}'),
+  (18, 'ai-gif-sneeze', 0, 2, 'AI 喷嚏火箭', '一个喷嚏把自己送上天', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1013,"sprite":{"rows":3,"columns":3,"frameMs":140}}}',
+   'file:///android_asset/camera-covers/ai-gif-sneeze.jpg', 170, 0, 0,
+   '{"zh":{"name":"AI 喷嚏火箭","description":"一个喷嚏把自己送上天"},"en":{"name":"AI Sneeze Rocket","description":"One sneeze, straight to orbit"}}'),
+  (19, 'ai-gif-bubblegum', 0, 2, 'AI 泡泡糖爆炸', '吹到最大，糊了一脸', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1014,"sprite":{"rows":3,"columns":3,"frameMs":140}}}',
+   'file:///android_asset/camera-covers/ai-gif-bubblegum.jpg', 180, 0, 0,
+   '{"zh":{"name":"AI 泡泡糖爆炸","description":"吹到最大，糊了一脸"},"en":{"name":"AI Bubble Trouble","description":"Blow it big, wear it on your face"}}');
 
 INSERT INTO camera_asset (
   camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
@@ -367,14 +375,16 @@ INSERT INTO camera_asset (
   (1002, 10, NULL, 0, 'assets/sticker_background_sakura_city.jpg', 2160, 4320, 'Sakura city background', 'resource_pack'),
   (1003, 11, NULL, 0, 'assets/sticker_background_tropical_island.jpg', 2160, 3845, 'Tropical island background', 'resource_pack'),
   (1004, 6, NULL, 3, 'assets/ai_reference_neon_city.png', 1664, 2496, 'AI reference: neon comic city composition and pose', 'resource_pack'),
-  (1005, 7, NULL, 3, 'assets/ai_reference_dark_fantasy.png', 1664, 2496, 'AI reference: dark fantasy portrait and dramatic lighting', 'resource_pack'),
   (1006, 8, NULL, 3, 'assets/ai_reference_voxel_world.png', 1664, 2496, 'AI reference: blocky voxel-world selfie composition', 'resource_pack'),
   (1007, 12, NULL, 3, 'assets/ai_reference_action_figure.png', 1024, 1536, 'AI template: collectible action figure in a blister pack', 'resource_pack'),
   (1008, 13, NULL, 3, 'assets/ai_reference_meme_stickers.png', 1024, 1536, 'AI template: four chibi meme stickers', 'resource_pack'),
   (1009, 14, NULL, 3, 'assets/ai_reference_renaissance_cat.png', 1024, 1536, 'AI template: Renaissance noble holding a crowned fat cat', 'resource_pack'),
   (1010, 15, NULL, 3, 'assets/ai_reference_wanted_poster.png', 1024, 1536, 'AI template: Wild West donut-thief wanted poster', 'resource_pack'),
-  (1011, 16, NULL, 3, 'assets/ai_reference_claymation.png', 1024, 1536, 'AI template: claymation character in a clay kitchen', 'resource_pack');
+  (1011, 16, NULL, 3, 'assets/ai_reference_claymation.png', 1024, 1536, 'AI template: claymation character in a clay kitchen', 'resource_pack'),
+  (1012, 17, NULL, 3, 'assets/ai_reference_gif_dance.png', 1024, 1024, 'AI sprite sheet: 2x2 wiggle dance frames', 'resource_pack'),
+  (1013, 18, NULL, 3, 'assets/ai_reference_gif_sneeze.png', 1024, 1024, 'AI sprite sheet: 3x3 sneeze rocket frames', 'resource_pack'),
+  (1014, 19, NULL, 3, 'assets/ai_reference_gif_bubblegum.png', 1024, 1024, 'AI sprite sheet: 3x3 bubble gum pop frames', 'resource_pack');
 
-PRAGMA user_version = 10;
+PRAGMA user_version = 11;
 
 COMMIT;

@@ -37,6 +37,11 @@ object WorkflowValidator {
                 if (workflow.nodes.isNotEmpty()) {
                     add(WorkflowIssue(WorkflowIssueCode.AI_CREATIVE_HAS_WORKFLOW_NODES, null))
                 }
+                workflow.sprite?.let { sheet ->
+                    if (sheet.rows !in 1..4 || sheet.columns !in 1..4 || sheet.frameCount < 2 || sheet.frameMs !in 40..1000) {
+                        add(WorkflowIssue(WorkflowIssueCode.PARAM_OUT_OF_RANGE, null))
+                    }
+                }
             }
         }
 

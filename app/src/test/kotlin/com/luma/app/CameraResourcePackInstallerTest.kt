@@ -296,7 +296,6 @@ class CameraResourcePackInstallerTest {
         "sticker-sakura-city" to CameraAsset(1002, 10, null, AssetKind.BACKGROUND, "assets/sticker_background_sakura_city.jpg", 2160, 4320, "Sakura city background", "resource_pack", 0),
         "sticker-tropical-island" to CameraAsset(1003, 11, null, AssetKind.BACKGROUND, "assets/sticker_background_tropical_island.jpg", 2160, 3845, "Tropical island background", "resource_pack", 0),
         "ai-neon-city" to CameraAsset(1004, 6, null, AssetKind.AI_REFERENCE, "assets/ai_reference_neon_city.png", 1664, 2496, "AI reference: neon comic city composition and pose", "resource_pack", 0),
-        "ai-dark-fantasy" to CameraAsset(1005, 7, null, AssetKind.AI_REFERENCE, "assets/ai_reference_dark_fantasy.png", 1664, 2496, "AI reference: dark fantasy portrait and dramatic lighting", "resource_pack", 0),
         "ai-voxel-buddy" to CameraAsset(1006, 8, null, AssetKind.AI_REFERENCE, "assets/ai_reference_voxel_world.png", 1664, 2496, "AI reference: blocky voxel-world selfie composition", "resource_pack", 0),
         "ai-wanted-poster" to CameraAsset(1010, 15, null, AssetKind.AI_REFERENCE, "assets/ai_reference_wanted_poster.png", 1024, 1536, "AI template: Wild West donut-thief wanted poster", "resource_pack", 0),
     )

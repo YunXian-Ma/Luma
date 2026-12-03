@@ -35,8 +35,8 @@ class StickerBackgroundResourcesTest {
     fun resourcePacksContainOnlyFixedCameraSpecificFiles() {
         val context = RuntimeEnvironment.getApplication()
         listOf(
-            "ai-neon-city", "ai-dark-fantasy", "ai-voxel-buddy", "ai-action-figure",
-            "ai-meme-stickers", "ai-renaissance-cat", "ai-wanted-poster", "ai-claymation",
+            "ai-neon-city", "ai-voxel-buddy", "ai-action-figure", "ai-meme-stickers", "ai-renaissance-cat",
+            "ai-wanted-poster", "ai-claymation", "ai-gif-dance", "ai-gif-sneeze", "ai-gif-bubblegum",
         ).forEach { cameraKey ->
             val entries = resourcePack(context, cameraKey)
             assertEquals(setOf("reference.png", "prompt.md"), entries.keys)
