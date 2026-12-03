@@ -4,8 +4,8 @@
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Local-first: ML Kit's bundled models work offline; drop the network access it pulls in. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- Online image-model requests are sent only when the user has configured and enabled them. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <uses-permission android:name="android.permission.CAMERA" />
@@ -44,7 +44,7 @@
                 android:name="autoStoreLocales"
                 android:value="true" />
         </service>
-        <!-- Keep bundled ML Kit inference, but do not register its telemetry backend or schedulers. -->
+        <!-- MediaPipe Tasks includes transport components that Luma does not use for local inference. -->
         <service
             android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
             tools:node="remove" />

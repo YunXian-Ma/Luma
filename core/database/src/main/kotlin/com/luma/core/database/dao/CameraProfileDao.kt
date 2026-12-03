@@ -1,16 +1,14 @@
 package com.luma.core.database.dao
 
-import com.luma.core.database.LumaDatabase
 import com.luma.core.common.LumaError
 import com.luma.core.common.ensure
+import com.luma.core.database.LumaDatabase
 import com.luma.core.database.mapper.CAMERA_PROFILE_COLS
 import com.luma.core.database.mapper.toCameraProfile
-import com.luma.core.database.sql.insert
 import com.luma.core.database.sql.query
 import com.luma.core.database.sql.queryOne
 import com.luma.core.database.sql.run
 import com.luma.core.database.sql.scalarLong
-import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 import kotlinx.coroutines.flow.Flow
 
@@ -31,20 +29,20 @@ class CameraProfileDao(private val db: LumaDatabase) {
         c.queryOne("SELECT $CAMERA_PROFILE_COLS FROM camera_profile WHERE camera_profile_id = ?", listOf(id)) { it.toCameraProfile() }
     }
 
-    suspend fun customCount(): Int = db.read { c ->
-        c.scalarLong("SELECT COUNT(*) FROM camera_profile WHERE profile_origin = 1").toInt()
+    /** Keys of unlocked cameras backed by a resource pack, whose installed files can be refreshed. */
+    suspend fun unlockedPackKeys(): List<String> = db.read { c ->
+        c.query(
+            """SELECT p.profile_key FROM camera_profile p
+               WHERE p.is_unlocked = 1 AND EXISTS (
+                 SELECT 1 FROM camera_asset a
+                 WHERE a.camera_profile_id = p.camera_profile_id AND a.adapter_key = 'resource_pack'
+               )""",
+        ) { it.getText(0) }
     }
 
-    suspend fun insertCustom(key: String, name: String, description: String?, base: Long, prompt: String?, configJson: String, kind: CameraKind): Long =
-        db.write { c ->
-            val order = c.scalarLong("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM camera_profile")
-            c.insert(
-                """INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, description,
-                   base_camera_profile_id, prompt, config_json, sort_order, is_enabled)
-                   VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, 1)""",
-                listOf(key, kind.code, name, description, base, prompt, configJson, order),
-            )
-        }
+    suspend fun getByKey(key: String): CameraProfile? = db.read { c ->
+        c.queryOne("SELECT $CAMERA_PROFILE_COLS FROM camera_profile WHERE profile_key = ?", listOf(key)) { it.toCameraProfile() }
+    }
 
     /**
      * Applies or hides a camera. Fails with CAMERA_LOCKED when applying a locked camera and with
@@ -75,9 +73,5 @@ class CameraProfileDao(private val db: LumaDatabase) {
         (orderedIds.distinct() + rest).forEachIndexed { index, id ->
             c.run("UPDATE camera_profile SET sort_order = ? WHERE camera_profile_id = ?", listOf((index + 1) * 10, id))
         }
-    }
-
-    suspend fun deleteCustom(id: Long) = db.write { c ->
-        c.run("DELETE FROM camera_profile WHERE camera_profile_id = ? AND profile_origin = 1", listOf(id))
     }
 }

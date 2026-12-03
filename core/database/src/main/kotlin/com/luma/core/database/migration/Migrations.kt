@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 5L
+    const val CURRENT_VERSION = 12L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -169,6 +169,237 @@ internal object Migrations {
             "ALTER TABLE camera_profile ADD COLUMN is_unlocked INTEGER NOT NULL DEFAULT 1 CHECK (is_unlocked IN (0, 1))",
             "DROP INDEX idx_camera_profile_display",
             "CREATE INDEX idx_camera_profile_display ON camera_profile (is_enabled, sort_order, camera_profile_id)",
+        ),
+        // v5 -> v6: camera_asset table for camera materials.
+        5L to listOf(
+            """CREATE TABLE camera_asset (
+                 camera_asset_id INTEGER PRIMARY KEY,
+                 camera_profile_id INTEGER,
+                 draft_key TEXT,
+                 asset_kind INTEGER NOT NULL CHECK (asset_kind IN (0, 1, 2)),
+                 storage_path TEXT NOT NULL UNIQUE,
+                 width INTEGER NOT NULL,
+                 height INTEGER NOT NULL,
+                 description TEXT NOT NULL,
+                 adapter_key TEXT NOT NULL,
+                 created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+               ) STRICT""",
+            "CREATE INDEX idx_camera_asset_camera ON camera_asset (camera_profile_id)",
+            "CREATE INDEX idx_camera_asset_draft ON camera_asset (draft_key)",
+        ),
+        // v6 -> v7: replace development-only custom cameras with the bundled preset catalog.
+        6L to listOf(
+            """UPDATE creative_work
+               SET camera_profile_id = NULL
+               WHERE camera_profile_id IN (
+                 SELECT camera_profile_id FROM camera_profile WHERE profile_origin = 1
+               )""",
+            "DELETE FROM camera_asset",
+            "DELETE FROM camera_profile WHERE profile_origin = 1",
+            """INSERT INTO camera_profile (
+                 camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
+                 base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked
+               ) VALUES
+                 (6, 'ai-summer-cartoon', 0, 2, 'AI 霓虹都市', '霓虹夜景与漫画光影风格人像', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
+                  NULL, 50, 0, 0),
+                 (7, 'ai-sakura-city', 0, 2, 'AI 暗黑幻想', '暗黑奇幻造型与蓝紫色光影人像', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
+                  NULL, 60, 0, 0),
+                 (8, 'ai-tropical-island', 0, 2, 'AI 方块世界', '方块世界构图的趣味人像', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
+                  NULL, 70, 0, 0),
+                 (9, 'sticker-summer-sky', 0, 2, '夏日天空贴图', '本机抠出人像并合成夏日天空背景', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1001,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
+                  NULL, 80, 0, 0),
+                 (10, 'sticker-sakura-city', 0, 2, '樱花城市贴图', '本机抠出人像并合成樱花城市背景', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1002,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
+                  NULL, 90, 0, 0),
+                 (11, 'sticker-tropical-island', 0, 2, '热带海岛贴图', '本机抠出人像并合成海岛背景', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1003,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
+                  NULL, 100, 0, 0)""",
+            """INSERT INTO camera_asset (
+                 camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
+               ) VALUES
+                 (1001, 9, NULL, 0, 'assets/sticker_background_summer_sky.jpg', 2160, 4680, 'Summer sky background', 'bundled'),
+                 (1002, 10, NULL, 0, 'assets/sticker_background_sakura_city.jpg', 2160, 4320, 'Sakura city background', 'bundled'),
+                 (1003, 11, NULL, 0, 'assets/sticker_background_tropical_island.jpg', 2160, 3845, 'Tropical island background', 'bundled')""",
+        ),
+        // v7 -> v8: add AI reference assets and move AI prompts into the versioned resource pack.
+        7L to listOf(
+            """CREATE TABLE camera_asset_v8 (
+                 camera_asset_id INTEGER PRIMARY KEY,
+                 camera_profile_id INTEGER,
+                 draft_key TEXT,
+                 asset_kind INTEGER NOT NULL CHECK (asset_kind IN (0, 1, 2, 3)),
+                 storage_path TEXT NOT NULL UNIQUE,
+                 width INTEGER NOT NULL,
+                 height INTEGER NOT NULL,
+                 description TEXT NOT NULL,
+                 adapter_key TEXT NOT NULL,
+                 created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))
+               ) STRICT""",
+            "INSERT INTO camera_asset_v8 SELECT * FROM camera_asset",
+            "DROP TABLE camera_asset",
+            "ALTER TABLE camera_asset_v8 RENAME TO camera_asset",
+            "CREATE INDEX idx_camera_asset_camera ON camera_asset (camera_profile_id)",
+            "CREATE INDEX idx_camera_asset_draft ON camera_asset (draft_key)",
+            "UPDATE camera_asset SET adapter_key = 'resource_pack'",
+            """UPDATE camera_profile
+               SET config_json = CASE profile_key
+                 WHEN 'ai-summer-cartoon' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1004}}'
+                 WHEN 'ai-sakura-city' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1005}}'
+                 WHEN 'ai-tropical-island' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1006}}'
+               END
+               WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
+            """UPDATE creative_work
+               SET camera_config_snapshot_json = CASE camera_profile_id
+                 WHEN 6 THEN json_set(json_remove(camera_config_snapshot_json, '$.workflow.generationPrompt'), '$.workflow.referenceImageAssetId', 1004)
+                 WHEN 7 THEN json_set(json_remove(camera_config_snapshot_json, '$.workflow.generationPrompt'), '$.workflow.referenceImageAssetId', 1005)
+                 WHEN 8 THEN json_set(json_remove(camera_config_snapshot_json, '$.workflow.generationPrompt'), '$.workflow.referenceImageAssetId', 1006)
+               END
+               WHERE camera_profile_id IN (6, 7, 8)
+                 AND json_extract(camera_config_snapshot_json, '$.workflow.mode') = 'AI_CREATIVE'""",
+            """INSERT INTO camera_asset (
+                 camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
+               ) VALUES
+                 (1004, 6, NULL, 3, 'assets/ai_reference_neon_city.png', 1664, 2496, 'AI reference: neon comic city composition and pose', 'resource_pack'),
+                 (1005, 7, NULL, 3, 'assets/ai_reference_dark_fantasy.png', 1664, 2496, 'AI reference: dark fantasy portrait and dramatic lighting', 'resource_pack'),
+                 (1006, 8, NULL, 3, 'assets/ai_reference_voxel_world.png', 1664, 2496, 'AI reference: blocky voxel-world selfie composition', 'resource_pack')""",
+        ),
+        // v8 -> v9: align AI camera labels with their reference images while keeping stable profile keys.
+        8L to listOf(
+            """UPDATE camera_profile
+               SET name = CASE profile_key
+                     WHEN 'ai-summer-cartoon' THEN 'AI 霓虹都市'
+                     WHEN 'ai-sakura-city' THEN 'AI 暗黑幻想'
+                     WHEN 'ai-tropical-island' THEN 'AI 方块世界'
+                   END,
+                   description = CASE profile_key
+                     WHEN 'ai-summer-cartoon' THEN '霓虹夜景与漫画光影风格人像'
+                     WHEN 'ai-sakura-city' THEN '暗黑奇幻造型与蓝紫色光影人像'
+                     WHEN 'ai-tropical-island' THEN '方块世界构图的趣味人像'
+                   END
+               WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
+        ),
+        // v9 -> v10: resource-pack cameras become data-driven (labels_json, preview_ref covers), AI keys are
+        // renamed after their templates, and five new AI template cameras are registered.
+        9L to listOf(
+            "ALTER TABLE camera_profile ADD COLUMN labels_json TEXT NOT NULL DEFAULT '{}'",
+            """UPDATE camera_profile SET profile_key = CASE profile_key WHEN 'ai-summer-cartoon' THEN 'ai-neon-city' WHEN 'ai-sakura-city' THEN 'ai-dark-fantasy' WHEN 'ai-tropical-island' THEN 'ai-voxel-buddy' END
+               WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
+            """UPDATE camera_profile
+               SET labels_json = CASE profile_key
+                 WHEN 'native' THEN '{"zh":{"name":"原生","description":"拍下原汁原味的照片"},"en":{"name":"Photo","description":"Just the shot, as it is"}}'
+                 WHEN 'cutout' THEN '{"zh":{"name":"抠图","description":"抠出人像，透明背景"},"en":{"name":"Cutout","description":"Lifts you out on a clear background"}}'
+                 WHEN 'nine-grid' THEN '{"zh":{"name":"九宫格","description":"切成九张，直接发布"},"en":{"name":"Grid","description":"Splits into 9 tiles, ready to post"}}'
+                 WHEN 'gif' THEN '{"zh":{"name":"GIF","description":"点一下，录成循环动图"},"en":{"name":"GIF","description":"Tap to capture a looping GIF"}}'
+                 WHEN 'ai-neon-city' THEN '{"zh":{"name":"AI 霓虹都市","description":"霓虹夜景与漫画光影风格人像"},"en":{"name":"AI Neon City","description":"Neon-lit city portrait with bold comic shading"}}'
+                 WHEN 'ai-dark-fantasy' THEN '{"zh":{"name":"AI 暗黑幻想","description":"暗黑奇幻造型与蓝紫色光影人像"},"en":{"name":"AI Dark Fantasy","description":"Dark fantasy portrait with dramatic blue-violet light"}}'
+                 WHEN 'ai-voxel-buddy' THEN '{"zh":{"name":"AI 方块合影","description":"和方块冒险伙伴来张自拍"},"en":{"name":"AI Voxel Selfie","description":"A selfie with your blocky adventure buddy"}}'
+                 WHEN 'sticker-summer-sky' THEN '{"zh":{"name":"夏日晴空贴图","description":"本地抠图合成夏日晴空背景"},"en":{"name":"Summer Sky","description":"A summer backdrop, composed on-device"}}'
+                 WHEN 'sticker-sakura-city' THEN '{"zh":{"name":"樱花都市贴图","description":"本地抠图合成春日城市背景"},"en":{"name":"Sakura City","description":"A spring city backdrop, composed on-device"}}'
+                 WHEN 'sticker-tropical-island' THEN '{"zh":{"name":"热带海岛贴图","description":"本地抠图合成海岛背景"},"en":{"name":"Tropical Island","description":"A tropical island backdrop, composed on-device"}}'
+               END,
+               preview_ref = CASE profile_key
+                 WHEN 'ai-neon-city' THEN 'file:///android_asset/camera-covers/ai-neon-city.jpg'
+                 WHEN 'ai-dark-fantasy' THEN 'file:///android_asset/camera-covers/ai-dark-fantasy.jpg'
+                 WHEN 'ai-voxel-buddy' THEN 'file:///android_asset/camera-covers/ai-voxel-buddy.jpg'
+                 WHEN 'sticker-summer-sky' THEN 'file:///android_asset/camera-covers/sticker-summer-sky.jpg'
+                 WHEN 'sticker-sakura-city' THEN 'file:///android_asset/camera-covers/sticker-sakura-city.jpg'
+                 WHEN 'sticker-tropical-island' THEN 'file:///android_asset/camera-covers/sticker-tropical-island.jpg'
+                 ELSE NULL
+               END,
+               name = CASE profile_key
+                 WHEN 'native' THEN '原生相机'
+                 WHEN 'cutout' THEN '抠图'
+                 WHEN 'nine-grid' THEN '朋友圈九宫格'
+                 WHEN 'gif' THEN 'GIF 动图'
+                 WHEN 'ai-neon-city' THEN 'AI 霓虹都市'
+                 WHEN 'ai-dark-fantasy' THEN 'AI 暗黑幻想'
+                 WHEN 'ai-voxel-buddy' THEN 'AI 方块合影'
+                 WHEN 'sticker-summer-sky' THEN '夏日天空贴图'
+                 WHEN 'sticker-sakura-city' THEN '樱花城市贴图'
+                 WHEN 'sticker-tropical-island' THEN '热带海岛贴图'
+               END,
+               description = CASE profile_key
+                 WHEN 'native' THEN '拍摄并保存普通照片'
+                 WHEN 'cutout' THEN '拍摄人像并自动抠出透明背景'
+                 WHEN 'nine-grid' THEN '将照片切分为九张图片'
+                 WHEN 'gif' THEN '连续捕捉并生成循环动图'
+                 WHEN 'ai-neon-city' THEN '霓虹夜景与漫画光影风格人像'
+                 WHEN 'ai-dark-fantasy' THEN '暗黑奇幻造型与蓝紫色光影人像'
+                 WHEN 'ai-voxel-buddy' THEN '和方块冒险伙伴来张自拍'
+                 WHEN 'sticker-summer-sky' THEN '本机抠出人像并合成夏日天空背景'
+                 WHEN 'sticker-sakura-city' THEN '本机抠出人像并合成樱花城市背景'
+                 WHEN 'sticker-tropical-island' THEN '本机抠出人像并合成海岛背景'
+               END
+               WHERE profile_key IN ('native', 'cutout', 'nine-grid', 'gif', 'ai-neon-city', 'ai-dark-fantasy', 'ai-voxel-buddy', 'sticker-summer-sky', 'sticker-sakura-city', 'sticker-tropical-island')""",
+            """INSERT INTO camera_profile (
+                 camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
+                 base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked, labels_json
+               ) VALUES
+                 (12, 'ai-action-figure', 0, 2, 'AI 盒装手办', '把你做成限量版收藏手办', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1007}}',
+                  'file:///android_asset/camera-covers/ai-action-figure.jpg', 110, 0, 0,
+                  '{"zh":{"name":"AI 盒装手办","description":"把你做成限量版收藏手办"},"en":{"name":"AI Action Figure","description":"Become a limited-edition collectible"}}'),
+                 (13, 'ai-meme-stickers', 0, 2, 'AI 表情包', '四连专属表情包，主角是你', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1008}}',
+                  'file:///android_asset/camera-covers/ai-meme-stickers.jpg', 120, 0, 0,
+                  '{"zh":{"name":"AI 表情包","description":"四连专属表情包，主角是你"},"en":{"name":"AI Meme Pack","description":"Four stickers starring you"}}'),
+                 (14, 'ai-renaissance-cat', 0, 2, 'AI 名画贵族', '抱着胖橘猫，入画十六世纪', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1009}}',
+                  'file:///android_asset/camera-covers/ai-renaissance-cat.jpg', 130, 0, 0,
+                  '{"zh":{"name":"AI 名画贵族","description":"抱着胖橘猫，入画十六世纪"},"en":{"name":"AI Royal Portrait","description":"A 16th-century masterpiece, fat cat included"}}'),
+                 (15, 'ai-wanted-poster', 0, 2, 'AI 悬赏通缉', '因偷光甜甜圈被全城通缉', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1010}}',
+                  'file:///android_asset/camera-covers/ai-wanted-poster.jpg', 140, 0, 0,
+                  '{"zh":{"name":"AI 悬赏通缉","description":"因偷光甜甜圈被全城通缉"},"en":{"name":"AI Wanted Poster","description":"Wanted for stealing all the donuts"}}'),
+                 (16, 'ai-claymation', 0, 2, 'AI 黏土小人', '被捏成定格动画里的黏土人', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1011}}',
+                  'file:///android_asset/camera-covers/ai-claymation.jpg', 150, 0, 0,
+                  '{"zh":{"name":"AI 黏土小人","description":"被捏成定格动画里的黏土人"},"en":{"name":"AI Claymation","description":"You, hand-sculpted in clay"}}')""",
+            """INSERT INTO camera_asset (
+                 camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
+               ) VALUES
+                 (1007, 12, NULL, 3, 'assets/ai_reference_action_figure.png', 1024, 1536, 'AI template: collectible action figure in a blister pack', 'resource_pack'),
+                 (1008, 13, NULL, 3, 'assets/ai_reference_meme_stickers.png', 1024, 1536, 'AI template: four chibi meme stickers', 'resource_pack'),
+                 (1009, 14, NULL, 3, 'assets/ai_reference_renaissance_cat.png', 1024, 1536, 'AI template: Renaissance noble holding a crowned fat cat', 'resource_pack'),
+                 (1010, 15, NULL, 3, 'assets/ai_reference_wanted_poster.png', 1024, 1536, 'AI template: Wild West donut-thief wanted poster', 'resource_pack'),
+                 (1011, 16, NULL, 3, 'assets/ai_reference_claymation.png', 1024, 1536, 'AI template: claymation character in a clay kitchen', 'resource_pack')""",
+        ),
+        // v10 -> v11: retire the dark-fantasy camera (history keeps its snapshot) and add three sprite-sheet GIF cameras.
+        10L to listOf(
+            "UPDATE creative_work SET camera_profile_id = NULL WHERE camera_profile_id = 7",
+            "DELETE FROM camera_asset WHERE camera_asset_id = 1005",
+            "DELETE FROM camera_profile WHERE camera_profile_id = 7",
+            """INSERT INTO camera_profile (
+                 camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
+                 base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked, labels_json
+               ) VALUES
+                 (17, 'ai-gif-dance', 0, 2, 'AI 魔性摇摆', '四帧魔性扭扭舞，循环到停不下来', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1012,"sprite":{"rows":2,"columns":2,"frameMs":180}}}',
+                  'file:///android_asset/camera-covers/ai-gif-dance.jpg', 160, 0, 0,
+                  '{"zh":{"name":"AI 魔性摇摆","description":"四帧魔性扭扭舞，循环到停不下来"},"en":{"name":"AI Wiggle Dance","description":"A four-frame wiggle that never stops"}}'),
+                 (18, 'ai-gif-sneeze', 0, 2, 'AI 喷嚏火箭', '一个喷嚏把自己送上天', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1013,"sprite":{"rows":3,"columns":3,"frameMs":140}}}',
+                  'file:///android_asset/camera-covers/ai-gif-sneeze.jpg', 170, 0, 0,
+                  '{"zh":{"name":"AI 喷嚏火箭","description":"一个喷嚏把自己送上天"},"en":{"name":"AI Sneeze Rocket","description":"One sneeze, straight to orbit"}}'),
+                 (19, 'ai-gif-bubblegum', 0, 2, 'AI 泡泡糖爆炸', '吹到最大，糊了一脸', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1014,"sprite":{"rows":3,"columns":3,"frameMs":140}}}',
+                  'file:///android_asset/camera-covers/ai-gif-bubblegum.jpg', 180, 0, 0,
+                  '{"zh":{"name":"AI 泡泡糖爆炸","description":"吹到最大，糊了一脸"},"en":{"name":"AI Bubble Trouble","description":"Blow it big, wear it on your face"}}')""",
+            """INSERT INTO camera_asset (
+                 camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
+               ) VALUES
+                 (1012, 17, NULL, 3, 'assets/ai_reference_gif_dance.png', 1024, 1024, 'AI sprite sheet: 2x2 wiggle dance frames', 'resource_pack'),
+                 (1013, 18, NULL, 3, 'assets/ai_reference_gif_sneeze.png', 1024, 1024, 'AI sprite sheet: 3x3 sneeze rocket frames', 'resource_pack'),
+                 (1014, 19, NULL, 3, 'assets/ai_reference_gif_bubblegum.png', 1024, 1024, 'AI sprite sheet: 3x3 bubble gum pop frames', 'resource_pack')""",
+        ),
+        // v11 -> v12: the four built-in capture modes get cover art like every resource-pack camera.
+        11L to listOf(
+            """UPDATE camera_profile SET preview_ref = 'file:///android_asset/camera-covers/' || profile_key || '.jpg'
+               WHERE profile_key IN ('native', 'cutout', 'nine-grid', 'gif')""",
         ),
     )
 }

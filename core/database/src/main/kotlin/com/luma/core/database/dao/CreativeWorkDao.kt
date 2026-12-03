@@ -13,6 +13,7 @@ import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.OriginKind
 import com.luma.core.model.work.AssetRole
 import com.luma.core.model.work.GalleryBadge
+import com.luma.core.model.work.StudioStats
 import com.luma.core.model.work.NewWork
 import com.luma.core.model.work.WorkWithAssets
 import kotlinx.coroutines.flow.Flow
@@ -81,6 +82,14 @@ class CreativeWorkDao(private val db: LumaDatabase) {
         GalleryBadge(
             processing = c.scalarLong("SELECT COUNT(*) FROM creative_work WHERE status = 1").toInt(),
             unseen = c.scalarLong("SELECT COUNT(*) FROM creative_work WHERE status = 2 AND viewed_at IS NULL").toInt(),
+        )
+    }
+
+    fun observeStudioStats(): Flow<StudioStats> = db.observe { c ->
+        StudioStats(
+            photos = c.scalarLong("SELECT COUNT(*) FROM media_asset WHERE origin_kind IN (0, 1)").toInt(),
+            aiWorks = c.scalarLong("SELECT COUNT(*) FROM creative_work WHERE status = 2 AND work_kind = 1").toInt(),
+            gifs = c.scalarLong("SELECT COUNT(*) FROM media_asset WHERE media_kind = 3").toInt(),
         )
     }
 

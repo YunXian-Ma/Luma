@@ -1,4 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
+import java.util.Properties
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
@@ -14,7 +15,7 @@ androidComponents {
         val manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
         val verifyPrivacy = tasks.register("verify${suffix}Privacy") {
             group = "verification"
-            description = "Rejects network, SMS, package installation and telemetry components in the merged manifest."
+            description = "Allows image-model network access while rejecting unrelated sensitive permissions and telemetry."
             inputs.file(manifest)
             doLast {
                 val factory = DocumentBuilderFactory.newInstance().apply {
@@ -25,6 +26,10 @@ androidComponents {
                 }
                 val document = factory.newDocumentBuilder().parse(manifest.get().asFile)
                 val namespace = "http://schemas.android.com/apk/res/android"
+                val permittedNetworkPermissions = buildSet {
+                    add("android.permission.INTERNET")
+                    if (variant.buildType == "debug") add("android.permission.ACCESS_NETWORK_STATE")
+                }
                 val forbiddenPermissions = setOf(
                     "android.permission.INTERNET",
                     "android.permission.ACCESS_NETWORK_STATE",
@@ -37,7 +42,7 @@ androidComponents {
                     "android.permission.RECEIVE_WAP_PUSH",
                     "android.permission.REQUEST_INSTALL_PACKAGES",
                     "android.permission.INSTALL_PACKAGES",
-                )
+                ) - permittedNetworkPermissions
                 val violations = mutableListOf<String>()
                 val elements = document.getElementsByTagName("*")
                 for (index in 0 until elements.length) {
@@ -56,8 +61,8 @@ androidComponents {
                 if (application.getAttributeNS(namespace, "allowBackup") != "false") {
                     violations += "Application backup must be disabled"
                 }
-                check(violations.isEmpty()) { violations.joinToString("\n", prefix = "Local-only privacy check failed:\n") }
-                logger.lifecycle("$name: local-only manifest privacy check passed")
+                check(violations.isEmpty()) { violations.joinToString("\n", prefix = "Manifest privacy check failed:\n") }
+                logger.lifecycle("$name: manifest privacy check passed")
             }
         }
         val guardedTasks = setOf("assemble$suffix", "package$suffix", "bundle$suffix", "check")
@@ -69,14 +74,40 @@ androidComponents {
 
 android {
     namespace = "com.luma.app"
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     defaultConfig {
         applicationId = "com.luma.app"
         versionCode = 1
         versionName = "1.0.0"
     }
+    buildFeatures {
+        buildConfig = true
+    }
+    // Phone security scanners flag the shared "CN=Android Debug" certificate, so every build installed on a
+    // device is signed with Luma's own key from the git-ignored signing/ folder when it is present.
+    val signingProperties = rootProject.file("signing/signing.properties")
+    val lumaSigning = if (signingProperties.isFile) {
+        val props = Properties().apply { signingProperties.inputStream().use { load(it) } }
+        signingConfigs.create("luma") {
+            storeFile = rootProject.file("signing/${props.getProperty("storeFile")}")
+            storePassword = props.getProperty("storePassword")
+            keyAlias = props.getProperty("keyAlias")
+            keyPassword = props.getProperty("keyPassword")
+        }
+    } else {
+        null
+    }
     buildTypes {
+        debug {
+            lumaSigning?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
+            isDebuggable = false
+            signingConfig = lumaSigning ?: signingConfigs.getByName("debug")
         }
     }
 }
@@ -102,4 +133,8 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(project(":core:ui"))
 }

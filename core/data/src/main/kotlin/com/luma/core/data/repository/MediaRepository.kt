@@ -92,8 +92,8 @@ class MediaRepository(
     }
 
     /** Deletes files no record points to (e.g. left over when a delete was interrupted). Recent files are skipped. */
-    suspend fun cleanOrphanFiles() = withContext(Dispatchers.IO) {
+    suspend fun cleanOrphanFiles(extraKnown: Set<String> = emptySet()) = withContext(Dispatchers.IO) {
         val known = dao.knownPaths()
-        store.storedFiles(minAgeMs = 3_600_000).filterNot { it in known }.forEach(store::delete)
+        OrphanFiles.select(store.storedFiles(minAgeMs = 3_600_000), known, extraKnown).forEach(store::delete)
     }
 }

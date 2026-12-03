@@ -53,8 +53,6 @@ import com.luma.core.designsystem.LumaDims
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.model.camera.CameraProfile
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import com.luma.core.ui.R
 import com.luma.core.ui.localizedName
 import kotlin.math.abs
 import kotlin.math.cos
@@ -96,7 +94,6 @@ fun ArcCameraSelector(
     onShutterDoubleTap: () -> Unit,
     onShutterLongPress: () -> Unit,
     modifier: Modifier = Modifier,
-    showAddSlot: Boolean = false,
     iconRotation: Float = 0f,
 ) {
     var pos by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
@@ -108,7 +105,7 @@ fun ArcCameraSelector(
     val currentTap by rememberUpdatedState(onShutterTap)
     val currentDoubleTap by rememberUpdatedState(onShutterDoubleTap)
     val currentLong by rememberUpdatedState(onShutterLongPress)
-    val slotCount = cameras.size + if (showAddSlot) 1 else 0
+    val slotCount = cameras.size
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
     LaunchedEffect(selectedIndex, dragging) {
@@ -216,8 +213,8 @@ fun ArcCameraSelector(
         for (i in 0 until slotCount) {
             val d = i - pos
             if (abs(d) > 4.5f) continue
-            val cam = cameras.getOrNull(i)
-            key(cam?.id ?: Long.MIN_VALUE) {
+            val cam = cameras.getOrNull(i) ?: continue
+            key(cam.id) {
                 ArcItem(
                     camera = cam,
                     d = d,
@@ -232,13 +229,13 @@ fun ArcCameraSelector(
 }
 
 @Composable
-private fun ArcItem(camera: CameraProfile?, d: Float, radiusPx: Float, recording: Boolean, iconRotation: Float, modifier: Modifier) {
+private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording: Boolean, iconRotation: Float, modifier: Modifier) {
     val ad = min(abs(d), 3f)
     val active = abs(d) < 0.5f
     val t by animateFloatAsState(if (active) 1f else 0f, tween(300), label = "arcActive")
     val a = Math.toRadians((d * STEP_DEG).toDouble())
     val outer = lerp(LumaDims.ArcItem, LumaDims.ArcActiveOuter, t)
-    val label = camera?.localizedName() ?: stringResource(R.string.camera_add_name)
+    val label = camera.localizedName()
 
     Box(
         modifier
@@ -263,44 +260,41 @@ private fun ArcItem(camera: CameraProfile?, d: Float, radiusPx: Float, recording
                 .clip(LumaShapes.Circle)
                 .background(lerp(LumaColors.CamItemBg, LumaColors.ActiveRingGlass, t))
                 .border(1.dp, lerp(LumaColors.CamBorder, Color.White.copy(alpha = 0.54f), t), LumaShapes.Circle),
+            contentAlignment = Alignment.Center,
         ) {
-            if (camera != null) CameraCover(camera, Modifier.size(outer).alpha(1f - t), iconRotation) else AddCover(Modifier.size(outer))
+            // The cover stays the same when a camera becomes active; it only settles inside the shutter ring.
+            // It counter-turns the arc tilt and follows the phone's orientation so the artwork stays upright.
+            CameraCover(
+                camera,
+                Modifier.size(lerp(LumaDims.ArcItem, LumaDims.ArcActiveCore, t))
+                    .clip(LumaShapes.Circle)
+                    .graphicsLayer { rotationZ = iconRotation - d * STEP_DEG },
+                glyphBadge = false,
+            )
         }
-        if (camera != null && t > 0.01f) ShutterFace(camera, recording = recording, iconRotation = iconRotation, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
+        if (t > 0.01f) ShutterFace(recording = recording, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
     }
 }
 
-/** White core, bezel ring and recording dot drawn over the active (centre) dial item. */
+/** Bezel ring and recording dot drawn around the active (centre) dial cover. */
 @Composable
-private fun ShutterFace(camera: CameraProfile, recording: Boolean, iconRotation: Float, modifier: Modifier) {
+private fun ShutterFace(recording: Boolean, modifier: Modifier) {
     val pulse by rememberInfiniteTransition(label = "recPulse")
         .animateFloat(1f, 0.35f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "recPulseAlpha")
     Box(modifier) {
         Canvas(Modifier.size(LumaDims.ArcActiveOuter)) {
             val c = center
-            val coreD = LumaDims.ArcActiveCore.toPx()
-            val coreR = coreD / 2
+            val coreR = LumaDims.ArcActiveCore.toPx() / 2
             val ringOuterR = LumaDims.ArcActiveRing.toPx() / 2
             val ringW = 5.dp.toPx()
-            drawCircle(Color.Black.copy(alpha = 0.14f), coreR + 1.dp.toPx(), c + Offset(0f, 1.dp.toPx()))
-            // CSS: radial-gradient(circle at 34% 28%, #fff 0, #fff 66%, #e7e9ec 100%)
-            val coreBrush = Brush.radialGradient(
-                colorStops = arrayOf(0f to Color.White, 0.66f to Color.White, 1f to LumaColors.ShutterBottom),
-                center = c + Offset(-0.16f * coreD, -0.22f * coreD),
-                radius = 0.976f * coreD,
+            // A soft inner shade lifts the cover off the ring like a lens element.
+            drawCircle(
+                Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.22f)), center = c, radius = coreR),
+                coreR, c,
             )
-            drawCircle(coreBrush, coreR, c)
             drawCircle(Color.Black.copy(alpha = 0.58f), ringOuterR + 1.dp.toPx(), c, style = Stroke(2.dp.toPx()))
             val ringColor = if (recording) LumaColors.RecordRed.copy(alpha = pulse) else Color(0xEBEFF2F6)
             drawCircle(ringColor, ringOuterR - ringW / 2, c, style = Stroke(ringW))
-        }
-        if (!recording) {
-            Image(
-                painterResource(camera.iconRes()),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(camera.coverColors().deep),
-                modifier = Modifier.align(Alignment.Center).size(30.dp).graphicsLayer { rotationZ = iconRotation },
-            )
         }
         if (recording) {
             Box(

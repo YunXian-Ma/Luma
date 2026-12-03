@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,7 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.luma.core.designsystem.BusyBadge
-import com.luma.core.designsystem.Checkerboard
+import com.luma.core.designsystem.FramedPhoto
 import com.luma.core.designsystem.LocalLumaPalette
 import com.luma.core.designsystem.LocalMedia
 import com.luma.core.designsystem.LumaIcon
@@ -68,7 +67,10 @@ import com.luma.core.ui.R as UiR
 
 private val CardShape = RoundedCornerShape(24.dp)
 
-/** Photo card that can be flung upward to delete; content depends on the item type and state. */
+/**
+ * One item of the set, flung upward to delete. Photos hug their own aspect ratio with no frame (cutouts
+ * float with no backing at all), pinch to zoom in place, and open full screen on a tap.
+ */
 @Composable
 internal fun ItemPage(
     item: PhotoSetItem,
@@ -76,9 +78,9 @@ internal fun ItemPage(
     videoFile: (MediaAsset) -> File,
     onDelete: () -> Unit,
     onOpenTiles: (List<File>, Int) -> Unit,
+    onOpenPhoto: (File) -> Unit,
     onRetry: (Long) -> Unit,
 ) {
-    val palette = LocalLumaPalette.current
     val scope = rememberCoroutineScope()
     val latestOnDelete by rememberUpdatedState(onDelete)
     val offsetY = remember { Animatable(0f) }
@@ -113,12 +115,9 @@ internal fun ItemPage(
                         scope.launch { offsetY.snapTo((offsetY.value + dy).coerceAtMost(0f)) }
                     }
                 }
-                .shadow(16.dp, CardShape, spotColor = palette.accent.copy(alpha = 0.18f))
-                .clip(CardShape)
-                .border(5.dp, Color.White, CardShape)
-                .background(Color.Black),
+                .clipToBounds(),
         ) {
-            ItemContent(item, file, videoFile, onOpenTiles, onRetry)
+            ItemContent(item, file, videoFile, onOpenTiles, onOpenPhoto, onRetry)
         }
     }
 }
@@ -129,16 +128,18 @@ private fun ItemContent(
     file: (MediaAsset) -> File,
     videoFile: (MediaAsset) -> File,
     onOpenTiles: (List<File>, Int) -> Unit,
+    onOpenPhoto: (File) -> Unit,
     onRetry: (Long) -> Unit,
 ) {
     val primary = PhotoSetItems.primaryAsset(item)
+    val panel = Modifier.fillMaxSize().clip(CardShape).background(Color.White.copy(alpha = 0.06f))
     val work = (item as? PhotoSetItem.Creation)?.work
     when {
-        work != null && (work.work.status == WorkStatus.PROCESSING || work.work.status == WorkStatus.DRAFT) -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        work != null && (work.work.status == WorkStatus.PROCESSING || work.work.status == WorkStatus.DRAFT) -> Box(panel, contentAlignment = Alignment.Center) {
             primary?.let { LocalMedia(file(it), Modifier.fillMaxSize().alpha(0.45f), ContentScale.Fit) }
             BusyBadge(badgeSize = 56.dp)
         }
-        work != null && work.work.status == WorkStatus.FAILED -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        work != null && work.work.status == WorkStatus.FAILED -> Box(panel, contentAlignment = Alignment.Center) {
             primary?.let { LocalMedia(file(it), Modifier.fillMaxSize().alpha(0.3f), ContentScale.Fit) }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
                 Text(storedErrorText(work.work.errorMessage), style = LumaType.Body, color = Color.White, textAlign = TextAlign.Center)
@@ -150,11 +151,12 @@ private fun ItemContent(
             }
         }
         work != null && work.work.kind == WorkKind.IMAGE_SPLIT -> GridBoard(work.outputs.map(file), onOpenTiles)
-        work != null && work.work.kind == WorkKind.AI_STILL -> Box(Modifier.fillMaxSize()) {
-            Checkerboard(Modifier.fillMaxSize())
-            primary?.let { LocalMedia(file(it), Modifier.fillMaxSize(), ContentScale.Fit) }
+        item is PhotoSetItem.Original && item.asset.kind == MediaKind.VIDEO -> Box(panel) { VideoContent(item.asset, file, videoFile) }
+        primary != null && primary.kind == MediaKind.IMAGE -> {
+            val photo = file(primary)
+            val transparent = primary.mimeType == "image/png"
+            FramedPhoto(photo, Modifier.fillMaxSize(), frameless = transparent, onTap = { onOpenPhoto(photo) })
         }
-        item is PhotoSetItem.Original && item.asset.kind == MediaKind.VIDEO -> VideoContent(item.asset, file, videoFile)
         else -> primary?.let { LocalMedia(file(it), Modifier.fillMaxSize(), ContentScale.Fit) }
     }
 }

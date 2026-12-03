@@ -63,12 +63,4 @@
     <string name="album_save">Save</string>
     <string name="album_delete">Delete album</string>
 
-    <string name="create_camera_title">New camera</string>
-    <string name="create_camera_base">Base camera</string>
-    <string name="create_camera_name">Name</string>
-    <string name="create_camera_name_hint">Up to %1$d characters</string>
-    <string name="create_camera_desc">Description (optional)</string>
-    <string name="create_camera_desc_hint">Describe the look in one line</string>
-    <string name="create_camera_action">Create</string>
-    <string name="create_camera_done">Camera created</string>
 </resources>

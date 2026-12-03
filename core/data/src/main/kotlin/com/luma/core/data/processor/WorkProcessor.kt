@@ -11,7 +11,10 @@ import com.luma.core.image.BitmapLoader
 import com.luma.core.image.BitmapSplitter
 import com.luma.core.image.EffectRenderer
 import com.luma.core.image.PortraitCutout
+import com.luma.core.image.workflow.SubjectSegmenter
+import com.luma.core.image.workflow.WorkflowEngine
 import com.luma.core.media.GifEncoder
+import com.luma.core.workflow.SpriteSheet
 import com.luma.core.media.VideoFrames
 import com.luma.core.model.LumaJson
 import com.luma.core.model.camera.EffectConfig
@@ -27,17 +30,34 @@ import com.luma.core.model.work.WorkStatus
 import com.luma.core.model.work.WorkWithAssets
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.StoreDir
+import com.luma.core.workflow.CameraWorkflowMode
+import com.luma.core.workflow.parseWorkflow
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+
+private const val WORKFLOW_SOURCE_MAX_SIDE = 2048
+
+internal fun workflowSourceMaxSide(mode: CameraWorkflowMode, widthPx: Int?, heightPx: Int?): Int =
+    if (mode == CameraWorkflowMode.LOCAL_STICKER) {
+        maxOf(widthPx ?: Int.MAX_VALUE, heightPx ?: Int.MAX_VALUE)
+    } else {
+        WORKFLOW_SOURCE_MAX_SIDE
+    }
 
 /** Runs background creations and writes their status and outputs (into the work's set) through the DAO. */
 class WorkProcessor(
     private val dao: CreativeWorkDao,
     private val media: MediaRepository,
     private val store: LumaFileStore,
+    private val engine: WorkflowEngine,
+    private val subjectSegmenter: SubjectSegmenter,
+    private val remoteWorkflowRenderer: WorkflowImageRenderer? = null,
+    private val remoteProcessingEnabled: () -> Boolean = { false },
 ) {
+    private val workflowCaptureRenderer = WorkflowCaptureRenderer(engine, remoteWorkflowRenderer, remoteProcessingEnabled)
+
     /** One run of a work; remembers the outputs registered so far so a failed run can discard them. */
     private class Attempt(val w: WorkWithAssets) {
         val created = mutableListOf<MediaAsset>()
@@ -53,7 +73,7 @@ class WorkProcessor(
                 WorkKind.GIF -> listOf(buildGif(a))
                 WorkKind.IMAGE_SPLIT -> split(a)
                 WorkKind.VIDEO_FRAMES -> frames(a)
-                WorkKind.AI_STILL -> listOf(cutout(a))
+                WorkKind.AI_STILL -> listOf(if (parseWorkflow(w.work.cameraConfigSnapshotJson) != null) workflowStill(a) else cutout(a))
                 WorkKind.CAMERA_PHOTO -> listOf(effect(a))
                 else -> fail(LumaError.UNSUPPORTED_WORK)
             }
@@ -136,16 +156,48 @@ class WorkProcessor(
     private suspend fun cutout(a: Attempt): MediaAsset {
         val p = LumaJson.decodeFromString(CutoutParams.serializer(), a.w.work.parametersJson)
         val source = a.w.inputs.firstOrNull { it.id == p.sourceAssetId } ?: a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
-        val cut = PortraitCutout.cut(still(source, 2048))
+        val cut = PortraitCutout.cut(still(source, 2048), subjectSegmenter)
         val (rel, file) = store.newFile(StoreDir.OUTPUTS, "png", "cut_")
         BitmapLoader.savePng(cut, file)
         return output(a, rel, MediaKind.IMAGE, "image/png")
+    }
+
+    /** A camera preset's workflow rendered over its captured source, as a flat JPEG output. */
+    private suspend fun workflowStill(a: Attempt): MediaAsset {
+        val workflow = parseWorkflow(a.w.work.cameraConfigSnapshotJson) ?: fail(LumaError.WORKFLOW_INVALID)
+        val p = LumaJson.decodeFromString(CutoutParams.serializer(), a.w.work.parametersJson)
+        val source = a.w.inputs.firstOrNull { it.id == p.sourceAssetId } ?: a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
+        workflowCaptureRenderer.requireAvailable(workflow)
+        val captured = still(source, workflowSourceMaxSide(workflow.mode, source.widthPx, source.heightPx))
+        var rendered: Bitmap? = null
+        return try {
+            val result = workflowCaptureRenderer.render(captured, workflow)
+            rendered = result
+            workflow.sprite?.let { sheet -> saveSpriteGif(a, result, sheet) } ?: saveJpeg(a, result, "wf_")
+        } finally {
+            rendered?.takeIf { it !== captured }?.recycle()
+            captured.recycle()
+        }
     }
 
     private suspend fun effect(a: Attempt): MediaAsset {
         val source = a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
         val rendered = EffectRenderer.apply(still(source, 3072), EffectConfig.parse(a.w.work.cameraConfigSnapshotJson))
         return saveJpeg(a, rendered, "fx_")
+    }
+
+    /** An AI animation sheet becomes a looping GIF, one frame per cell. */
+    private suspend fun saveSpriteGif(a: Attempt, sheet: Bitmap, layout: SpriteSheet): MediaAsset {
+        val frames = sliceSpriteSheet(sheet, layout)
+        try {
+            val (rel, file) = store.newFile(StoreDir.OUTPUTS, "gif", "aigif_")
+            val encoder = GifEncoder(file, frames[0].width, frames[0].height, loop = true)
+            frames.forEach { encoder.addFrame(it, layout.frameMs) }
+            encoder.finish()
+            return output(a, rel, MediaKind.GIF, "image/gif")
+        } finally {
+            frames.forEach(Bitmap::recycle)
+        }
     }
 
     private suspend fun saveJpeg(a: Attempt, bmp: Bitmap, prefix: String): MediaAsset {

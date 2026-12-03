@@ -4,5 +4,9 @@
 .kotlin/
 .superpowers/
 build/
+.worktrees/
 local.properties
 *.iml
+
+# Local release signing identity (never commit keys)
+signing/

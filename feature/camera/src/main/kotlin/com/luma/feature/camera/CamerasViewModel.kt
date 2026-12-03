@@ -17,17 +17,24 @@ class CamerasViewModel(private val graph: LumaGraph) : ViewModel() {
         graph.cameras.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Runs [action]; [onFailure] gets the reason when it did not go through. */
-    private fun launchChange(onFailure: (LumaError) -> Unit, action: suspend () -> LumaResult<Unit>) {
+    private fun launchChange(
+        onFailure: (LumaError) -> Unit,
+        onSuccess: () -> Unit = {},
+        action: suspend () -> LumaResult<Unit>,
+    ) {
         viewModelScope.launch {
-            (action() as? LumaResult.Err)?.let { onFailure(it.error) }
+            when (val result = action()) {
+                is LumaResult.Err -> onFailure(result.error)
+                is LumaResult.Ok -> onSuccess()
+            }
         }
     }
 
     fun setApplied(camera: CameraProfile, applied: Boolean, onFailure: (LumaError) -> Unit) =
         launchChange(onFailure) { graph.cameras.setEnabled(camera.id, applied) }
 
-    fun unlock(camera: CameraProfile, onFailure: (LumaError) -> Unit) =
-        launchChange(onFailure) { graph.cameras.unlock(camera.id) }
+    fun unlock(camera: CameraProfile, onFailure: (LumaError) -> Unit, onSuccess: () -> Unit) =
+        launchChange(onFailure, onSuccess) { graph.cameraPackUnlocker.unlock(camera) }
 
     fun reorder(orderedIds: List<Long>, onFailure: (LumaError) -> Unit) =
         launchChange(onFailure) { graph.cameras.reorder(orderedIds) }

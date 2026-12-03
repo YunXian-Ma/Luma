@@ -1,14 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Built-in cameras: name shown on the dial label, plus a one-line hint. -->
-    <string name="camera_native_name">Photo</string>
-    <string name="camera_native_desc">Just the shot, as it is</string>
-    <string name="camera_cutout_name">Cutout</string>
-    <string name="camera_cutout_desc">Lifts you out on a clear background</string>
-    <string name="camera_nine_grid_name">Grid</string>
-    <string name="camera_nine_grid_desc">Splits into 9 tiles, ready to post</string>
-    <string name="camera_gif_name">GIF</string>
-    <string name="camera_gif_desc">Tap to capture a looping GIF</string>
 
     <!-- Work titles for works that have no camera (studio creations). -->
     <string name="work_kind_photo">Photo</string>
@@ -31,10 +22,17 @@
     <string name="error_name_empty">Give your camera a name</string>
     <string name="error_name_too_long">Name can be up to %1$d characters</string>
     <string name="error_prompt_too_long">Description can be up to %1$d characters</string>
-    <string name="error_camera_limit">You can create up to %1$d custom cameras</string>
     <string name="error_camera_locked">Unlock this camera first</string>
     <string name="error_camera_last_applied">Keep at least one camera on the dial</string>
     <string name="error_album_not_found">That album no longer exists</string>
+    <string name="error_workflow_invalid">This camera\'s recipe isn\'t valid</string>
+    <string name="error_unknown_tool">The assistant asked for something that isn\'t available</string>
+    <string name="error_bad_tool_args">The assistant sent a request that couldn\'t be understood</string>
+    <string name="error_asset_failed">Couldn\'t create the image material</string>
+    <string name="error_ai_consent_required">Enable online AI in Me to generate this photo.</string>
+    <string name="error_ai_not_configured">Online AI isn\'t configured for this build.</string>
+    <string name="error_ai_service_failed">The AI service is unavailable. Check your connection or model quota and try again.</string>
+    <string name="error_ai_response_invalid">The AI returned an unusable image result. Please try again.</string>
 
     <string name="action_back">Back</string>
     <string name="action_close">Close</string>
@@ -43,8 +41,6 @@
     <string name="label_video">Video</string>
     <string name="status_processing">Processing…</string>
     <string name="status_failed">Failed</string>
-    <string name="camera_add_name">New camera</string>
-    <string name="camera_add_desc">Make your own look</string>
     <string name="album_all">All</string>
     <string name="album_recent">Recent</string>
     <string name="time_now">now</string>

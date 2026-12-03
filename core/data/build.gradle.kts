@@ -4,6 +4,10 @@ plugins {
 
 android {
     namespace = "com.luma.core.data"
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -12,6 +16,8 @@ dependencies {
     api(project(":core:storage"))
     api(project(":core:media"))
     api(project(":core:image"))
+    api(project(":core:creation"))
     api(project(":core:common"))
     implementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.robolectric)
 }

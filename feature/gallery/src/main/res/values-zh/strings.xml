@@ -60,12 +60,4 @@
     <string name="album_save">保存</string>
     <string name="album_delete">删除相册</string>
 
-    <string name="create_camera_title">新建相机</string>
-    <string name="create_camera_base">基础相机</string>
-    <string name="create_camera_name">名称</string>
-    <string name="create_camera_name_hint">最多 %1$d 个字</string>
-    <string name="create_camera_desc">描述（可选）</string>
-    <string name="create_camera_desc_hint">一句话说明风格</string>
-    <string name="create_camera_action">创建</string>
-    <string name="create_camera_done">相机已创建</string>
 </resources>

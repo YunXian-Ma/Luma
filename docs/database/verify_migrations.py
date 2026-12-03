@@ -8,16 +8,23 @@
 5. Compares table columns of the migrated and the fresh database.
 6. Runs the moments query against captured, imported, and deleted-root fixtures.
 7. Runs the original-photo query against camera, picker, generated, video, and GIF fixtures.
+8. Checks the v6 camera_asset table (asset_kind CHECK, unique storage_path), v7-to-v8 AI reference assets,
+   v8-to-v9 AI display labels, and the v9-to-v10 data-driven catalog (labels_json, preview_ref covers,
+   renamed AI keys, five new AI template cameras),
+   resource-kind separation, and runs the real
+   deleteUnused SQL from CameraAssetDao.kt against processing/failed/completed references, fresh
+   and stale drafts, and a camera-attached asset.
 Run from the repository root: python docs/database/verify_migrations.py
 """
 import io
+import json
 import re
 import sqlite3
 import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 5
+CURRENT = 12
 
 
 def read(path):
@@ -69,6 +76,77 @@ fresh = sqlite3.connect(":memory:")
 fresh.executescript(read(f"{ROOT}/docs/database/schema.sql"))
 if fresh.execute("PRAGMA user_version").fetchone()[0] != CURRENT:
     fail(f"schema.sql must end at user_version {CURRENT}")
+camera_rows = {
+    row[1]: (row[0], row[2], row[3], row[4], row[5], row[6])
+    for row in fresh.execute(
+        "SELECT camera_profile_id, profile_key, profile_origin, camera_kind, config_json, is_enabled, is_unlocked "
+        "FROM camera_profile"
+    )
+}
+AI_KEYS = {
+    "ai-neon-city": (6, 1004, "AI 霓虹都市", "霓虹夜景与漫画光影风格人像"),
+    "ai-voxel-buddy": (8, 1006, "AI 方块合影", "和方块冒险伙伴来张自拍"),
+    "ai-action-figure": (12, 1007, "AI 盒装手办", "把你做成限量版收藏手办"),
+    "ai-meme-stickers": (13, 1008, "AI 表情包", "四连专属表情包，主角是你"),
+    "ai-renaissance-cat": (14, 1009, "AI 名画贵族", "抱着胖橘猫，入画十六世纪"),
+    "ai-wanted-poster": (15, 1010, "AI 悬赏通缉", "因偷光甜甜圈被全城通缉"),
+    "ai-claymation": (16, 1011, "AI 黏土小人", "被捏成定格动画里的黏土人"),
+    "ai-gif-dance": (17, 1012, "AI 魔性摇摆", "四帧魔性扭扭舞，循环到停不下来"),
+    "ai-gif-sneeze": (18, 1013, "AI 喷嚏火箭", "一个喷嚏把自己送上天"),
+    "ai-gif-bubblegum": (19, 1014, "AI 泡泡糖爆炸", "吹到最大，糊了一脸"),
+}
+STICKER_KEYS = {"sticker-summer-sky": 9, "sticker-sakura-city": 10, "sticker-tropical-island": 11}
+expected_camera_keys = {"native", "cutout", "nine-grid", "gif"} | set(AI_KEYS) | set(STICKER_KEYS)
+if set(camera_rows) != expected_camera_keys:
+    fail(f"fresh catalog profiles must be {sorted(expected_camera_keys)}, got {sorted(camera_rows)}")
+expected_profile_ids = {key: value[0] for key, value in AI_KEYS.items()} | STICKER_KEYS
+expected_ai_reference_ids = {key: value[1] for key, value in AI_KEYS.items()}
+expected_ai_labels = {key: (value[2], value[3]) for key, value in AI_KEYS.items()}
+for key, expected_id in expected_profile_ids.items():
+    profile_id, origin, kind, config_json, enabled, unlocked = camera_rows[key]
+    if (profile_id, origin, kind, enabled, unlocked) != (expected_id, 0, 2, 0, 0):
+        fail(f"{key} must be a locked, unapplied built-in AI camera with id {expected_id}")
+    try:
+        workflow = json.loads(config_json)["workflow"]
+    except (ValueError, KeyError, TypeError):
+        fail(f"{key} must contain a valid workflow config")
+    if key.startswith("ai-"):
+        if workflow.get("mode") != "AI_CREATIVE" or workflow.get("referenceImageAssetId") != expected_ai_reference_ids[key]:
+            fail(f"{key} must use its AI reference image from the resource pack")
+        if workflow.get("generationPrompt") not in (None, ""):
+            fail(f"{key} prompt must come from the resource pack, not a duplicated camera config")
+    else:
+        if workflow.get("mode") != "LOCAL_STICKER":
+            fail(f"{key} must use a LOCAL_STICKER workflow")
+        background_ids = [
+            node["assetId"] for node in workflow.get("nodes", [])
+            if node.get("type") == "asset" and node.get("id") == "background"
+        ]
+        if background_ids != [{"sticker-summer-sky": 1001, "sticker-sakura-city": 1002, "sticker-tropical-island": 1003}[key]]:
+            fail(f"{key} must reference its bundled background asset")
+new_assets = fresh.execute(
+    "SELECT camera_asset_id, camera_profile_id, asset_kind, storage_path, width, height, adapter_key "
+    "FROM camera_asset ORDER BY camera_asset_id"
+).fetchall()
+expected_assets = [
+    (1001, 9, 0, "assets/sticker_background_summer_sky.jpg", 2160, 4680, "resource_pack"),
+    (1002, 10, 0, "assets/sticker_background_sakura_city.jpg", 2160, 4320, "resource_pack"),
+    (1003, 11, 0, "assets/sticker_background_tropical_island.jpg", 2160, 3845, "resource_pack"),
+    (1004, 6, 3, "assets/ai_reference_neon_city.png", 1664, 2496, "resource_pack"),
+    (1006, 8, 3, "assets/ai_reference_voxel_world.png", 1664, 2496, "resource_pack"),
+    (1007, 12, 3, "assets/ai_reference_action_figure.png", 1024, 1536, "resource_pack"),
+    (1008, 13, 3, "assets/ai_reference_meme_stickers.png", 1024, 1536, "resource_pack"),
+    (1009, 14, 3, "assets/ai_reference_renaissance_cat.png", 1024, 1536, "resource_pack"),
+    (1010, 15, 3, "assets/ai_reference_wanted_poster.png", 1024, 1536, "resource_pack"),
+    (1011, 16, 3, "assets/ai_reference_claymation.png", 1024, 1536, "resource_pack"),
+    (1012, 17, 3, "assets/ai_reference_gif_dance.png", 1024, 1024, "resource_pack"),
+    (1013, 18, 3, "assets/ai_reference_gif_sneeze.png", 1024, 1024, "resource_pack"),
+    (1014, 19, 3, "assets/ai_reference_gif_bubblegum.png", 1024, 1024, "resource_pack"),
+]
+if new_assets != expected_assets:
+    fail(f"fresh catalog camera_asset rows must match the typed resource pack: {new_assets}")
+if fresh.execute("SELECT COUNT(*) FROM camera_profile WHERE profile_origin = 1").fetchone()[0] != 0:
+    fail("fresh catalog must contain built-in cameras only")
 if fresh.execute("SELECT COUNT(*) FROM album").fetchone()[0] != 0:
     fail("a fresh database must not seed any album")
 if "style_key" in columns(fresh)["camera_profile"]:
@@ -157,7 +235,109 @@ old.execute(
     "VALUES ('custom-a', 1, 1, 'A', 1, 110)"
 )
 old.commit()
+migrate(old, 6)
+custom_a_id = old.execute("SELECT camera_profile_id FROM camera_profile WHERE profile_key = 'custom-a'").fetchone()[0]
+old.execute(
+    "INSERT INTO camera_asset (camera_asset_id, camera_profile_id, asset_kind, storage_path, width, height, description, adapter_key) "
+    "VALUES (900, ?, 0, 'assets/custom-a.png', 16, 16, 'old user asset', 'legacy')",
+    (custom_a_id,),
+)
+old.execute(
+    "INSERT INTO creative_work (creative_work_id, work_kind, status, camera_profile_id, created_at, photo_set_id) "
+    "VALUES (8, 1, 2, ?, 3000, 10)",
+    (custom_a_id,),
+)
+old.commit()
+old_media_count = old.execute("SELECT COUNT(*) FROM media_asset").fetchone()[0]
+old_set_count = old.execute("SELECT COUNT(*) FROM photo_set").fetchone()[0]
+migrate(old, 7)
+legacy_ai_works = [
+    (9, 6, 1, "AI 夏日卡通", "legacy summer prompt"),
+    (10, 7, 3, "AI 樱花城市", "legacy sakura prompt"),
+]
+for work_id, profile_id, status, name, prompt in legacy_ai_works:
+    snapshot = json.dumps({
+        "workflow": {
+            "version": 1,
+            "nodes": [],
+            "output": "",
+            "mode": "AI_CREATIVE",
+            "generationPrompt": prompt,
+        }
+    })
+    old.execute(
+        "INSERT INTO creative_work (creative_work_id, work_kind, status, camera_profile_id, "
+        "camera_name_snapshot, camera_config_snapshot_json, created_at, photo_set_id) "
+        "VALUES (?, 1, ?, ?, ?, ?, 4000, 10)",
+        (work_id, status, profile_id, name, snapshot),
+    )
+old.commit()
 migrate(old, CURRENT)
+if old.execute("SELECT COUNT(*) FROM camera_profile WHERE profile_origin = 1").fetchone()[0] != 0:
+    fail("v6-to-v7 must delete unshipped user-created cameras")
+if old.execute("SELECT COUNT(*) FROM camera_asset WHERE camera_asset_id = 900").fetchone()[0] != 0:
+    fail("v6-to-v7 must delete assets attached to unshipped user-created cameras")
+if old.execute("SELECT camera_profile_id FROM creative_work WHERE creative_work_id = 8").fetchone()[0] is not None:
+    fail("v6-to-v7 must unlink custom camera references from preserved work history")
+if old.execute("SELECT status FROM creative_work WHERE creative_work_id = 8").fetchone()[0] != 2:
+    fail("v6-to-v7 must preserve completed work history")
+if old.execute("SELECT COUNT(*) FROM media_asset").fetchone()[0] != old_media_count:
+    fail("v6-to-v7 must preserve all existing media")
+if old.execute("SELECT COUNT(*) FROM photo_set").fetchone()[0] != old_set_count:
+    fail("v6-to-v7 must preserve all existing photo sets")
+
+for work_id, reference_id, status in ((9, 1004, 1), (10, 1005, 3)):
+    row = old.execute(
+        "SELECT status, camera_config_snapshot_json FROM creative_work WHERE creative_work_id = ?", (work_id,)
+    ).fetchone()
+    if row[0] != status:
+        fail(f"v7-to-v8 must preserve the status of AI work {work_id}")
+    snapshot = row[1]
+    workflow = json.loads(snapshot)["workflow"]
+    if workflow.get("referenceImageAssetId") != reference_id:
+        fail(f"v7-to-v8 must migrate AI work {work_id} to reference asset {reference_id}")
+    if workflow.get("generationPrompt") not in (None, ""):
+        fail(f"v7-to-v8 must remove the inline prompt from AI work {work_id}")
+
+for conn, label in ((fresh, "fresh"), (old, "migrated")):
+    states = {
+        row[0]: (row[1], row[2])
+        for row in conn.execute("SELECT profile_key, is_enabled, is_unlocked FROM camera_profile")
+    }
+    for key, expected_label in expected_ai_labels.items():
+        actual_label = conn.execute(
+            "SELECT name, description FROM camera_profile WHERE profile_key = ?", (key,)
+        ).fetchone()
+        if actual_label != expected_label:
+            fail(f"{label} {key} must use its reference-matched display label: {actual_label}")
+    for key, cover, labels_json in conn.execute("SELECT profile_key, preview_ref, labels_json FROM camera_profile"):
+        labels = json.loads(labels_json)
+        if not labels.get("zh", {}).get("name") or not labels.get("en", {}).get("name"):
+            fail(f"{label} {key} must carry zh and en labels in labels_json")
+        expected_cover = f"file:///android_asset/camera-covers/{key}.jpg"
+        if cover != expected_cover:
+            fail(f"{label} {key} must point preview_ref at its pack cover, got {cover}")
+    for key in ("native", "cutout", "nine-grid", "gif"):
+        if states.get(key) != (1, 1):
+            fail(f"{label} catalog must preserve the existing {key} enabled/unlocked state")
+    for key in expected_profile_ids:
+        if states.get(key) != (0, 0):
+            fail(f"{label} catalog must seed {key} locked and unapplied")
+    assets = conn.execute(
+        "SELECT camera_asset_id, camera_profile_id, asset_kind, storage_path, width, height, adapter_key "
+        "FROM camera_asset ORDER BY camera_asset_id"
+    ).fetchall()
+    if assets != expected_assets:
+        fail(f"{label} catalog must contain the typed resource-pack assets: {assets}")
+    for key, reference_id in expected_ai_reference_ids.items():
+        config_json = conn.execute(
+            "SELECT config_json FROM camera_profile WHERE profile_key = ?", (key,)
+        ).fetchone()[0]
+        workflow = json.loads(config_json)["workflow"]
+        if workflow.get("mode") != "AI_CREATIVE" or workflow.get("referenceImageAssetId") != reference_id:
+            fail(f"{label} {key} must point to AI reference asset {reference_id}")
+        if workflow.get("generationPrompt") not in (None, ""):
+            fail(f"{label} {key} must load its prompt from the resource pack")
 
 if one("SELECT COUNT(*) FROM album WHERE album_origin = 0") != 0:
     fail("official albums must be removed")
@@ -198,8 +378,6 @@ for join, where, args in shapes:
 if columns(old) != columns(fresh):
     fail(f"column mismatch:\nmigrated={columns(old)}\nfresh={columns(fresh)}")
 
-if one("SELECT COUNT(*) FROM camera_profile WHERE is_unlocked = 1") != one("SELECT COUNT(*) FROM camera_profile"):
-    fail("every camera must stay unlocked after the v5 step")
 for conn in (old, fresh):
     index = [r[2] for r in conn.execute("PRAGMA index_info(idx_camera_profile_display)")]
     if index != ["is_enabled", "sort_order", "camera_profile_id"]:
@@ -221,10 +399,6 @@ if not camera_cols or not enabled_query or not all_query:
 fresh.execute("UPDATE camera_profile SET is_unlocked = 0 WHERE profile_key = 'gif'")
 fresh.execute("UPDATE camera_profile SET is_enabled = 0 WHERE profile_key = 'cutout'")
 fresh.execute("UPDATE camera_profile SET sort_order = 5 WHERE profile_key = 'nine-grid'")
-fresh.execute(
-    "INSERT INTO camera_profile (profile_key, profile_origin, camera_kind, name, base_camera_profile_id, sort_order) "
-    "VALUES ('custom-b', 1, 1, 'B', 1, 25)"
-)
 
 
 def camera_keys(template):
@@ -232,10 +406,16 @@ def camera_keys(template):
     return [r[1] for r in fresh.execute(sql).fetchall()]
 
 
-if camera_keys(enabled_query.group(1)) != ["nine-grid", "native", "custom-b"]:
+if camera_keys(enabled_query.group(1)) != ["nine-grid", "native"]:
     fail("the dial must list unlocked, applied cameras in the shared sort_order")
-if camera_keys(all_query.group(1)) != ["nine-grid", "native", "cutout", "custom-b", "gif"]:
-    fail("the manager must list every camera in the shared sort_order")
+if camera_keys(all_query.group(1)) != [
+    "nine-grid", "native", "cutout", "gif",
+    "ai-neon-city", "ai-voxel-buddy",
+    "sticker-summer-sky", "sticker-sakura-city", "sticker-tropical-island",
+    "ai-action-figure", "ai-meme-stickers", "ai-renaissance-cat", "ai-wanted-poster", "ai-claymation",
+    "ai-gif-dance", "ai-gif-sneeze", "ai-gif-bubblegum",
+]:
+    fail("the manager must list every built-in camera in the shared sort_order")
 
 fresh.executescript("""
 INSERT INTO media_asset (media_asset_id, media_kind, origin_kind, storage_path, thumbnail_path, mime_type, captured_at, created_at) VALUES
@@ -276,5 +456,69 @@ original_photos = [(row[0], row[13], row[14]) for row in fresh.execute(asset_sql
 expected_originals = [(2, 2, 400), (1, 1, 100)]
 if original_photos != expected_originals:
     fail(f"original-photo query returned unexpected roots: {original_photos}")
+
+# v6: camera_asset table (generated assets), its CHECK/unique constraints, and the orphan-safe
+# deleteUnused cleanup query from CameraAssetDao.kt.
+if "camera_asset" not in columns(fresh):
+    fail("schema.sql must create camera_asset for v6")
+try:
+    fresh.execute(
+        "INSERT INTO camera_asset (asset_kind, storage_path, width, height, description, adapter_key) "
+        "VALUES (9, 'assets/bad.png', 10, 10, 'd', 'mock')"
+    )
+    fail("asset_kind must only accept 0, 1, 2 or 3")
+except sqlite3.IntegrityError:
+    pass
+fresh.execute(
+    "INSERT INTO camera_asset (asset_kind, storage_path, width, height, description, adapter_key) "
+    "VALUES (3, 'assets/reference.png', 10, 10, 'AI reference image', 'bundled')"
+)
+fresh.execute(
+    "INSERT INTO camera_asset (asset_kind, storage_path, width, height, description, adapter_key) "
+    "VALUES (0, 'assets/dup.png', 10, 10, 'd', 'mock')"
+)
+try:
+    fresh.execute(
+        "INSERT INTO camera_asset (asset_kind, storage_path, width, height, description, adapter_key) "
+        "VALUES (1, 'assets/dup.png', 20, 20, 'd2', 'mock')"
+    )
+    fail("camera_asset.storage_path must be unique")
+except sqlite3.IntegrityError:
+    pass
+fresh.execute("DELETE FROM camera_asset")
+fresh.commit()
+
+camera_asset_dao = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/dao/CameraAssetDao.kt")
+delete_unused_query = re.search(r'fun deleteUnused\(cutoffMs: Long\): List<String> = db\.write.*?"""(.*?)"""', camera_asset_dao, re.S)
+if not delete_unused_query:
+    fail("cannot find the deleteUnused query in CameraAssetDao.kt")
+
+NOW = 100_000_000
+DAY_MS = 86_400_000
+STALE = NOW - 2 * DAY_MS
+fresh.executescript(f"""
+INSERT INTO creative_work (creative_work_id, work_kind, status, camera_config_snapshot_json, created_at) VALUES
+  (100, 1, 1, '{{"assetId":1}}', {NOW}),
+  (101, 1, 2, '{{"assetId":2}}', {NOW});
+INSERT INTO camera_asset (camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key, created_at) VALUES
+  (1, NULL, 'draft-a', 0, 'assets/kept-processing.png', 10, 10, 'd', 'mock', {STALE}),
+  (2, NULL, 'draft-b', 0, 'assets/deleted-completed-ref.png', 10, 10, 'd', 'mock', {STALE}),
+  (3, NULL, 'draft-c', 0, 'assets/kept-new-draft.png', 10, 10, 'd', 'mock', {NOW}),
+  (4, NULL, 'draft-d', 0, 'assets/deleted-stale-draft.png', 10, 10, 'd', 'mock', {STALE}),
+  (5, 1, NULL, 0, 'assets/kept-on-camera.png', 10, 10, 'd', 'mock', {STALE});
+""")
+fresh.commit()
+cutoff = NOW - DAY_MS
+deleted = sorted(r[0] for r in fresh.execute(delete_unused_query.group(1), (cutoff,)).fetchall())
+expected_deleted = sorted(["assets/deleted-completed-ref.png", "assets/deleted-stale-draft.png"])
+if deleted != expected_deleted:
+    fail(f"deleteUnused must remove only assets not referenced by a processing/failed work: {deleted}")
+remaining = sorted(r[0] for r in fresh.execute("SELECT storage_path FROM camera_asset").fetchall())
+expected_remaining = sorted(["assets/kept-processing.png", "assets/kept-new-draft.png", "assets/kept-on-camera.png"])
+if remaining != expected_remaining:
+    fail(f"deleteUnused left unexpected rows: {remaining}")
+fresh.execute("DELETE FROM camera_asset")
+fresh.execute("DELETE FROM creative_work WHERE creative_work_id IN (100, 101)")
+fresh.commit()
 
 print(f"OK: schema v{CURRENT} and migrations agree")

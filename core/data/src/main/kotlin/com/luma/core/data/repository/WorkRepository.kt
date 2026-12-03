@@ -24,6 +24,7 @@ import com.luma.core.model.photoset.PhotoSetItem
 import com.luma.core.model.photoset.PhotoSetItems
 import com.luma.core.model.work.CutoutParams
 import com.luma.core.model.work.GalleryBadge
+import com.luma.core.model.work.StudioStats
 import com.luma.core.model.work.GifParams
 import com.luma.core.model.work.NewWork
 import com.luma.core.model.work.SplitParams
@@ -33,6 +34,7 @@ import com.luma.core.model.work.WorkWithAssets
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.MediaExporter
 import com.luma.core.storage.StoreDir
+import com.luma.core.workflow.parseWorkflow
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +53,8 @@ class WorkRepository(
 ) {
     fun observe(id: Long): Flow<WorkWithAssets?> = dao.observe(id)
     fun observeBadge(): Flow<GalleryBadge> = dao.observeBadge()
+
+    fun observeStudioStats(): Flow<StudioStats> = dao.observeStudioStats()
     suspend fun get(id: Long): WorkWithAssets? = dao.get(id)
     suspend fun markViewed(id: Long) = dao.markViewed(id)
 
@@ -121,6 +125,8 @@ class WorkRepository(
             val params = GifParams(listOf(source.id), fps = 10, maxSide = 480, loop = true)
             enqueue(WorkKind.GIF, setId, camera, LumaJson.encodeToString(GifParams.serializer(), params), listOf(source.id))
         }
+        parseWorkflow(camera.configJson) != null ->
+            enqueue(WorkKind.AI_STILL, setId, camera, LumaJson.encodeToString(CutoutParams.serializer(), CutoutParams(source.id)), listOf(source.id))
         camera.key == BuiltInCameraKey.CUTOUT ->
             enqueue(WorkKind.AI_STILL, setId, camera, LumaJson.encodeToString(CutoutParams.serializer(), CutoutParams(source.id)), listOf(source.id))
         camera.kind == CameraKind.EFFECT -> enqueue(WorkKind.CAMERA_PHOTO, setId, camera, "{}", listOf(source.id))
