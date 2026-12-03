@@ -260,44 +260,41 @@ private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording:
                 .clip(LumaShapes.Circle)
                 .background(lerp(LumaColors.CamItemBg, LumaColors.ActiveRingGlass, t))
                 .border(1.dp, lerp(LumaColors.CamBorder, Color.White.copy(alpha = 0.54f), t), LumaShapes.Circle),
+            contentAlignment = Alignment.Center,
         ) {
-            CameraCover(camera, Modifier.size(outer).alpha(1f - t), iconRotation)
+            // The cover stays the same when a camera becomes active; it only settles inside the shutter ring.
+            // It counter-turns the arc tilt and follows the phone's orientation so the artwork stays upright.
+            CameraCover(
+                camera,
+                Modifier.size(lerp(LumaDims.ArcItem, LumaDims.ArcActiveCore, t))
+                    .clip(LumaShapes.Circle)
+                    .graphicsLayer { rotationZ = iconRotation - d * STEP_DEG },
+                glyphBadge = false,
+            )
         }
-        if (t > 0.01f) ShutterFace(camera, recording = recording, iconRotation = iconRotation, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
+        if (t > 0.01f) ShutterFace(recording = recording, modifier = Modifier.size(LumaDims.ArcActiveOuter).alpha(t))
     }
 }
 
-/** White core, bezel ring and recording dot drawn over the active (centre) dial item. */
+/** Bezel ring and recording dot drawn around the active (centre) dial cover. */
 @Composable
-private fun ShutterFace(camera: CameraProfile, recording: Boolean, iconRotation: Float, modifier: Modifier) {
+private fun ShutterFace(recording: Boolean, modifier: Modifier) {
     val pulse by rememberInfiniteTransition(label = "recPulse")
         .animateFloat(1f, 0.35f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "recPulseAlpha")
     Box(modifier) {
         Canvas(Modifier.size(LumaDims.ArcActiveOuter)) {
             val c = center
-            val coreD = LumaDims.ArcActiveCore.toPx()
-            val coreR = coreD / 2
+            val coreR = LumaDims.ArcActiveCore.toPx() / 2
             val ringOuterR = LumaDims.ArcActiveRing.toPx() / 2
             val ringW = 5.dp.toPx()
-            drawCircle(Color.Black.copy(alpha = 0.14f), coreR + 1.dp.toPx(), c + Offset(0f, 1.dp.toPx()))
-            // CSS: radial-gradient(circle at 34% 28%, #fff 0, #fff 66%, #e7e9ec 100%)
-            val coreBrush = Brush.radialGradient(
-                colorStops = arrayOf(0f to Color.White, 0.66f to Color.White, 1f to LumaColors.ShutterBottom),
-                center = c + Offset(-0.16f * coreD, -0.22f * coreD),
-                radius = 0.976f * coreD,
+            // A soft inner shade lifts the cover off the ring like a lens element.
+            drawCircle(
+                Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.22f)), center = c, radius = coreR),
+                coreR, c,
             )
-            drawCircle(coreBrush, coreR, c)
             drawCircle(Color.Black.copy(alpha = 0.58f), ringOuterR + 1.dp.toPx(), c, style = Stroke(2.dp.toPx()))
             val ringColor = if (recording) LumaColors.RecordRed.copy(alpha = pulse) else Color(0xEBEFF2F6)
             drawCircle(ringColor, ringOuterR - ringW / 2, c, style = Stroke(ringW))
-        }
-        if (!recording) {
-            Image(
-                painterResource(camera.iconRes()),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(camera.coverColors().deep),
-                modifier = Modifier.align(Alignment.Center).size(30.dp).graphicsLayer { rotationZ = iconRotation },
-            )
         }
         if (recording) {
             Box(

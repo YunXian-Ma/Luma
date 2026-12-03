@@ -50,7 +50,12 @@ abstract class PackageCameraResourcePacksTask : DefaultTask() {
             val cover = File(cameraDirectory, "cover.jpg")
             if (cover.isFile) cover.copyTo(File(coverDirectory, "${cameraDirectory.name}.jpg"))
             val files = cameraDirectory.listFiles().orEmpty().filter { it.name != "cover.jpg" }.sortedBy(File::getName)
-            check(files.isNotEmpty() && files.all(File::isFile))
+            // Capture modes built into the app (native, cutout, ...) only ship a cover, no downloadable pack.
+            if (files.isEmpty()) {
+                check(cover.isFile) { "${cameraDirectory.name} has neither a pack nor a cover" }
+                return@forEach
+            }
+            check(files.all(File::isFile))
             check(files.none { it.name == "manifest.json" })
             ZipOutputStream(BufferedOutputStream(File(archiveDirectory, "${cameraDirectory.name}.zip").outputStream())).use { zip ->
                 files.forEach { file ->

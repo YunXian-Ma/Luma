@@ -9,6 +9,7 @@ change**: add a directory here and its database rows.
 | - | - |
 | AI template camera | `reference.png` (the template image), `prompt.md` (scene prompt), `cover.jpg` |
 | Sticker camera | `background.jpg`, `cover.jpg` |
+| Built-in capture mode (native, cutout, nine-grid, gif) | `cover.jpg` only; no ZIP is built |
 
 - `cover.jpg` (about 360 px wide) is published separately as `camera-covers/<key>.jpg` so the catalog can show
   it before the pack is downloaded. All other files are zipped into `camera-packs/<key>.zip`.

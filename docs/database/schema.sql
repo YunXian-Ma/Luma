@@ -301,19 +301,19 @@ INSERT INTO camera_profile (
 ) VALUES
   (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL, NULL,
    '{}',
-   NULL, 10, 1, 1,
+   'file:///android_asset/camera-covers/native.jpg', 10, 1, 1,
    '{"zh":{"name":"原生","description":"拍下原汁原味的照片"},"en":{"name":"Photo","description":"Just the shot, as it is"}}'),
   (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL,
    '{"preset":"cutout"}',
-   NULL, 20, 1, 1,
+   'file:///android_asset/camera-covers/cutout.jpg', 20, 1, 1,
    '{"zh":{"name":"抠图","description":"抠出人像，透明背景"},"en":{"name":"Cutout","description":"Lifts you out on a clear background"}}'),
   (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL,
    '{"rows":3,"columns":3}',
-   NULL, 30, 1, 1,
+   'file:///android_asset/camera-covers/nine-grid.jpg', 30, 1, 1,
    '{"zh":{"name":"九宫格","description":"切成九张，直接发布"},"en":{"name":"Grid","description":"Splits into 9 tiles, ready to post"}}'),
   (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL,
    '{"format":"image/gif","loop":true}',
-   NULL, 40, 1, 1,
+   'file:///android_asset/camera-covers/gif.jpg', 40, 1, 1,
    '{"zh":{"name":"GIF","description":"点一下，录成循环动图"},"en":{"name":"GIF","description":"Tap to capture a looping GIF"}}'),
   (6, 'ai-neon-city', 0, 2, 'AI 霓虹都市', '霓虹夜景与漫画光影风格人像', NULL, NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1004}}',
@@ -385,6 +385,6 @@ INSERT INTO camera_asset (
   (1013, 18, NULL, 3, 'assets/ai_reference_gif_sneeze.png', 1024, 1024, 'AI sprite sheet: 3x3 sneeze rocket frames', 'resource_pack'),
   (1014, 19, NULL, 3, 'assets/ai_reference_gif_bubblegum.png', 1024, 1024, 'AI sprite sheet: 3x3 bubble gum pop frames', 'resource_pack');
 
-PRAGMA user_version = 11;
+PRAGMA user_version = 12;
 
 COMMIT;

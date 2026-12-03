@@ -36,6 +36,7 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
         val h = photo.height
         val shortSide = min(w, h)
         val layers = mutableMapOf(PHOTO to photo)
+        val nodesById = workflow.nodes.associateBy { it.id }
         var firstSubjectBounds: RectF? = null
 
         for (node in workflow.nodes) {
@@ -55,6 +56,7 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
                     top = layers.getValue(node.inputs[1]),
                     node = node,
                     subjectBounds = firstSubjectBounds,
+                    topIsSubject = nodesById[node.inputs[1]] is SubjectNode,
                 )
 
                 is GradeNode -> EffectRenderer.apply(layers.getValue(node.inputs[0]), node.effect)
@@ -175,10 +177,9 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
      * [BlendNode.rotationDeg], then moves that center onto the resolved anchor point before
      * drawing it onto a copy of [base] with [BlendNode.mode] and [BlendNode.opacity].
      */
-    private fun renderBlend(base: Bitmap, top: Bitmap, node: BlendNode, subjectBounds: RectF?): Bitmap {
+    private fun renderBlend(base: Bitmap, top: Bitmap, node: BlendNode, subjectBounds: RectF?, topIsSubject: Boolean): Bitmap {
         val w = base.width
         val h = base.height
-        val result = base.copy(Bitmap.Config.ARGB_8888, true)
         val anchorRect = if (node.placement == Placement.SUBJECT) {
             subjectBounds ?: RectF(0f, 0f, w.toFloat(), h.toFloat())
         } else {
@@ -193,6 +194,15 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
             postRotate(node.rotationDeg)
             postTranslate(anchorX, anchorY)
         }
+        if (topIsSubject && node.harmonize && node.mode == BlendMode.NORMAL) {
+            val placed = if (matrix.isIdentity) {
+                top
+            } else {
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).drawBitmap(top, matrix, Paint(Paint.FILTER_BITMAP_FLAG)) }
+            }
+            return NaturalComposite.composite(base, placed, node.opacity).also { if (placed !== top) placed.recycle() }
+        }
+        val result = base.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(result)
         if (node.mode == BlendMode.MULTIPLY) {
             val neutralTop = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }

@@ -54,7 +54,7 @@ class StickerBackgroundResourcesTest {
         val packs = context.assets.list("camera-packs").orEmpty().map { it.removeSuffix(".zip") }.toSet()
         val covers = context.assets.list("camera-covers").orEmpty().map { it.removeSuffix(".jpg") }.toSet()
 
-        assertEquals(packs, covers)
+        assertTrue(covers.containsAll(packs + setOf("native", "cutout", "nine-grid", "gif")))
     }
 
     @Test

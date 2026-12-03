@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 11L
+    const val CURRENT_VERSION = 12L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -395,6 +395,11 @@ internal object Migrations {
                  (1012, 17, NULL, 3, 'assets/ai_reference_gif_dance.png', 1024, 1024, 'AI sprite sheet: 2x2 wiggle dance frames', 'resource_pack'),
                  (1013, 18, NULL, 3, 'assets/ai_reference_gif_sneeze.png', 1024, 1024, 'AI sprite sheet: 3x3 sneeze rocket frames', 'resource_pack'),
                  (1014, 19, NULL, 3, 'assets/ai_reference_gif_bubblegum.png', 1024, 1024, 'AI sprite sheet: 3x3 bubble gum pop frames', 'resource_pack')""",
+        ),
+        // v11 -> v12: the four built-in capture modes get cover art like every resource-pack camera.
+        11L to listOf(
+            """UPDATE camera_profile SET preview_ref = 'file:///android_asset/camera-covers/' || profile_key || '.jpg'
+               WHERE profile_key IN ('native', 'cutout', 'nine-grid', 'gif')""",
         ),
     )
 }

@@ -97,6 +97,11 @@ data class BlendNode(
     val scale: Float = 1f,
     /** -180..180 */
     val rotationDeg: Float = 0f,
+    /**
+     * NORMAL blends of a subject cutout over a background get natural edges: feathered and decontaminated
+     * matte, colour match, light wrap and a soft ground shadow.
+     */
+    val harmonize: Boolean = true,
 ) : WorkflowNode
 
 /** Applies color grading, sharing its parameters with the existing [EffectConfig]. */

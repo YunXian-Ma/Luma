@@ -24,7 +24,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 11
+CURRENT = 12
 
 
 def read(path):
@@ -314,7 +314,7 @@ for conn, label in ((fresh, "fresh"), (old, "migrated")):
         labels = json.loads(labels_json)
         if not labels.get("zh", {}).get("name") or not labels.get("en", {}).get("name"):
             fail(f"{label} {key} must carry zh and en labels in labels_json")
-        expected_cover = None if key in ("native", "cutout", "nine-grid", "gif") else f"file:///android_asset/camera-covers/{key}.jpg"
+        expected_cover = f"file:///android_asset/camera-covers/{key}.jpg"
         if cover != expected_cover:
             fail(f"{label} {key} must point preview_ref at its pack cover, got {cover}")
     for key in ("native", "cutout", "nine-grid", "gif"):
