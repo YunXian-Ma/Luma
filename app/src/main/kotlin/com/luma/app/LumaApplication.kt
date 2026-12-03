@@ -124,7 +124,8 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
             prompts = prompts,
             imageEncoder = encoder,
             assetImages = encoder,
-            aiReferencePrompts = referencePrompts,
+            scenePrompts = referencePrompts,
+            faceLocator = subjectSegmenter,
             subjectSegmenter = subjectSegmenter,
         )
         val workflowEngine = WorkflowEngine(subjectSegmenter, assets)
@@ -142,6 +143,8 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
             runCatching { store.clearTemp() }
             runCatching { works.recoverInterrupted() }
             runCatching { assets.cleanUnused() }
+            // Bundled packs change with the app; re-install unlocked ones so new templates and prompts apply.
+            runCatching { cameraResourcePackInstaller.refreshInstalled(cameraDao.unlockedPackKeys()) }
             runCatching { media.cleanOrphanFiles(assetDao.knownPaths()) }
         }
     }

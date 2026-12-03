@@ -68,7 +68,7 @@ CREATE TABLE camera_profile (
   prompt TEXT CHECK (prompt IS NULL OR length(prompt) <= 120),
   -- Variable effect configuration; stored as JSON text and validated by the application.
   config_json TEXT NOT NULL DEFAULT '{}',
-  -- Optional app resource key or app-private relative path for the preview cover.
+  -- Cover image URI shown before and after unlock (an APK asset today, a download URL later); null = gradient glyph.
   preview_ref TEXT,
   -- Display ordering within the shared camera catalog.
   sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
@@ -80,6 +80,8 @@ CREATE TABLE camera_profile (
   updated_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
   -- Unlock flag: 0=locked behind the unlock flow; 1=unlocked.
   is_unlocked INTEGER NOT NULL DEFAULT 1 CHECK (is_unlocked IN (0, 1)),
+  -- Display labels by language: {"zh":{"name":"…","description":"…"},"en":{…}}; the UI falls back to name/description.
+  labels_json TEXT NOT NULL DEFAULT '{}',
   -- Legacy custom profiles retain the built-in profile they were based on.
   CHECK (
     (profile_origin = 0 AND base_camera_profile_id IS NULL)
@@ -291,33 +293,72 @@ BEGIN
    WHERE creative_work_id = NEW.creative_work_id;
 END;
 
--- Built-in profiles: native, cutout, nine-grid, GIF, resource-pack AI, and local sticker cameras.
+-- Built-in profiles. Code implements the four capture modes; every other camera is data: a row here
+-- (labels_json for names, preview_ref for the cover) plus its resource pack and camera_asset rows.
 INSERT INTO camera_profile (
   camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
-  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked
+  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked, labels_json
 ) VALUES
-  (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL, NULL, '{}', NULL, 10, 1, 1),
-  (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL, '{"preset":"cutout"}', NULL, 20, 1, 1),
-  (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL, '{"rows":3,"columns":3}', NULL, 30, 1, 1),
-  (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL, '{"format":"image/gif","loop":true}', NULL, 40, 1, 1),
-  (6, 'ai-summer-cartoon', 0, 2, 'AI 霓虹都市', '霓虹夜景与漫画光影风格人像', NULL, NULL,
+  (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL, NULL,
+   '{}',
+   NULL, 10, 1, 1,
+   '{"zh":{"name":"原生","description":"拍下原汁原味的照片"},"en":{"name":"Photo","description":"Just the shot, as it is"}}'),
+  (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL, NULL,
+   '{"preset":"cutout"}',
+   NULL, 20, 1, 1,
+   '{"zh":{"name":"抠图","description":"抠出人像，透明背景"},"en":{"name":"Cutout","description":"Lifts you out on a clear background"}}'),
+  (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL, NULL,
+   '{"rows":3,"columns":3}',
+   NULL, 30, 1, 1,
+   '{"zh":{"name":"九宫格","description":"切成九张，直接发布"},"en":{"name":"Grid","description":"Splits into 9 tiles, ready to post"}}'),
+  (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL, NULL,
+   '{"format":"image/gif","loop":true}',
+   NULL, 40, 1, 1,
+   '{"zh":{"name":"GIF","description":"点一下，录成循环动图"},"en":{"name":"GIF","description":"Tap to capture a looping GIF"}}'),
+  (6, 'ai-neon-city', 0, 2, 'AI 霓虹都市', '霓虹夜景与漫画光影风格人像', NULL, NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1004}}',
-   NULL, 50, 0, 0),
-  (7, 'ai-sakura-city', 0, 2, 'AI 暗黑幻想', '暗黑奇幻造型与蓝紫色光影人像', NULL, NULL,
+   'file:///android_asset/camera-covers/ai-neon-city.jpg', 50, 0, 0,
+   '{"zh":{"name":"AI 霓虹都市","description":"霓虹夜景与漫画光影风格人像"},"en":{"name":"AI Neon City","description":"Neon-lit city portrait with bold comic shading"}}'),
+  (7, 'ai-dark-fantasy', 0, 2, 'AI 暗黑幻想', '暗黑奇幻造型与蓝紫色光影人像', NULL, NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1005}}',
-   NULL, 60, 0, 0),
-  (8, 'ai-tropical-island', 0, 2, 'AI 方块世界', '方块世界构图的趣味人像', NULL, NULL,
+   'file:///android_asset/camera-covers/ai-dark-fantasy.jpg', 60, 0, 0,
+   '{"zh":{"name":"AI 暗黑幻想","description":"暗黑奇幻造型与蓝紫色光影人像"},"en":{"name":"AI Dark Fantasy","description":"Dark fantasy portrait with dramatic blue-violet light"}}'),
+  (8, 'ai-voxel-buddy', 0, 2, 'AI 方块合影', '和方块冒险伙伴来张自拍', NULL, NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1006}}',
-   NULL, 70, 0, 0),
+   'file:///android_asset/camera-covers/ai-voxel-buddy.jpg', 70, 0, 0,
+   '{"zh":{"name":"AI 方块合影","description":"和方块冒险伙伴来张自拍"},"en":{"name":"AI Voxel Selfie","description":"A selfie with your blocky adventure buddy"}}'),
   (9, 'sticker-summer-sky', 0, 2, '夏日天空贴图', '本机抠出人像并合成夏日天空背景', NULL, NULL,
    '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1001,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
-   NULL, 80, 0, 0),
+   'file:///android_asset/camera-covers/sticker-summer-sky.jpg', 80, 0, 0,
+   '{"zh":{"name":"夏日晴空贴图","description":"本地抠图合成夏日晴空背景"},"en":{"name":"Summer Sky","description":"A summer backdrop, composed on-device"}}'),
   (10, 'sticker-sakura-city', 0, 2, '樱花城市贴图', '本机抠出人像并合成樱花城市背景', NULL, NULL,
    '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1002,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
-   NULL, 90, 0, 0),
+   'file:///android_asset/camera-covers/sticker-sakura-city.jpg', 90, 0, 0,
+   '{"zh":{"name":"樱花都市贴图","description":"本地抠图合成春日城市背景"},"en":{"name":"Sakura City","description":"A spring city backdrop, composed on-device"}}'),
   (11, 'sticker-tropical-island', 0, 2, '热带海岛贴图', '本机抠出人像并合成海岛背景', NULL, NULL,
    '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1003,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
-   NULL, 100, 0, 0);
+   'file:///android_asset/camera-covers/sticker-tropical-island.jpg', 100, 0, 0,
+   '{"zh":{"name":"热带海岛贴图","description":"本地抠图合成海岛背景"},"en":{"name":"Tropical Island","description":"A tropical island backdrop, composed on-device"}}'),
+  (12, 'ai-action-figure', 0, 2, 'AI 盒装手办', '把你做成限量版收藏手办', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1007}}',
+   'file:///android_asset/camera-covers/ai-action-figure.jpg', 110, 0, 0,
+   '{"zh":{"name":"AI 盒装手办","description":"把你做成限量版收藏手办"},"en":{"name":"AI Action Figure","description":"Become a limited-edition collectible"}}'),
+  (13, 'ai-meme-stickers', 0, 2, 'AI 表情包', '四连专属表情包，主角是你', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1008}}',
+   'file:///android_asset/camera-covers/ai-meme-stickers.jpg', 120, 0, 0,
+   '{"zh":{"name":"AI 表情包","description":"四连专属表情包，主角是你"},"en":{"name":"AI Meme Pack","description":"Four stickers starring you"}}'),
+  (14, 'ai-renaissance-cat', 0, 2, 'AI 名画贵族', '抱着胖橘猫，入画十六世纪', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1009}}',
+   'file:///android_asset/camera-covers/ai-renaissance-cat.jpg', 130, 0, 0,
+   '{"zh":{"name":"AI 名画贵族","description":"抱着胖橘猫，入画十六世纪"},"en":{"name":"AI Royal Portrait","description":"A 16th-century masterpiece, fat cat included"}}'),
+  (15, 'ai-wanted-poster', 0, 2, 'AI 悬赏通缉', '因偷光甜甜圈被全城通缉', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1010}}',
+   'file:///android_asset/camera-covers/ai-wanted-poster.jpg', 140, 0, 0,
+   '{"zh":{"name":"AI 悬赏通缉","description":"因偷光甜甜圈被全城通缉"},"en":{"name":"AI Wanted Poster","description":"Wanted for stealing all the donuts"}}'),
+  (16, 'ai-claymation', 0, 2, 'AI 黏土小人', '被捏成定格动画里的黏土人', NULL, NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1011}}',
+   'file:///android_asset/camera-covers/ai-claymation.jpg', 150, 0, 0,
+   '{"zh":{"name":"AI 黏土小人","description":"被捏成定格动画里的黏土人"},"en":{"name":"AI Claymation","description":"You, hand-sculpted in clay"}}');
 
 INSERT INTO camera_asset (
   camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
@@ -327,8 +368,13 @@ INSERT INTO camera_asset (
   (1003, 11, NULL, 0, 'assets/sticker_background_tropical_island.jpg', 2160, 3845, 'Tropical island background', 'resource_pack'),
   (1004, 6, NULL, 3, 'assets/ai_reference_neon_city.png', 1664, 2496, 'AI reference: neon comic city composition and pose', 'resource_pack'),
   (1005, 7, NULL, 3, 'assets/ai_reference_dark_fantasy.png', 1664, 2496, 'AI reference: dark fantasy portrait and dramatic lighting', 'resource_pack'),
-  (1006, 8, NULL, 3, 'assets/ai_reference_voxel_world.png', 1664, 2496, 'AI reference: blocky voxel-world selfie composition', 'resource_pack');
+  (1006, 8, NULL, 3, 'assets/ai_reference_voxel_world.png', 1664, 2496, 'AI reference: blocky voxel-world selfie composition', 'resource_pack'),
+  (1007, 12, NULL, 3, 'assets/ai_reference_action_figure.png', 1024, 1536, 'AI template: collectible action figure in a blister pack', 'resource_pack'),
+  (1008, 13, NULL, 3, 'assets/ai_reference_meme_stickers.png', 1024, 1536, 'AI template: four chibi meme stickers', 'resource_pack'),
+  (1009, 14, NULL, 3, 'assets/ai_reference_renaissance_cat.png', 1024, 1536, 'AI template: Renaissance noble holding a crowned fat cat', 'resource_pack'),
+  (1010, 15, NULL, 3, 'assets/ai_reference_wanted_poster.png', 1024, 1536, 'AI template: Wild West donut-thief wanted poster', 'resource_pack'),
+  (1011, 16, NULL, 3, 'assets/ai_reference_claymation.png', 1024, 1536, 'AI template: claymation character in a clay kitchen', 'resource_pack');
 
-PRAGMA user_version = 9;
+PRAGMA user_version = 10;
 
 COMMIT;

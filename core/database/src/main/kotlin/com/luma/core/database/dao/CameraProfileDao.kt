@@ -29,6 +29,17 @@ class CameraProfileDao(private val db: LumaDatabase) {
         c.queryOne("SELECT $CAMERA_PROFILE_COLS FROM camera_profile WHERE camera_profile_id = ?", listOf(id)) { it.toCameraProfile() }
     }
 
+    /** Keys of unlocked cameras backed by a resource pack, whose installed files can be refreshed. */
+    suspend fun unlockedPackKeys(): List<String> = db.read { c ->
+        c.query(
+            """SELECT p.profile_key FROM camera_profile p
+               WHERE p.is_unlocked = 1 AND EXISTS (
+                 SELECT 1 FROM camera_asset a
+                 WHERE a.camera_profile_id = p.camera_profile_id AND a.adapter_key = 'resource_pack'
+               )""",
+        ) { it.getText(0) }
+    }
+
     suspend fun getByKey(key: String): CameraProfile? = db.read { c ->
         c.queryOne("SELECT $CAMERA_PROFILE_COLS FROM camera_profile WHERE profile_key = ?", listOf(key)) { it.toCameraProfile() }
     }

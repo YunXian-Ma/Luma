@@ -97,7 +97,6 @@ import com.luma.core.designsystem.LumaType
 import com.luma.core.designsystem.NewBadge
 import com.luma.core.designsystem.rememberGenieState
 import com.luma.core.image.EffectRenderer
-import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.camera.CapturePreferences
@@ -114,6 +113,8 @@ import com.luma.core.ui.camera.ArcCenterY
 import com.luma.core.ui.camera.CameraLabel
 import com.luma.core.ui.localizedDescription
 import com.luma.core.ui.localizedName
+import com.luma.core.workflow.CameraWorkflowMode
+import com.luma.core.workflow.parseWorkflow
 import com.luma.core.workflow.previewPlan
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -140,18 +141,12 @@ private const val ZOOM_BAR_HIDE_MS = 1500L
 
 internal enum class RemoteAiCaptureGate { ALLOW, CONSENT_REQUIRED, UNAVAILABLE }
 
-private val remoteAiCameraKeys = setOf(
-    BuiltInCameraKey.AI_SUMMER_CARTOON,
-    BuiltInCameraKey.AI_SAKURA_CITY,
-    BuiltInCameraKey.AI_TROPICAL_ISLAND,
-)
-
 internal fun remoteAiCaptureGate(
-    cameraKey: String?,
+    usesRemoteAi: Boolean,
     imageModelAvailable: Boolean,
     consentEnabled: Boolean,
 ): RemoteAiCaptureGate = when {
-    cameraKey == null || cameraKey !in remoteAiCameraKeys -> RemoteAiCaptureGate.ALLOW
+    !usesRemoteAi -> RemoteAiCaptureGate.ALLOW
     !imageModelAvailable -> RemoteAiCaptureGate.UNAVAILABLE
     !consentEnabled -> RemoteAiCaptureGate.CONSENT_REQUIRED
     else -> RemoteAiCaptureGate.ALLOW
@@ -410,7 +405,11 @@ fun CameraScreen(
     }
 
     fun onShutterTap() {
-        val aiCaptureGate = remoteAiCaptureGate(camera?.key, imageModelSettings.isConfigured, remoteAiConsent)
+        val aiCaptureGate = remoteAiCaptureGate(
+            usesRemoteAi = camera?.let { parseWorkflow(it.configJson)?.mode } == CameraWorkflowMode.AI_CREATIVE,
+            imageModelAvailable = imageModelSettings.isConfigured,
+            consentEnabled = remoteAiConsent,
+        )
         when {
             recording != null -> recording?.stop()
             countdown > 0 -> cancelCountdown()

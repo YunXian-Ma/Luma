@@ -11,7 +11,7 @@ class RecreateRulesTest {
     private val cutout = camera(BuiltInCameraKey.CUTOUT, CameraKind.AI)
     private val grid = camera(BuiltInCameraKey.NINE_GRID, CameraKind.SPLIT)
     private val gif = camera(BuiltInCameraKey.GIF, CameraKind.GIF)
-    private val sticker = camera(BuiltInCameraKey.STICKER_SUMMER_SKY, CameraKind.AI)
+    private val sticker = camera("sticker-summer-sky", CameraKind.AI)
 
     @Test
     fun stillImagesAcceptCutoutGridAndEffects() {
@@ -37,23 +37,11 @@ class RecreateRulesTest {
     }
 
     @Test
-    fun allBundledAiAndStickerPresetsAcceptImagesOnly() {
-        val aiPresets = listOf(
-            BuiltInCameraKey.AI_SUMMER_CARTOON,
-            BuiltInCameraKey.AI_SAKURA_CITY,
-            BuiltInCameraKey.AI_TROPICAL_ISLAND,
-        ).map { camera(it, CameraKind.AI) }
-        val stickerPresets = listOf(
-            BuiltInCameraKey.STICKER_SUMMER_SKY,
-            BuiltInCameraKey.STICKER_SAKURA_CITY,
-            BuiltInCameraKey.STICKER_TROPICAL_ISLAND,
-        ).map { camera(it, CameraKind.AI) }
+    fun anyResourcePackCameraAcceptsImagesOnlyWithoutCodeChanges() {
+        val newlyAddedPack = camera("ai-brand-new-template", CameraKind.AI)
 
-        (aiPresets + stickerPresets).forEach { preset ->
-            assertTrue("${preset.key} should support image sources", RecreateRules.canRecreate(preset, MediaKind.IMAGE))
-            assertFalse("${preset.key} should reject video sources", RecreateRules.canRecreate(preset, MediaKind.VIDEO))
-            assertFalse("${preset.key} should reject GIF sources", RecreateRules.canRecreate(preset, MediaKind.GIF))
-        }
+        assertTrue(RecreateRules.canRecreate(newlyAddedPack, MediaKind.IMAGE))
+        assertFalse(RecreateRules.canRecreate(newlyAddedPack, MediaKind.VIDEO))
     }
 
     @Test

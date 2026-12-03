@@ -7,7 +7,7 @@ import com.luma.core.image.workflow.WorkflowEngine
 import com.luma.core.workflow.CameraWorkflow
 import com.luma.core.workflow.CameraWorkflowMode
 
-/** Selects the on-device sticker renderer or the configured remote camera renderer by saved mode. */
+/** Renders LOCAL_STICKER on device and AI_CREATIVE through the configured image model. */
 class WorkflowCaptureRenderer(
     private val localEngine: WorkflowEngine,
     private val remoteRenderer: WorkflowImageRenderer?,
@@ -20,12 +20,12 @@ class WorkflowCaptureRenderer(
         if (!remoteProcessingEnabled()) fail(LumaError.AI_CONSENT_REQUIRED)
     }
 
-    suspend fun render(source: Bitmap, workflow: CameraWorkflow, cameraName: String): Bitmap {
+    suspend fun render(source: Bitmap, workflow: CameraWorkflow): Bitmap {
         if (workflow.mode == CameraWorkflowMode.LOCAL_STICKER) {
             return localEngine.render(source, workflow)
         }
         requireAvailable(workflow)
         val renderer = remoteRenderer ?: fail(LumaError.AI_NOT_CONFIGURED)
-        return renderer.render(source, workflow, cameraName)
+        return renderer.render(source, workflow)
     }
 }

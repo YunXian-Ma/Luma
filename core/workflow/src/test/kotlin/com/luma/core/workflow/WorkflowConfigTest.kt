@@ -58,7 +58,7 @@ class WorkflowConfigTest {
     }
 
     @Test
-    fun absentModeDecodesAndEncodesAsLegacyAiWorkflow() {
+    fun absentModeDecodesAndEncodesAsLocalSticker() {
         val oldJson = """{"workflow":{"version":1,"nodes":[{"type":"subject","id":"subject","inputs":["photo"]}],"output":"subject"}}"""
 
         val parsed = parseWorkflow(oldJson)
@@ -66,7 +66,7 @@ class WorkflowConfigTest {
         val encoded = Json.parseToJsonElement(parsed!!.toConfigJson()).jsonObject.getValue("workflow").jsonObject
 
         assertTrue(encoded.containsKey("mode"))
-        assertEquals("LEGACY_AI_WORKFLOW", encoded.getValue("mode").jsonPrimitive.content)
+        assertEquals("LOCAL_STICKER", encoded.getValue("mode").jsonPrimitive.content)
     }
 
     @Test

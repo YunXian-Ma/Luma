@@ -13,7 +13,8 @@ enum class BlendMode { NORMAL, SCREEN, ADD, MULTIPLY }
 
 enum class Placement { CANVAS, SUBJECT }
 
-enum class CameraWorkflowMode { LEGACY_AI_WORKFLOW, AI_CREATIVE, LOCAL_STICKER }
+/** AI_CREATIVE swaps the face into a resource-pack template remotely; LOCAL_STICKER runs the node graph on device. */
+enum class CameraWorkflowMode { AI_CREATIVE, LOCAL_STICKER }
 
 /** An ordered list of nodes saved in camera_profile.config_json; the output node is the final frame. */
 @Serializable
@@ -21,7 +22,7 @@ data class CameraWorkflow(
     val version: Int = 1,
     val nodes: List<WorkflowNode>,
     val output: String,
-    val mode: CameraWorkflowMode = CameraWorkflowMode.LEGACY_AI_WORKFLOW,
+    val mode: CameraWorkflowMode = CameraWorkflowMode.LOCAL_STICKER,
     val generationPrompt: String? = null,
     val referenceImageAssetId: Long? = null,
 )

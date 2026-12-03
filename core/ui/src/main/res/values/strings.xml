@@ -1,26 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Built-in cameras: name shown on the dial label, plus a one-line hint. -->
-    <string name="camera_native_name">Photo</string>
-    <string name="camera_native_desc">Just the shot, as it is</string>
-    <string name="camera_cutout_name">Cutout</string>
-    <string name="camera_cutout_desc">Lifts you out on a clear background</string>
-    <string name="camera_nine_grid_name">Grid</string>
-    <string name="camera_nine_grid_desc">Splits into 9 tiles, ready to post</string>
-    <string name="camera_gif_name">GIF</string>
-    <string name="camera_gif_desc">Tap to capture a looping GIF</string>
-    <string name="camera_ai_summer_cartoon_name">AI Neon City</string>
-    <string name="camera_ai_summer_cartoon_desc">Neon-lit city portrait with bold comic shading</string>
-    <string name="camera_ai_sakura_city_name">AI Dark Fantasy</string>
-    <string name="camera_ai_sakura_city_desc">Dark fantasy portrait with dramatic blue-violet light</string>
-    <string name="camera_ai_tropical_island_name">AI Voxel World</string>
-    <string name="camera_ai_tropical_island_desc">Playful portrait in an original voxel world</string>
-    <string name="camera_sticker_summer_sky_name">Summer Sky</string>
-    <string name="camera_sticker_summer_sky_desc">A summer backdrop, composed on-device</string>
-    <string name="camera_sticker_sakura_city_name">Sakura City</string>
-    <string name="camera_sticker_sakura_city_desc">A spring city backdrop, composed on-device</string>
-    <string name="camera_sticker_tropical_island_name">Tropical Island</string>
-    <string name="camera_sticker_tropical_island_desc">A tropical island backdrop, composed on-device</string>
 
     <!-- Work titles for works that have no camera (studio creations). -->
     <string name="work_kind_photo">Photo</string>

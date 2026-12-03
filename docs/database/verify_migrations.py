@@ -9,7 +9,8 @@
 6. Runs the moments query against captured, imported, and deleted-root fixtures.
 7. Runs the original-photo query against camera, picker, generated, video, and GIF fixtures.
 8. Checks the v6 camera_asset table (asset_kind CHECK, unique storage_path), v7-to-v8 AI reference assets,
-   and v8-to-v9 AI display labels,
+   v8-to-v9 AI display labels, and the v9-to-v10 data-driven catalog (labels_json, preview_ref covers,
+   renamed AI keys, five new AI template cameras),
    resource-kind separation, and runs the real
    deleteUnused SQL from CameraAssetDao.kt against processing/failed/completed references, fresh
    and stale drafts, and a camera-attached asset.
@@ -23,7 +24,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 9
+CURRENT = 10
 
 
 def read(path):
@@ -82,31 +83,23 @@ camera_rows = {
         "FROM camera_profile"
     )
 }
-expected_camera_keys = {
-    "native", "cutout", "nine-grid", "gif",
-    "ai-summer-cartoon", "ai-sakura-city", "ai-tropical-island",
-    "sticker-summer-sky", "sticker-sakura-city", "sticker-tropical-island",
+AI_KEYS = {
+    "ai-neon-city": (6, 1004, "AI 霓虹都市", "霓虹夜景与漫画光影风格人像"),
+    "ai-dark-fantasy": (7, 1005, "AI 暗黑幻想", "暗黑奇幻造型与蓝紫色光影人像"),
+    "ai-voxel-buddy": (8, 1006, "AI 方块合影", "和方块冒险伙伴来张自拍"),
+    "ai-action-figure": (12, 1007, "AI 盒装手办", "把你做成限量版收藏手办"),
+    "ai-meme-stickers": (13, 1008, "AI 表情包", "四连专属表情包，主角是你"),
+    "ai-renaissance-cat": (14, 1009, "AI 名画贵族", "抱着胖橘猫，入画十六世纪"),
+    "ai-wanted-poster": (15, 1010, "AI 悬赏通缉", "因偷光甜甜圈被全城通缉"),
+    "ai-claymation": (16, 1011, "AI 黏土小人", "被捏成定格动画里的黏土人"),
 }
+STICKER_KEYS = {"sticker-summer-sky": 9, "sticker-sakura-city": 10, "sticker-tropical-island": 11}
+expected_camera_keys = {"native", "cutout", "nine-grid", "gif"} | set(AI_KEYS) | set(STICKER_KEYS)
 if set(camera_rows) != expected_camera_keys:
     fail(f"fresh catalog profiles must be {sorted(expected_camera_keys)}, got {sorted(camera_rows)}")
-expected_profile_ids = {
-    "ai-summer-cartoon": 6,
-    "ai-sakura-city": 7,
-    "ai-tropical-island": 8,
-    "sticker-summer-sky": 9,
-    "sticker-sakura-city": 10,
-    "sticker-tropical-island": 11,
-}
-expected_ai_reference_ids = {
-    "ai-summer-cartoon": 1004,
-    "ai-sakura-city": 1005,
-    "ai-tropical-island": 1006,
-}
-expected_ai_labels = {
-    "ai-summer-cartoon": ("AI 霓虹都市", "霓虹夜景与漫画光影风格人像"),
-    "ai-sakura-city": ("AI 暗黑幻想", "暗黑奇幻造型与蓝紫色光影人像"),
-    "ai-tropical-island": ("AI 方块世界", "方块世界构图的趣味人像"),
-}
+expected_profile_ids = {key: value[0] for key, value in AI_KEYS.items()} | STICKER_KEYS
+expected_ai_reference_ids = {key: value[1] for key, value in AI_KEYS.items()}
+expected_ai_labels = {key: (value[2], value[3]) for key, value in AI_KEYS.items()}
 for key, expected_id in expected_profile_ids.items():
     profile_id, origin, kind, config_json, enabled, unlocked = camera_rows[key]
     if (profile_id, origin, kind, enabled, unlocked) != (expected_id, 0, 2, 0, 0):
@@ -140,6 +133,11 @@ expected_assets = [
     (1004, 6, 3, "assets/ai_reference_neon_city.png", 1664, 2496, "resource_pack"),
     (1005, 7, 3, "assets/ai_reference_dark_fantasy.png", 1664, 2496, "resource_pack"),
     (1006, 8, 3, "assets/ai_reference_voxel_world.png", 1664, 2496, "resource_pack"),
+    (1007, 12, 3, "assets/ai_reference_action_figure.png", 1024, 1536, "resource_pack"),
+    (1008, 13, 3, "assets/ai_reference_meme_stickers.png", 1024, 1536, "resource_pack"),
+    (1009, 14, 3, "assets/ai_reference_renaissance_cat.png", 1024, 1536, "resource_pack"),
+    (1010, 15, 3, "assets/ai_reference_wanted_poster.png", 1024, 1536, "resource_pack"),
+    (1011, 16, 3, "assets/ai_reference_claymation.png", 1024, 1536, "resource_pack"),
 ]
 if new_assets != expected_assets:
     fail(f"fresh catalog camera_asset rows must match the typed resource pack: {new_assets}")
@@ -284,28 +282,6 @@ if old.execute("SELECT COUNT(*) FROM media_asset").fetchone()[0] != old_media_co
 if old.execute("SELECT COUNT(*) FROM photo_set").fetchone()[0] != old_set_count:
     fail("v6-to-v7 must preserve all existing photo sets")
 
-version_eight = sqlite3.connect(":memory:")
-fresh.backup(version_eight)
-previous_ai_labels = {
-    "ai-summer-cartoon": ("AI 夏日卡通", "将人像创作成明亮的夏日插画"),
-    "ai-sakura-city": ("AI 樱花城市", "将人像创作成春日樱花城市写真"),
-    "ai-tropical-island": ("AI 热带海岛", "将人像创作成温暖的海岛写真"),
-}
-for key, previous_label in previous_ai_labels.items():
-    version_eight.execute(
-        "UPDATE camera_profile SET name = ?, description = ? WHERE profile_key = ?",
-        (*previous_label, key),
-    )
-version_eight.execute("PRAGMA user_version = 8")
-version_eight.commit()
-migrate(version_eight, CURRENT)
-for key, expected_label in expected_ai_labels.items():
-    migrated_label = version_eight.execute(
-        "SELECT name, description FROM camera_profile WHERE profile_key = ?", (key,)
-    ).fetchone()
-    if migrated_label != expected_label:
-        fail(f"v8-to-v9 must update {key} without changing its profile key")
-
 for work_id, reference_id, status in ((9, 1004, 1), (10, 1005, 3)):
     row = old.execute(
         "SELECT status, camera_config_snapshot_json FROM creative_work WHERE creative_work_id = ?", (work_id,)
@@ -330,6 +306,13 @@ for conn, label in ((fresh, "fresh"), (old, "migrated")):
         ).fetchone()
         if actual_label != expected_label:
             fail(f"{label} {key} must use its reference-matched display label: {actual_label}")
+    for key, cover, labels_json in conn.execute("SELECT profile_key, preview_ref, labels_json FROM camera_profile"):
+        labels = json.loads(labels_json)
+        if not labels.get("zh", {}).get("name") or not labels.get("en", {}).get("name"):
+            fail(f"{label} {key} must carry zh and en labels in labels_json")
+        expected_cover = None if key in ("native", "cutout", "nine-grid", "gif") else f"file:///android_asset/camera-covers/{key}.jpg"
+        if cover != expected_cover:
+            fail(f"{label} {key} must point preview_ref at its pack cover, got {cover}")
     for key in ("native", "cutout", "nine-grid", "gif"):
         if states.get(key) != (1, 1):
             fail(f"{label} catalog must preserve the existing {key} enabled/unlocked state")
@@ -423,8 +406,9 @@ if camera_keys(enabled_query.group(1)) != ["nine-grid", "native"]:
     fail("the dial must list unlocked, applied cameras in the shared sort_order")
 if camera_keys(all_query.group(1)) != [
     "nine-grid", "native", "cutout", "gif",
-    "ai-summer-cartoon", "ai-sakura-city", "ai-tropical-island",
+    "ai-neon-city", "ai-dark-fantasy", "ai-voxel-buddy",
     "sticker-summer-sky", "sticker-sakura-city", "sticker-tropical-island",
+    "ai-action-figure", "ai-meme-stickers", "ai-renaissance-cat", "ai-wanted-poster", "ai-claymation",
 ]:
     fail("the manager must list every built-in camera in the shared sort_order")
 

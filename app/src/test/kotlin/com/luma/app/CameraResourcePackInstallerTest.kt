@@ -40,17 +40,17 @@ class CameraResourcePackInstallerTest {
     fun installsOnlyRequestedAiPackAndLoadsItsPrompt() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val store = LumaFileStore(isolatedContext(context))
-        val asset = resourceMetadata.getValue("ai-summer-cartoon")
-        val imageBytes = cameraPack(context, "ai-summer-cartoon").getValue("reference.png")
+        val asset = resourceMetadata.getValue("ai-neon-city")
+        val imageBytes = cameraPack(context, "ai-neon-city").getValue("reference.png")
         val installer = installer(context, store)
 
-        val result = installer.install("ai-summer-cartoon")
+        val result = installer.install("ai-neon-city")
 
         assertTrue("AI pack should install", result is LumaResult.Ok)
         val image = store.resolve(asset.storagePath)
         assertEquals(imageBytes.size.toLong(), image.length())
         assertEquals(asset.width to asset.height, BitmapLoader.bounds(image))
-        assertTrue(CameraPackPromptSource(store).promptFor(asset.id).orEmpty().contains("参考图 1"))
+        assertTrue(CameraPackPromptSource(store).promptFor(asset.id).orEmpty().contains("目标角色"))
         assertFalse(store.resolve(resourceMetadata.getValue("sticker-summer-sky").storagePath).exists())
     }
 
@@ -65,8 +65,8 @@ class CameraResourcePackInstallerTest {
 
         assertTrue("Sticker pack should install", result is LumaResult.Ok)
         assertEquals(asset.width to asset.height, BitmapLoader.bounds(store.resolve(asset.storagePath)))
-        assertFalse(store.resolve(resourceMetadata.getValue("ai-summer-cartoon").storagePath).exists())
-        assertFalse(store.resolve(promptPath(resourceMetadata.getValue("ai-summer-cartoon").id)).exists())
+        assertFalse(store.resolve(resourceMetadata.getValue("ai-neon-city").storagePath).exists())
+        assertFalse(store.resolve(promptPath(resourceMetadata.getValue("ai-neon-city").id)).exists())
         assertEquals(null, CameraPackPromptSource(store).promptFor(resourceMetadata.getValue("sticker-summer-sky").id))
     }
 
@@ -74,27 +74,39 @@ class CameraResourcePackInstallerTest {
     fun installedPromptSidecarIsNotSelectedAsAnOrphan() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val store = LumaFileStore(isolatedContext(context))
-        val result = installer(context, store).install("ai-summer-cartoon")
-        val promptPath = promptPath(resourceMetadata.getValue("ai-summer-cartoon").id)
+        val result = installer(context, store).install("ai-neon-city")
+        val promptPath = promptPath(resourceMetadata.getValue("ai-neon-city").id)
         val prompt = store.resolve(promptPath)
 
         assertTrue(result is LumaResult.Ok)
         assertTrue(prompt.isFile)
         assertTrue(prompt.setLastModified(System.currentTimeMillis() - 3_600_001))
         assertFalse(store.storedFiles(minAgeMs = 3_600_000).contains(promptPath))
-        assertTrue(CameraPackPromptSource(store).promptFor(1004L).orEmpty().contains("参考图 1"))
+        assertTrue(CameraPackPromptSource(store).promptFor(1004L).orEmpty().contains("目标角色"))
+    }
+
+    @Test
+    fun refreshReinstallsUnlockedPacksAndSkipsBrokenOnes() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val store = LumaFileStore(isolatedContext(context))
+        val asset = resourceMetadata.getValue("ai-wanted-poster")
+
+        installer(context, store).refreshInstalled(listOf("not-a-pack", "ai-wanted-poster"))
+
+        assertEquals(asset.width to asset.height, BitmapLoader.bounds(store.resolve(asset.storagePath)))
+        assertTrue(CameraPackPromptSource(store).promptFor(asset.id).orEmpty().contains("WANTED"))
     }
 
     @Test
     fun rejectsLegacyManifestPackage() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val store = LumaFileStore(isolatedContext(context))
-        val legacyArchive = legacyManifestArchive(context, resourceMetadata.getValue("ai-summer-cartoon"))
+        val legacyArchive = legacyManifestArchive(context, resourceMetadata.getValue("ai-neon-city"))
         val installer = installer(context, store, CameraResourcePackSource { _ ->
             ByteArrayInputStream(legacyArchive)
         })
 
-        val result = installer.install("ai-summer-cartoon")
+        val result = installer.install("ai-neon-city")
 
         assertEquals(LumaError.ASSET_FAILED, (result as LumaResult.Err).error)
     }
@@ -112,7 +124,7 @@ class CameraResourcePackInstallerTest {
     @Test
     fun rejectsUnexpectedEntriesAndInvalidImages() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
-        val metadata = resourceMetadata.getValue("ai-summer-cartoon")
+        val metadata = resourceMetadata.getValue("ai-neon-city")
         val store = LumaFileStore(isolatedContext(context))
         val invalidImage = zipArchive(
             mapOf(
@@ -124,11 +136,11 @@ class CameraResourcePackInstallerTest {
             ByteArrayInputStream(invalidImage)
         })
 
-        val invalidImageResult = invalidImageInstaller.install("ai-summer-cartoon")
+        val invalidImageResult = invalidImageInstaller.install("ai-neon-city")
 
         assertEquals(LumaError.DECODE_FAILED, (invalidImageResult as LumaResult.Err).error)
 
-        val validReference = cameraPack(context, "ai-summer-cartoon").getValue("reference.png")
+        val validReference = cameraPack(context, "ai-neon-city").getValue("reference.png")
         val unexpectedEntry = zipArchive(
             mapOf(
                 "reference.png" to validReference,
@@ -140,7 +152,7 @@ class CameraResourcePackInstallerTest {
             ByteArrayInputStream(unexpectedEntry)
         })
 
-        val unexpectedEntryResult = unexpectedEntryInstaller.install("ai-summer-cartoon")
+        val unexpectedEntryResult = unexpectedEntryInstaller.install("ai-neon-city")
 
         assertEquals(LumaError.ASSET_FAILED, (unexpectedEntryResult as LumaResult.Err).error)
         assertFalse(store.resolve(metadata.storagePath).exists())
@@ -174,7 +186,7 @@ class CameraResourcePackInstallerTest {
     private suspend fun assertInvalidPromptDoesNotUnlock(prompt: ByteArray?) {
         val context = RuntimeEnvironment.getApplication()
         val store = LumaFileStore(isolatedContext(context))
-        val entries = linkedMapOf("reference.png" to cameraPack(context, "ai-summer-cartoon").getValue("reference.png"))
+        val entries = linkedMapOf("reference.png" to cameraPack(context, "ai-neon-city").getValue("reference.png"))
         prompt?.let { entries["prompt.md"] = it }
         val installer = installer(context, store, CameraResourcePackSource { _ ->
             ByteArrayInputStream(zipArchive(entries))
@@ -219,10 +231,10 @@ class CameraResourcePackInstallerTest {
         }
 
     private fun legacyManifestArchive(context: Context, asset: CameraAsset): ByteArray {
-        val image = cameraPack(context, "ai-summer-cartoon").getValue("reference.png")
+        val image = cameraPack(context, "ai-neon-city").getValue("reference.png")
         val resource = JSONObject()
             .put("assetId", asset.id)
-            .put("cameraKey", "ai-summer-cartoon")
+            .put("cameraKey", "ai-neon-city")
             .put("type", "ai_reference")
             .put("packagePath", "ai-reference/neon_city.png")
             .put("storagePath", asset.storagePath)
@@ -259,7 +271,7 @@ class CameraResourcePackInstallerTest {
 
     private fun aiCamera() = CameraProfile(
         id = 6,
-        key = "ai-summer-cartoon",
+        key = "ai-neon-city",
         isUserCreated = false,
         kind = CameraKind.AI,
         name = "AI Summer",
@@ -283,8 +295,9 @@ class CameraResourcePackInstallerTest {
         "sticker-summer-sky" to CameraAsset(1001, 9, null, AssetKind.BACKGROUND, "assets/sticker_background_summer_sky.jpg", 2160, 4680, "Summer sky background", "resource_pack", 0),
         "sticker-sakura-city" to CameraAsset(1002, 10, null, AssetKind.BACKGROUND, "assets/sticker_background_sakura_city.jpg", 2160, 4320, "Sakura city background", "resource_pack", 0),
         "sticker-tropical-island" to CameraAsset(1003, 11, null, AssetKind.BACKGROUND, "assets/sticker_background_tropical_island.jpg", 2160, 3845, "Tropical island background", "resource_pack", 0),
-        "ai-summer-cartoon" to CameraAsset(1004, 6, null, AssetKind.AI_REFERENCE, "assets/ai_reference_neon_city.png", 1664, 2496, "AI reference: neon comic city composition and pose", "resource_pack", 0),
-        "ai-sakura-city" to CameraAsset(1005, 7, null, AssetKind.AI_REFERENCE, "assets/ai_reference_dark_fantasy.png", 1664, 2496, "AI reference: dark fantasy portrait and dramatic lighting", "resource_pack", 0),
-        "ai-tropical-island" to CameraAsset(1006, 8, null, AssetKind.AI_REFERENCE, "assets/ai_reference_voxel_world.png", 1664, 2496, "AI reference: blocky voxel-world selfie composition", "resource_pack", 0),
+        "ai-neon-city" to CameraAsset(1004, 6, null, AssetKind.AI_REFERENCE, "assets/ai_reference_neon_city.png", 1664, 2496, "AI reference: neon comic city composition and pose", "resource_pack", 0),
+        "ai-dark-fantasy" to CameraAsset(1005, 7, null, AssetKind.AI_REFERENCE, "assets/ai_reference_dark_fantasy.png", 1664, 2496, "AI reference: dark fantasy portrait and dramatic lighting", "resource_pack", 0),
+        "ai-voxel-buddy" to CameraAsset(1006, 8, null, AssetKind.AI_REFERENCE, "assets/ai_reference_voxel_world.png", 1664, 2496, "AI reference: blocky voxel-world selfie composition", "resource_pack", 0),
+        "ai-wanted-poster" to CameraAsset(1010, 15, null, AssetKind.AI_REFERENCE, "assets/ai_reference_wanted_poster.png", 1024, 1536, "AI template: Wild West donut-thief wanted poster", "resource_pack", 0),
     )
 }

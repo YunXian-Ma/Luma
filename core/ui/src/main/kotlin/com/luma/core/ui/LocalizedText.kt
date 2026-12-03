@@ -3,44 +3,14 @@ package com.luma.core.ui
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.luma.core.common.LumaError
 import com.luma.core.model.Limits
-import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.work.WorkKind
 import com.luma.core.model.work.WorkWithAssets
-
-@StringRes
-private fun builtInNameRes(key: String): Int? = when (key) {
-    BuiltInCameraKey.NATIVE -> R.string.camera_native_name
-    BuiltInCameraKey.CUTOUT -> R.string.camera_cutout_name
-    BuiltInCameraKey.NINE_GRID -> R.string.camera_nine_grid_name
-    BuiltInCameraKey.GIF -> R.string.camera_gif_name
-    BuiltInCameraKey.AI_SUMMER_CARTOON -> R.string.camera_ai_summer_cartoon_name
-    BuiltInCameraKey.AI_SAKURA_CITY -> R.string.camera_ai_sakura_city_name
-    BuiltInCameraKey.AI_TROPICAL_ISLAND -> R.string.camera_ai_tropical_island_name
-    BuiltInCameraKey.STICKER_SUMMER_SKY -> R.string.camera_sticker_summer_sky_name
-    BuiltInCameraKey.STICKER_SAKURA_CITY -> R.string.camera_sticker_sakura_city_name
-    BuiltInCameraKey.STICKER_TROPICAL_ISLAND -> R.string.camera_sticker_tropical_island_name
-    else -> null
-}
-
-@StringRes
-private fun builtInDescRes(key: String): Int? = when (key) {
-    BuiltInCameraKey.NATIVE -> R.string.camera_native_desc
-    BuiltInCameraKey.CUTOUT -> R.string.camera_cutout_desc
-    BuiltInCameraKey.NINE_GRID -> R.string.camera_nine_grid_desc
-    BuiltInCameraKey.GIF -> R.string.camera_gif_desc
-    BuiltInCameraKey.AI_SUMMER_CARTOON -> R.string.camera_ai_summer_cartoon_desc
-    BuiltInCameraKey.AI_SAKURA_CITY -> R.string.camera_ai_sakura_city_desc
-    BuiltInCameraKey.AI_TROPICAL_ISLAND -> R.string.camera_ai_tropical_island_desc
-    BuiltInCameraKey.STICKER_SUMMER_SKY -> R.string.camera_sticker_summer_sky_desc
-    BuiltInCameraKey.STICKER_SAKURA_CITY -> R.string.camera_sticker_sakura_city_desc
-    BuiltInCameraKey.STICKER_TROPICAL_ISLAND -> R.string.camera_sticker_tropical_island_desc
-    else -> null
-}
 
 @StringRes
 private fun WorkKind.nameRes(): Int = when (this) {
@@ -54,10 +24,12 @@ private fun WorkKind.nameRes(): Int = when (this) {
     WorkKind.ACTION_SEQUENCE -> R.string.work_kind_sequence
 }
 
-/** Localizes a bundled camera name, falling back to the stored label for unknown profile keys. */
-fun CameraProfile.localizedName(context: Context): String = builtInNameRes(key)?.let(context::getString) ?: name
+private val Context.language: String get() = resources.configuration.locales[0].language
 
-fun CameraProfile.localizedDescription(context: Context): String? = builtInDescRes(key)?.let(context::getString) ?: description
+/** The camera's label in the UI language from its labels_json record, falling back to the stored name. */
+fun CameraProfile.localizedName(context: Context): String = labelFor(context.language)?.name ?: name
+
+fun CameraProfile.localizedDescription(context: Context): String? = labelFor(context.language)?.description ?: description
 
 fun WorkKind.localizedName(context: Context): String = context.getString(nameRes())
 
@@ -87,10 +59,16 @@ fun LumaError.localizedText(context: Context): String = when (this) {
 }
 
 @Composable
-fun CameraProfile.localizedName(): String = builtInNameRes(key)?.let { stringResource(it) } ?: name
+fun CameraProfile.localizedName(): String {
+    val language = LocalConfiguration.current.locales[0].language
+    return labelFor(language)?.name ?: name
+}
 
 @Composable
-fun CameraProfile.localizedDescription(): String? = builtInDescRes(key)?.let { stringResource(it) } ?: description
+fun CameraProfile.localizedDescription(): String? {
+    val language = LocalConfiguration.current.locales[0].language
+    return labelFor(language)?.description ?: description
+}
 
 @Composable
 fun WorkKind.localizedName(): String = stringResource(nameRes())

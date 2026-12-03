@@ -34,10 +34,11 @@ abstract class PackageCameraResourcePacksTask : DefaultTask() {
     fun packagePacks() {
         val source = sourceDirectory.get().asFile
         val archiveDirectory = outputDirectory.get().dir("camera-packs").asFile
-        check(archiveDirectory.exists() || archiveDirectory.mkdirs())
-        archiveDirectory.listFiles().orEmpty()
-            .filter { it.isFile && it.extension == "zip" }
-            .forEach { check(it.delete()) }
+        val coverDirectory = outputDirectory.get().dir("camera-covers").asFile
+        listOf(archiveDirectory, coverDirectory).forEach { directory ->
+            check(directory.exists() || directory.mkdirs())
+            directory.listFiles().orEmpty().filter { it.isFile }.forEach { check(it.delete()) }
+        }
 
         val cameraDirectories = source.listFiles().orEmpty()
             .filter { it.isDirectory }
@@ -45,7 +46,10 @@ abstract class PackageCameraResourcePacksTask : DefaultTask() {
         check(cameraDirectories.isNotEmpty())
 
         cameraDirectories.forEach { cameraDirectory ->
-            val files = cameraDirectory.listFiles().orEmpty().sortedBy(File::getName)
+            // cover.jpg is published beside the packs so the catalog can show it before the pack is downloaded.
+            val cover = File(cameraDirectory, "cover.jpg")
+            if (cover.isFile) cover.copyTo(File(coverDirectory, "${cameraDirectory.name}.jpg"))
+            val files = cameraDirectory.listFiles().orEmpty().filter { it.name != "cover.jpg" }.sortedBy(File::getName)
             check(files.isNotEmpty() && files.all(File::isFile))
             check(files.none { it.name == "manifest.json" })
             ZipOutputStream(BufferedOutputStream(File(archiveDirectory, "${cameraDirectory.name}.zip").outputStream())).use { zip ->

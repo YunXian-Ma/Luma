@@ -68,6 +68,11 @@ internal class CameraResourcePackInstaller(
         LumaResult.Err(LumaError.ASSET_FAILED, exception)
     }
 
+    /** Re-installs already unlocked packs; one broken pack never blocks the others. */
+    suspend fun refreshInstalled(cameraKeys: List<String>) {
+        cameraKeys.forEach { install(it) }
+    }
+
     private suspend fun installOrThrow(cameraKey: String) {
         ensure(CAMERA_KEY_PATTERN.matches(cameraKey), LumaError.ASSET_FAILED)
         val asset = assetLookup(cameraKey) ?: fail(LumaError.ASSET_FAILED)

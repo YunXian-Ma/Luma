@@ -4,7 +4,7 @@ import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private val KNOWN_PLACEHOLDERS = setOf("camera_name", "camera_description", "workflow_json")
+private val KNOWN_PLACEHOLDERS = setOf("scene_prompt")
 
 private fun markdownFiles(dir: File): List<File> = dir.listFiles().orEmpty().flatMap {
     if (it.isDirectory) markdownFiles(it) else if (it.extension == "md") listOf(it) else emptyList()
@@ -26,13 +26,10 @@ class PromptFilesTest {
     }
 
     @Test
-    fun legacyCameraRenderPromptIncludesItsCameraAndWorkflow() {
-        val workflow = """{"version":1,"nodes":[{"type":"grade"}],"output":"grade"}"""
+    fun aiCameraPromptWrapsTheSceneInTheSharedIdentityRules() {
+        val rendered = prompts.aiCameraPrompt("  目标角色：通缉令上的牛仔。  ")
 
-        val rendered = prompts.cameraRenderPrompt("Legacy camera", "soft colors", workflow)
-
-        assertTrue(rendered.contains("Legacy camera"))
-        assertTrue(rendered.contains("soft colors"))
-        assertTrue(rendered.contains(workflow))
+        assertTrue(rendered.contains("参考图 1（身份）"))
+        assertTrue(rendered.trimEnd().endsWith("目标角色：通缉令上的牛仔。"))
     }
 }

@@ -7,14 +7,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import coil3.compose.AsyncImage
 import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
@@ -76,7 +81,8 @@ internal fun CameraProfile.iconRes(
 }
 
 /**
- * Full-bleed dial cover: a soft gradient in the camera's colour with a white glyph, clipped to a circle
+ * Full-bleed dial cover: the record's preview image (so even locked cameras tease their result) or a soft
+ * gradient in the camera's colour, with a white glyph, clipped to a circle
  * by the caller. [iconRotation] turns only the glyph, so it stays upright when the phone is held sideways.
  */
 @Composable
@@ -84,20 +90,45 @@ fun CameraCover(camera: CameraProfile, modifier: Modifier = Modifier, iconRotati
     val mode = remember(camera.configJson) { parseWorkflow(camera.configJson)?.mode }
     val colors = remember(camera.key, camera.kind, mode) { camera.coverColors(mode) }
     val iconRes = remember(camera.key, camera.kind, mode) { camera.iconRes(mode) }
+    val coverUri = camera.previewRef
     Box(modifier, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.linearGradient(listOf(colors.light, colors.deep), Offset.Zero, Offset(size.width, size.height)))
-            // A faint highlight in the top-left corner gives the flat colour some depth.
-            drawCircle(
-                Brush.radialGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent), Offset(size.width * 0.28f, size.height * 0.22f), size.minDimension * 0.7f),
-                size.minDimension * 0.7f, Offset(size.width * 0.28f, size.height * 0.22f),
+        if (coverUri != null) {
+            AsyncImage(
+                model = coverUri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = BiasAlignment(0f, -0.45f),
+                modifier = Modifier.fillMaxSize(),
+            )
+            // A tinted floor keeps the small type glyph readable over busy artwork.
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(Brush.verticalGradient(listOf(Color.Transparent, colors.deep.copy(alpha = 0.85f)), startY = size.height * 0.55f))
+            }
+            Image(
+                painterResource(iconRes),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(Color.White),
+                modifier = Modifier
+                    .align(BiasAlignment(0f, 0.78f))
+                    .fillMaxWidth(0.26f)
+                    .fillMaxHeight(0.26f)
+                    .graphicsLayer { rotationZ = iconRotation },
+            )
+        } else {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(Brush.linearGradient(listOf(colors.light, colors.deep), Offset.Zero, Offset(size.width, size.height)))
+                // A faint highlight in the top-left corner gives the flat colour some depth.
+                drawCircle(
+                    Brush.radialGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent), Offset(size.width * 0.28f, size.height * 0.22f), size.minDimension * 0.7f),
+                    size.minDimension * 0.7f, Offset(size.width * 0.28f, size.height * 0.22f),
+                )
+            }
+            Image(
+                painterResource(iconRes),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(Color.White),
+                modifier = Modifier.fillMaxSize(0.5f).graphicsLayer { rotationZ = iconRotation },
             )
         }
-        Image(
-            painterResource(iconRes),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(Color.White),
-            modifier = Modifier.fillMaxSize(0.5f).graphicsLayer { rotationZ = iconRotation },
-        )
     }
 }

@@ -43,7 +43,7 @@ class WorkflowCaptureRendererTest {
             mode = CameraWorkflowMode.LOCAL_STICKER,
         )
 
-        val result = renderer.render(source, workflow, "Beach sticker")
+        val result = renderer.render(source, workflow)
 
         assertEquals(Color.RED, result.getPixel(20, 20))
         assertEquals(0, remote.calls)
@@ -58,7 +58,7 @@ class WorkflowCaptureRendererTest {
         val renderer = renderer(remote, onlineAiEnabled = false)
 
         val error = assertThrows(LumaException::class.java) {
-            runBlocking { renderer.render(source, aiWorkflow(), "AI portrait") }
+            runBlocking { renderer.render(source, aiWorkflow()) }
         }
 
         assertEquals("AI_CONSENT_REQUIRED", error.error.name)
@@ -73,7 +73,7 @@ class WorkflowCaptureRendererTest {
         val renderer = renderer(remote = null, onlineAiEnabled = true)
 
         val error = assertThrows(LumaException::class.java) {
-            runBlocking { renderer.render(source, aiWorkflow(), "AI portrait") }
+            runBlocking { renderer.render(source, aiWorkflow()) }
         }
 
         assertEquals("AI_NOT_CONFIGURED", error.error.name)
@@ -88,30 +88,12 @@ class WorkflowCaptureRendererTest {
         val renderer = renderer(remote, onlineAiEnabled = true)
 
         val error = assertThrows(LumaException::class.java) {
-            runBlocking { renderer.render(source, aiWorkflow(), "AI portrait") }
+            runBlocking { renderer.render(source, aiWorkflow()) }
         }
 
         assertEquals("AI_SERVICE_FAILED", error.error.name)
         assertEquals(1, remote.calls)
         assertEquals(Color.RED, source.getPixel(0, 0))
-        source.recycle()
-    }
-
-    @Test
-    fun legacyWorkflowStillUsesRemoteRenderer() = runBlocking {
-        val source = portrait()
-        val remote = RecordingRemoteRenderer()
-        val renderer = renderer(remote, onlineAiEnabled = true)
-        val workflow = CameraWorkflow(
-            nodes = listOf(GradeNode("grade", listOf(PHOTO), EffectConfig.Identity)),
-            output = "grade",
-        )
-
-        val result = renderer.render(source, workflow, "Legacy camera")
-
-        assertEquals(1, remote.calls)
-        assertTrue(remote.lastWorkflow?.generationPrompt == null)
-        result.recycle()
         source.recycle()
     }
 
@@ -143,7 +125,7 @@ class WorkflowCaptureRendererTest {
         var calls = 0
         var lastWorkflow: CameraWorkflow? = null
 
-        override suspend fun render(source: Bitmap, workflow: CameraWorkflow, cameraName: String): Bitmap {
+        override suspend fun render(source: Bitmap, workflow: CameraWorkflow): Bitmap {
             calls++
             lastWorkflow = workflow
             failure?.let { throw it }

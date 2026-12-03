@@ -26,7 +26,7 @@ class CameraPackUnlockerTest {
         val result = unlocker.unlock(aiCamera())
 
         assertEquals(LumaResult.Ok(Unit), result)
-        assertEquals(listOf("install:ai-summer-cartoon", "unlock:6"), events)
+        assertEquals(listOf("install:ai-neon-city", "unlock:6"), events)
     }
 
     @Test
@@ -47,12 +47,12 @@ class CameraPackUnlockerTest {
         val result = unlocker.unlock(aiCamera())
 
         assertEquals(installFailure, result)
-        assertEquals(listOf("install:ai-summer-cartoon"), events)
+        assertEquals(listOf("install:ai-neon-city"), events)
     }
 
     private fun aiCamera() = CameraProfile(
         id = 6,
-        key = "ai-summer-cartoon",
+        key = "ai-neon-city",
         isUserCreated = false,
         kind = CameraKind.AI,
         name = "AI Summer",

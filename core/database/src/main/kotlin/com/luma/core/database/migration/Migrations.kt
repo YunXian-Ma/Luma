@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 9L
+    const val CURRENT_VERSION = 10L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -200,13 +200,13 @@ internal object Migrations {
                  camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
                  base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked
                ) VALUES
-                 (6, 'ai-summer-cartoon', 0, 2, 'AI 霓虹都市', '霓虹夜景与漫画光影风格人像', NULL, NULL,
+                 (6, 'ai-neon-city', 0, 2, 'AI 霓虹都市', '霓虹夜景与漫画光影风格人像', NULL, NULL,
                   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
                   NULL, 50, 0, 0),
-                 (7, 'ai-sakura-city', 0, 2, 'AI 暗黑幻想', '暗黑奇幻造型与蓝紫色光影人像', NULL, NULL,
+                 (7, 'ai-dark-fantasy', 0, 2, 'AI 暗黑幻想', '暗黑奇幻造型与蓝紫色光影人像', NULL, NULL,
                   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
                   NULL, 60, 0, 0),
-                 (8, 'ai-tropical-island', 0, 2, 'AI 方块世界', '方块世界构图的趣味人像', NULL, NULL,
+                 (8, 'ai-voxel-buddy', 0, 2, 'AI 方块世界', '方块世界构图的趣味人像', NULL, NULL,
                   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null}}',
                   NULL, 70, 0, 0),
                  (9, 'sticker-summer-sky', 0, 2, '夏日天空贴图', '本机抠出人像并合成夏日天空背景', NULL, NULL,
@@ -247,11 +247,11 @@ internal object Migrations {
             "UPDATE camera_asset SET adapter_key = 'resource_pack'",
             """UPDATE camera_profile
                SET config_json = CASE profile_key
-                 WHEN 'ai-summer-cartoon' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1004}}'
-                 WHEN 'ai-sakura-city' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1005}}'
-                 WHEN 'ai-tropical-island' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1006}}'
+                 WHEN 'ai-neon-city' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1004}}'
+                 WHEN 'ai-dark-fantasy' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1005}}'
+                 WHEN 'ai-voxel-buddy' THEN '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1006}}'
                END
-               WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
+               WHERE profile_key IN ('ai-neon-city', 'ai-dark-fantasy', 'ai-voxel-buddy')""",
             """UPDATE creative_work
                SET camera_config_snapshot_json = CASE camera_profile_id
                  WHEN 6 THEN json_set(json_remove(camera_config_snapshot_json, '$.workflow.generationPrompt'), '$.workflow.referenceImageAssetId', 1004)
@@ -271,16 +271,102 @@ internal object Migrations {
         8L to listOf(
             """UPDATE camera_profile
                SET name = CASE profile_key
-                     WHEN 'ai-summer-cartoon' THEN 'AI 霓虹都市'
-                     WHEN 'ai-sakura-city' THEN 'AI 暗黑幻想'
-                     WHEN 'ai-tropical-island' THEN 'AI 方块世界'
+                     WHEN 'ai-neon-city' THEN 'AI 霓虹都市'
+                     WHEN 'ai-dark-fantasy' THEN 'AI 暗黑幻想'
+                     WHEN 'ai-voxel-buddy' THEN 'AI 方块世界'
                    END,
                    description = CASE profile_key
-                     WHEN 'ai-summer-cartoon' THEN '霓虹夜景与漫画光影风格人像'
-                     WHEN 'ai-sakura-city' THEN '暗黑奇幻造型与蓝紫色光影人像'
-                     WHEN 'ai-tropical-island' THEN '方块世界构图的趣味人像'
+                     WHEN 'ai-neon-city' THEN '霓虹夜景与漫画光影风格人像'
+                     WHEN 'ai-dark-fantasy' THEN '暗黑奇幻造型与蓝紫色光影人像'
+                     WHEN 'ai-voxel-buddy' THEN '方块世界构图的趣味人像'
                    END
-               WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
+               WHERE profile_key IN ('ai-neon-city', 'ai-dark-fantasy', 'ai-voxel-buddy')""",
+        ),
+        // v9 -> v10: resource-pack cameras become data-driven (labels_json, preview_ref covers), AI keys are
+        // renamed after their templates, and five new AI template cameras are registered.
+        9L to listOf(
+            "ALTER TABLE camera_profile ADD COLUMN labels_json TEXT NOT NULL DEFAULT '{}'",
+            """UPDATE camera_profile SET profile_key = CASE profile_key WHEN 'ai-neon-city' THEN 'ai-neon-city' WHEN 'ai-dark-fantasy' THEN 'ai-dark-fantasy' WHEN 'ai-voxel-buddy' THEN 'ai-voxel-buddy' END
+               WHERE profile_key IN ('ai-neon-city', 'ai-dark-fantasy', 'ai-voxel-buddy')""",
+            """UPDATE camera_profile
+               SET labels_json = CASE profile_key
+                 WHEN 'native' THEN '{"zh":{"name":"原生","description":"拍下原汁原味的照片"},"en":{"name":"Photo","description":"Just the shot, as it is"}}'
+                 WHEN 'cutout' THEN '{"zh":{"name":"抠图","description":"抠出人像，透明背景"},"en":{"name":"Cutout","description":"Lifts you out on a clear background"}}'
+                 WHEN 'nine-grid' THEN '{"zh":{"name":"九宫格","description":"切成九张，直接发布"},"en":{"name":"Grid","description":"Splits into 9 tiles, ready to post"}}'
+                 WHEN 'gif' THEN '{"zh":{"name":"GIF","description":"点一下，录成循环动图"},"en":{"name":"GIF","description":"Tap to capture a looping GIF"}}'
+                 WHEN 'ai-neon-city' THEN '{"zh":{"name":"AI 霓虹都市","description":"霓虹夜景与漫画光影风格人像"},"en":{"name":"AI Neon City","description":"Neon-lit city portrait with bold comic shading"}}'
+                 WHEN 'ai-dark-fantasy' THEN '{"zh":{"name":"AI 暗黑幻想","description":"暗黑奇幻造型与蓝紫色光影人像"},"en":{"name":"AI Dark Fantasy","description":"Dark fantasy portrait with dramatic blue-violet light"}}'
+                 WHEN 'ai-voxel-buddy' THEN '{"zh":{"name":"AI 方块合影","description":"和方块冒险伙伴来张自拍"},"en":{"name":"AI Voxel Selfie","description":"A selfie with your blocky adventure buddy"}}'
+                 WHEN 'sticker-summer-sky' THEN '{"zh":{"name":"夏日晴空贴图","description":"本地抠图合成夏日晴空背景"},"en":{"name":"Summer Sky","description":"A summer backdrop, composed on-device"}}'
+                 WHEN 'sticker-sakura-city' THEN '{"zh":{"name":"樱花都市贴图","description":"本地抠图合成春日城市背景"},"en":{"name":"Sakura City","description":"A spring city backdrop, composed on-device"}}'
+                 WHEN 'sticker-tropical-island' THEN '{"zh":{"name":"热带海岛贴图","description":"本地抠图合成海岛背景"},"en":{"name":"Tropical Island","description":"A tropical island backdrop, composed on-device"}}'
+               END,
+               preview_ref = CASE profile_key
+                 WHEN 'ai-neon-city' THEN 'file:///android_asset/camera-covers/ai-neon-city.jpg'
+                 WHEN 'ai-dark-fantasy' THEN 'file:///android_asset/camera-covers/ai-dark-fantasy.jpg'
+                 WHEN 'ai-voxel-buddy' THEN 'file:///android_asset/camera-covers/ai-voxel-buddy.jpg'
+                 WHEN 'sticker-summer-sky' THEN 'file:///android_asset/camera-covers/sticker-summer-sky.jpg'
+                 WHEN 'sticker-sakura-city' THEN 'file:///android_asset/camera-covers/sticker-sakura-city.jpg'
+                 WHEN 'sticker-tropical-island' THEN 'file:///android_asset/camera-covers/sticker-tropical-island.jpg'
+                 ELSE NULL
+               END,
+               name = CASE profile_key
+                 WHEN 'native' THEN '原生相机'
+                 WHEN 'cutout' THEN '抠图'
+                 WHEN 'nine-grid' THEN '朋友圈九宫格'
+                 WHEN 'gif' THEN 'GIF 动图'
+                 WHEN 'ai-neon-city' THEN 'AI 霓虹都市'
+                 WHEN 'ai-dark-fantasy' THEN 'AI 暗黑幻想'
+                 WHEN 'ai-voxel-buddy' THEN 'AI 方块合影'
+                 WHEN 'sticker-summer-sky' THEN '夏日天空贴图'
+                 WHEN 'sticker-sakura-city' THEN '樱花城市贴图'
+                 WHEN 'sticker-tropical-island' THEN '热带海岛贴图'
+               END,
+               description = CASE profile_key
+                 WHEN 'native' THEN '拍摄并保存普通照片'
+                 WHEN 'cutout' THEN '拍摄人像并自动抠出透明背景'
+                 WHEN 'nine-grid' THEN '将照片切分为九张图片'
+                 WHEN 'gif' THEN '连续捕捉并生成循环动图'
+                 WHEN 'ai-neon-city' THEN '霓虹夜景与漫画光影风格人像'
+                 WHEN 'ai-dark-fantasy' THEN '暗黑奇幻造型与蓝紫色光影人像'
+                 WHEN 'ai-voxel-buddy' THEN '和方块冒险伙伴来张自拍'
+                 WHEN 'sticker-summer-sky' THEN '本机抠出人像并合成夏日天空背景'
+                 WHEN 'sticker-sakura-city' THEN '本机抠出人像并合成樱花城市背景'
+                 WHEN 'sticker-tropical-island' THEN '本机抠出人像并合成海岛背景'
+               END
+               WHERE profile_key IN ('native', 'cutout', 'nine-grid', 'gif', 'ai-neon-city', 'ai-dark-fantasy', 'ai-voxel-buddy', 'sticker-summer-sky', 'sticker-sakura-city', 'sticker-tropical-island')""",
+            """INSERT INTO camera_profile (
+                 camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
+                 base_camera_profile_id, prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked, labels_json
+               ) VALUES
+                 (12, 'ai-action-figure', 0, 2, 'AI 盒装手办', '把你做成限量版收藏手办', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1007}}',
+                  'file:///android_asset/camera-covers/ai-action-figure.jpg', 110, 0, 0,
+                  '{"zh":{"name":"AI 盒装手办","description":"把你做成限量版收藏手办"},"en":{"name":"AI Action Figure","description":"Become a limited-edition collectible"}}'),
+                 (13, 'ai-meme-stickers', 0, 2, 'AI 表情包', '四连专属表情包，主角是你', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1008}}',
+                  'file:///android_asset/camera-covers/ai-meme-stickers.jpg', 120, 0, 0,
+                  '{"zh":{"name":"AI 表情包","description":"四连专属表情包，主角是你"},"en":{"name":"AI Meme Pack","description":"Four stickers starring you"}}'),
+                 (14, 'ai-renaissance-cat', 0, 2, 'AI 名画贵族', '抱着胖橘猫，入画十六世纪', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1009}}',
+                  'file:///android_asset/camera-covers/ai-renaissance-cat.jpg', 130, 0, 0,
+                  '{"zh":{"name":"AI 名画贵族","description":"抱着胖橘猫，入画十六世纪"},"en":{"name":"AI Royal Portrait","description":"A 16th-century masterpiece, fat cat included"}}'),
+                 (15, 'ai-wanted-poster', 0, 2, 'AI 悬赏通缉', '因偷光甜甜圈被全城通缉', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1010}}',
+                  'file:///android_asset/camera-covers/ai-wanted-poster.jpg', 140, 0, 0,
+                  '{"zh":{"name":"AI 悬赏通缉","description":"因偷光甜甜圈被全城通缉"},"en":{"name":"AI Wanted Poster","description":"Wanted for stealing all the donuts"}}'),
+                 (16, 'ai-claymation', 0, 2, 'AI 黏土小人', '被捏成定格动画里的黏土人', NULL, NULL,
+                  '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1011}}',
+                  'file:///android_asset/camera-covers/ai-claymation.jpg', 150, 0, 0,
+                  '{"zh":{"name":"AI 黏土小人","description":"被捏成定格动画里的黏土人"},"en":{"name":"AI Claymation","description":"You, hand-sculpted in clay"}}')""",
+            """INSERT INTO camera_asset (
+                 camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
+               ) VALUES
+                 (1007, 12, NULL, 3, 'assets/ai_reference_action_figure.png', 1024, 1536, 'AI template: collectible action figure in a blister pack', 'resource_pack'),
+                 (1008, 13, NULL, 3, 'assets/ai_reference_meme_stickers.png', 1024, 1536, 'AI template: four chibi meme stickers', 'resource_pack'),
+                 (1009, 14, NULL, 3, 'assets/ai_reference_renaissance_cat.png', 1024, 1536, 'AI template: Renaissance noble holding a crowned fat cat', 'resource_pack'),
+                 (1010, 15, NULL, 3, 'assets/ai_reference_wanted_poster.png', 1024, 1536, 'AI template: Wild West donut-thief wanted poster', 'resource_pack'),
+                 (1011, 16, NULL, 3, 'assets/ai_reference_claymation.png', 1024, 1536, 'AI template: claymation character in a clay kitchen', 'resource_pack')""",
         ),
     )
 }

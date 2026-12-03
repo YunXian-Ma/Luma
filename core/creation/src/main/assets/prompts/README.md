@@ -1,27 +1,29 @@
 # Prompt directory
 
-This directory holds the legacy workflow-render prompt. Fixed prompts for the built-in AI camera
-presets are stored with their `camera_profile.config_json` workflows; no text model creates cameras.
-Prompt files remain versioned text so changes can be reviewed and tested like code. `PromptSource`
-isolates how they are read (Android assets at runtime, a plain directory read in JVM tests).
+Model-facing prompt templates, versioned like code. `PromptSource` isolates how they are read
+(Android assets at runtime, a plain directory read in JVM tests).
 
 ## Layout
 
-- `camera_render/final.v1.md` — the legacy renderer instruction for already-saved workflow cameras.
+- `ai_camera/template_swap.v1.md` — the shared instruction for every AI camera. It defines the two
+  input images (1 = the user's face crop for identity, 2 = the camera's template) and the identity,
+  blending and output rules. Each camera's own `prompt.md` (in its resource pack under
+  `feature/gallery/resource-packs/<cameraKey>/`) is inserted as `{{scene_prompt}}` and only
+  describes which character to replace and what makes that template fun.
 
 ## Naming and versioning
 
-- File names end in a version suffix, e.g. `system.v1.md`. When the *meaning* of a prompt
-  changes, add a new `v2` file instead of editing `v1` in place, so a camera created under an
-  older prompt can still be traced back to the exact text that produced it.
+- File names end in a version suffix, e.g. `template_swap.v1.md`. When the *meaning* of a prompt
+  changes, add a new version instead of rewriting history in place.
+
 ## Placeholders
 
 - Placeholders use a double-curly-brace name and are filled in by `PromptTemplate.render`.
-- `camera_render/final.v1.md` uses `{{camera_name}}`, `{{camera_description}}`, and `{{workflow_json}}`.
+- `ai_camera/template_swap.v1.md` uses `{{scene_prompt}}`.
 - Rendering fails fast: a missing value throws, and a value that itself contains `{{...}}` is
   never expanded a second time (the renderer scans the template exactly once).
 
 ## Editing
 
-- Prompt bodies are written in English.
-- Keep the legacy workflow render prompt aligned with `CameraWorkflow.kt` and `WorkflowValidator.kt`.
+- The image model (Agnes) follows Chinese instructions well; AI camera prompts are written in Chinese.
+- Keep image numbering aligned with `RemoteWorkflowImageRenderer`: image 1 is identity, image 2 is the template.

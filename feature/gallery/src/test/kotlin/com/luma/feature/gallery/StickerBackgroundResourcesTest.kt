@@ -34,7 +34,10 @@ class StickerBackgroundResourcesTest {
     @Test
     fun resourcePacksContainOnlyFixedCameraSpecificFiles() {
         val context = RuntimeEnvironment.getApplication()
-        listOf("ai-summer-cartoon", "ai-sakura-city", "ai-tropical-island").forEach { cameraKey ->
+        listOf(
+            "ai-neon-city", "ai-dark-fantasy", "ai-voxel-buddy", "ai-action-figure",
+            "ai-meme-stickers", "ai-renaissance-cat", "ai-wanted-poster", "ai-claymation",
+        ).forEach { cameraKey ->
             val entries = resourcePack(context, cameraKey)
             assertEquals(setOf("reference.png", "prompt.md"), entries.keys)
             assertTrue(entries.getValue("prompt.md").decodeToString().isNotBlank())
@@ -43,6 +46,15 @@ class StickerBackgroundResourcesTest {
             val entries = resourcePack(context, cameraKey)
             assertEquals(setOf("background.jpg"), entries.keys)
         }
+    }
+
+    @Test
+    fun everyPackPublishesItsCoverOutsideTheZip() {
+        val context = RuntimeEnvironment.getApplication()
+        val packs = context.assets.list("camera-packs").orEmpty().map { it.removeSuffix(".zip") }.toSet()
+        val covers = context.assets.list("camera-covers").orEmpty().map { it.removeSuffix(".jpg") }.toSet()
+
+        assertEquals(packs, covers)
     }
 
     @Test

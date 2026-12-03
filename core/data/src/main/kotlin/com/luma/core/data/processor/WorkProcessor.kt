@@ -170,7 +170,7 @@ class WorkProcessor(
         val captured = still(source, workflowSourceMaxSide(workflow.mode, source.widthPx, source.heightPx))
         var rendered: Bitmap? = null
         return try {
-            val result = workflowCaptureRenderer.render(captured, workflow, a.w.work.cameraNameSnapshot.orEmpty())
+            val result = workflowCaptureRenderer.render(captured, workflow)
             rendered = result
             saveJpeg(a, result, "wf_")
         } finally {
