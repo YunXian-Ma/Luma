@@ -132,6 +132,7 @@ fun PhotoSetScreen(
         items.getOrNull(pager.currentPage.coerceAtMost((items.size - 1).coerceAtLeast(0)))
     }
     var tiles by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
+    var viewing by remember { mutableStateOf<File?>(null) }
     var dialIndex by remember { mutableIntStateOf(0) }
     var dialFocusIndex by remember { mutableIntStateOf(0) }
     var dialDragging by remember { mutableStateOf(false) }
@@ -234,6 +235,7 @@ fun PhotoSetScreen(
                         videoFile = vm::videoFile,
                         onDelete = { vm.delete(item) },
                         onOpenTiles = { list, i -> tiles = list to i },
+                        onOpenPhoto = { photo -> viewing = photo },
                         onRetry = vm::retry,
                     )
                 }
@@ -304,6 +306,7 @@ fun PhotoSetScreen(
     }
 
     tiles?.let { (list, start) -> GridTileViewer(list, start) { tiles = null } }
+    viewing?.let { photo -> PhotoViewer(photo) { viewing = null } }
 }
 
 @Composable

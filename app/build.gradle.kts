@@ -1,4 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
+import java.util.Properties
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
@@ -85,9 +86,28 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    // Phone security scanners flag the shared "CN=Android Debug" certificate, so every build installed on a
+    // device is signed with Luma's own key from the git-ignored signing/ folder when it is present.
+    val signingProperties = rootProject.file("signing/signing.properties")
+    val lumaSigning = if (signingProperties.isFile) {
+        val props = Properties().apply { signingProperties.inputStream().use { load(it) } }
+        signingConfigs.create("luma") {
+            storeFile = rootProject.file("signing/${props.getProperty("storeFile")}")
+            storePassword = props.getProperty("storePassword")
+            keyAlias = props.getProperty("keyAlias")
+            keyPassword = props.getProperty("keyPassword")
+        }
+    } else {
+        null
+    }
     buildTypes {
+        debug {
+            lumaSigning?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
+            isDebuggable = false
+            signingConfig = lumaSigning ?: signingConfigs.getByName("debug")
         }
     }
 }

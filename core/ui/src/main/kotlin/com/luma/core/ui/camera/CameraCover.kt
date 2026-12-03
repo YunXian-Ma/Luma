@@ -16,6 +16,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -81,15 +83,25 @@ internal fun CameraProfile.iconRes(
 }
 
 /**
- * Full-bleed dial cover: the record's preview image (so even locked cameras tease their result) or a soft
- * gradient in the camera's colour, with a white glyph, clipped to a circle
- * by the caller. [iconRotation] turns only the glyph, so it stays upright when the phone is held sideways.
+ * Full-bleed camera artwork: the record's preview image (so even locked cameras tease their result) or a
+ * soft gradient in the camera's colour with a white glyph, clipped by the caller. [iconRotation] turns only
+ * the glyph so it stays upright when the phone is held sideways; [saturation] 0..1 drains the colour (locked
+ * cameras); [glyphBadge] adds the small type glyph over preview images, which large posters leave out.
  */
 @Composable
-fun CameraCover(camera: CameraProfile, modifier: Modifier = Modifier, iconRotation: Float = 0f) {
+fun CameraCover(
+    camera: CameraProfile,
+    modifier: Modifier = Modifier,
+    iconRotation: Float = 0f,
+    saturation: Float = 1f,
+    glyphBadge: Boolean = true,
+) {
     val mode = remember(camera.configJson) { parseWorkflow(camera.configJson)?.mode }
     val colors = remember(camera.key, camera.kind, mode) { camera.coverColors(mode) }
     val iconRes = remember(camera.key, camera.kind, mode) { camera.iconRes(mode) }
+    val filter = remember(saturation) {
+        if (saturation >= 1f) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation.coerceIn(0f, 1f)) })
+    }
     val coverUri = camera.previewRef
     Box(modifier, contentAlignment = Alignment.Center) {
         if (coverUri != null) {
@@ -98,25 +110,30 @@ fun CameraCover(camera: CameraProfile, modifier: Modifier = Modifier, iconRotati
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = BiasAlignment(0f, -0.45f),
+                colorFilter = filter,
                 modifier = Modifier.fillMaxSize(),
             )
-            // A tinted floor keeps the small type glyph readable over busy artwork.
-            Canvas(Modifier.fillMaxSize()) {
-                drawRect(Brush.verticalGradient(listOf(Color.Transparent, colors.deep.copy(alpha = 0.85f)), startY = size.height * 0.55f))
+            if (glyphBadge) {
+                // A tinted floor keeps the small type glyph readable over busy artwork.
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, colors.deep.copy(alpha = 0.85f)), startY = size.height * 0.55f))
+                }
+                Image(
+                    painterResource(iconRes),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(Color.White),
+                    modifier = Modifier
+                        .align(BiasAlignment(0f, 0.78f))
+                        .fillMaxWidth(0.26f)
+                        .fillMaxHeight(0.26f)
+                        .graphicsLayer { rotationZ = iconRotation },
+                )
             }
-            Image(
-                painterResource(iconRes),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(Color.White),
-                modifier = Modifier
-                    .align(BiasAlignment(0f, 0.78f))
-                    .fillMaxWidth(0.26f)
-                    .fillMaxHeight(0.26f)
-                    .graphicsLayer { rotationZ = iconRotation },
-            )
         } else {
+            val light = colors.light.desaturate(saturation)
+            val deep = colors.deep.desaturate(saturation)
             Canvas(Modifier.fillMaxSize()) {
-                drawRect(Brush.linearGradient(listOf(colors.light, colors.deep), Offset.Zero, Offset(size.width, size.height)))
+                drawRect(Brush.linearGradient(listOf(light, deep), Offset.Zero, Offset(size.width, size.height)))
                 // A faint highlight in the top-left corner gives the flat colour some depth.
                 drawCircle(
                     Brush.radialGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent), Offset(size.width * 0.28f, size.height * 0.22f), size.minDimension * 0.7f),
@@ -131,4 +148,10 @@ fun CameraCover(camera: CameraProfile, modifier: Modifier = Modifier, iconRotati
             )
         }
     }
+}
+
+private fun Color.desaturate(saturation: Float): Color {
+    if (saturation >= 1f) return this
+    val gray = red * 0.299f + green * 0.587f + blue * 0.114f
+    return lerp(Color(gray, gray, gray, alpha), this, saturation.coerceIn(0f, 1f))
 }

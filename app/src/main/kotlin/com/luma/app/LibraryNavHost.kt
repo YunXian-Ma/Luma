@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.sp
 import com.luma.core.designsystem.GlassBackdrop
 import com.luma.core.designsystem.LocalBottomBarInset
 import com.luma.core.designsystem.LumaType
-import com.luma.core.designsystem.glass
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -55,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -128,7 +128,7 @@ fun LibraryNavHost(
 
     val showBar = atLibraryRoot && activeTab != null
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val barInset = if (showBar) navInset + BAR_GAP + BAR_HEIGHT + 14.dp else 0.dp
+    val barInset = if (showBar) navInset + BAR_HEIGHT + 16.dp else 0.dp
     GlassBackdrop {
         CompositionLocalProvider(LocalBottomBarInset provides barInset) {
             NavHost(
@@ -201,26 +201,35 @@ fun LibraryNavHost(
                 active = activeTab,
                 onTabSelected = ::selectTab,
                 onShoot = onBackToCamera,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + BAR_GAP),
+                navInset = navInset,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }
 }
 
 /**
- * Floating glass bar. The shoot button is the app's own icon, standing 30% above the bar's top edge
- * and 70% inside it, between the second and third tab.
+ * Solid bar docked to the bottom edge and running under the system navigation area, so scrolling content
+ * never shows through it. The shoot button is the app's own icon, standing 30% above the bar's top edge.
  */
 @Composable
 private fun LibraryBottomBar(
     active: LibraryTab,
     onTabSelected: (LibraryTab) -> Unit,
     onShoot: () -> Unit,
+    navInset: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxWidth().padding(horizontal = 18.dp).height(BAR_HEIGHT)) {
+    val palette = LocalLumaPalette.current
+    val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+    Box(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxSize().glass(RoundedCornerShape(BAR_HEIGHT / 2), elevation = 10.dp).padding(horizontal = 6.dp),
+            Modifier.fillMaxWidth()
+                .shadow(20.dp, shape, clip = false, ambientColor = palette.spot, spotColor = palette.ink.copy(alpha = 0.18f))
+                .background(palette.card, shape)
+                .padding(bottom = navInset)
+                .height(BAR_HEIGHT)
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LibraryTab.entries.forEachIndexed { index, tab ->
@@ -230,7 +239,7 @@ private fun LibraryBottomBar(
         }
         ShootButton(
             onShoot,
-            Modifier.align(Alignment.BottomCenter).offset(y = -(BAR_HEIGHT - SHOOT_HALO * (1 - SHOOT_ABOVE))),
+            Modifier.align(Alignment.TopCenter).offset(y = -(SHOOT_HALO * SHOOT_ABOVE)),
         )
     }
 }
@@ -287,7 +296,6 @@ private fun ShootButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 private const val ICON_PX = 240
 
 private val BAR_HEIGHT = 58.dp
-private val BAR_GAP = 10.dp
 private val SHOOT_HALO = 66.dp
 private val SHOOT_ICON = 58.dp
 
