@@ -65,12 +65,32 @@ class PhotoSetItemsTest {
     }
 
     @Test
-    fun originalPageIndexFindsOnlyTheRequestedOriginal() {
+    fun pageIndexFindsTheRequestedOriginalOrCreationOutput() {
         val creation = work(10, createdAt = 200, outputs = listOf(asset(11, 200)))
         val items = listOf(PhotoSetItem.Creation(creation), PhotoSetItem.Original(original))
 
-        assertEquals(1, PhotoSetItems.originalPageIndex(items, assetId = 1))
-        assertNull(PhotoSetItems.originalPageIndex(items, assetId = 11))
-        assertNull(PhotoSetItems.originalPageIndex(items, assetId = 99))
+        assertEquals(1, PhotoSetItems.pageIndexForAsset(items, assetId = 1))
+        assertEquals(0, PhotoSetItems.pageIndexForAsset(items, assetId = 11))
+        assertNull(PhotoSetItems.pageIndexForAsset(items, assetId = 99))
+    }
+
+    @Test
+    fun pageIndexFindsTheRequestedGeneratedImageAsWellAsAnOriginal() {
+        val generated = work(10, createdAt = 200, outputs = listOf(asset(11, 200)))
+        val items = listOf(PhotoSetItem.Creation(generated), PhotoSetItem.Original(original))
+
+        assertEquals(0, PhotoSetItems.pageIndexForAsset(items, assetId = 11))
+        assertEquals(1, PhotoSetItems.pageIndexForAsset(items, assetId = 1))
+        assertNull(PhotoSetItems.pageIndexForAsset(items, assetId = 99))
+    }
+
+    @Test
+    fun newestPhotoPerSetCanBeSelectedWhenItIsAGeneratedOutput() {
+        val original = asset(1, createdAt = 100)
+        val olderWork = work(10, createdAt = 200, outputs = listOf(asset(11, 200)))
+        val latestWork = work(20, createdAt = 300, outputs = listOf(asset(21, 300)))
+        val items = PhotoSetItems.order(original, listOf(olderWork, latestWork))
+
+        assertEquals(0, PhotoSetItems.pageIndexForAsset(items, assetId = 21))
     }
 }

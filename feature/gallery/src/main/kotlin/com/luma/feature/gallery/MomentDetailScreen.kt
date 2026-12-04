@@ -73,7 +73,7 @@ fun MomentDetailScreen(
     }
     var retryToken by remember(graph) { mutableIntStateOf(0) }
     val state by remember(graph, retryToken) {
-        graph.media.observeOriginalPhotos()
+        graph.media.observeMomentPhotos()
             .map<List<PhotoTimelineEntry>, LumaResult<List<PhotoTimelineEntry>>> { LumaResult.Ok(it) }
             .catch { error ->
                 Log.e("LumaMomentDetail", "Could not read the selected time collection", error)

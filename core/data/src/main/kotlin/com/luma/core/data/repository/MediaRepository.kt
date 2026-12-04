@@ -26,6 +26,7 @@ class MediaRepository(
 ) {
     suspend fun get(id: Long): MediaAsset? = dao.get(id)
     fun observeOriginalPhotos(): Flow<List<PhotoTimelineEntry>> = dao.observeOriginalPhotos()
+    fun observeMomentPhotos(): Flow<List<PhotoTimelineEntry>> = dao.observeMomentPhotos()
     fun file(path: String): File = store.resolve(path)
     fun file(asset: MediaAsset): File = store.resolve(asset.storagePath)
 

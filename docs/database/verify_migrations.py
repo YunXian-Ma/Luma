@@ -24,7 +24,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 12
+CURRENT = 13
 
 
 def read(path):
@@ -418,10 +418,10 @@ if camera_keys(all_query.group(1)) != [
     fail("the manager must list every built-in camera in the shared sort_order")
 
 fresh.executescript("""
-INSERT INTO media_asset (media_asset_id, media_kind, origin_kind, storage_path, thumbnail_path, mime_type, captured_at, created_at) VALUES
-  (1, 1, 0, 'originals/a.jpg', NULL, 'image/jpeg', 100, 200),
-  (2, 1, 1, 'originals/b.jpg', NULL, 'image/jpeg', NULL, 400),
-  (3, 1, 2, 'outputs/a.jpg', 'thumbs/a.jpg', 'image/jpeg', NULL, 800);
+INSERT INTO media_asset (media_asset_id, media_kind, origin_kind, storage_path, thumbnail_path, mime_type, captured_at, created_at, photo_set_id) VALUES
+  (1, 1, 0, 'originals/a.jpg', NULL, 'image/jpeg', 100, 200, 1),
+  (2, 1, 1, 'originals/b.jpg', NULL, 'image/jpeg', NULL, 400, 2),
+  (3, 1, 2, 'outputs/a.jpg', 'thumbs/a.jpg', 'image/jpeg', NULL, 800, 1);
 INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, created_at, last_activity_at) VALUES
   (1, 1, 3, 300, 900),
   (2, 2, 2, 500, 1000),
@@ -432,9 +432,20 @@ moments_query = re.search(r'fun observeMoments\(\).*?"""(.*?)"""', set_dao, re.S
 if not moments_query:
     fail("cannot find the moments query in PhotoSetDao.kt")
 moments = sorted(fresh.execute(moments_query.group(1)).fetchall())
-expected = [(1, 100, 'thumbs/a.jpg'), (2, 400, 'originals/b.jpg'), (3, 600, None)]
+expected = [(1, 800, 'thumbs/a.jpg'), (2, 400, 'originals/b.jpg'), (3, 600, None)]
 if moments != expected:
-    fail(f"moments must use original capture/import time and survive a deleted root: {moments}")
+    fail(f"moments must use the newest image in each set and survive a deleted root: {moments}")
+
+media_dao = read(f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/dao/MediaAssetDao.kt")
+latest_photo_query = re.search(r'fun observeMomentPhotos\(\).*?"""(.*?)"""', media_dao, re.S)
+if not latest_photo_query:
+    fail("cannot find the latest-photo-per-set query in MediaAssetDao.kt")
+latest_photo_sql = latest_photo_query.group(1).replace("$assetCols", media_cols)
+latest_photos = [(row[0], row[13], row[14]) for row in fresh.execute(latest_photo_sql, (1,)).fetchall()]
+if latest_photos != [(3, 1, 800), (2, 2, 400)]:
+    fail(f"moments must show each set's newest image, including generated images: {latest_photos}")
+if "base_camera_profile_id" in columns(fresh)["camera_profile"]:
+    fail("camera_profile must not store a base camera relationship")
 
 fresh.executescript("""
 INSERT INTO media_asset (media_asset_id, media_kind, origin_kind, storage_path, mime_type, captured_at, created_at) VALUES

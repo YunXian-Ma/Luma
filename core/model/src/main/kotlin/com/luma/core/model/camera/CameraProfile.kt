@@ -7,7 +7,6 @@ data class CameraProfile(
     val kind: CameraKind,
     val name: String,
     val description: String?,
-    val baseProfileId: Long?,
     val prompt: String?,
     val configJson: String,
     val sortOrder: Int,

@@ -8,10 +8,17 @@ import com.luma.core.model.work.WorkWithAssets
 object PhotoSetItems {
     private const val PREVIEW_COUNT = 3
 
-    /** Page containing the requested original, or null when it is unavailable. */
-    fun originalPageIndex(items: List<PhotoSetItem>, assetId: Long): Int? =
-        items.indexOfFirst { it is PhotoSetItem.Original && it.asset.id == assetId }
-            .takeIf { it >= 0 }
+    /** Page containing a photo set's requested item, whether it is an original or a creation output. */
+    fun pageIndexForAsset(items: List<PhotoSetItem>, assetId: Long): Int? =
+        items.indexOfFirst { item ->
+            containsAsset(item, assetId)
+        }.takeIf { it >= 0 }
+
+    /** Whether [assetId] is the image displayed by this set item. */
+    fun containsAsset(item: PhotoSetItem, assetId: Long): Boolean = when (item) {
+        is PhotoSetItem.Original -> item.asset.id == assetId
+        is PhotoSetItem.Creation -> item.work.outputs.any { it.id == assetId }
+    }
 
     /** Processing items first, then newest first; on equal times creations precede the original. */
     fun order(original: MediaAsset?, works: List<WorkWithAssets>): List<PhotoSetItem> {

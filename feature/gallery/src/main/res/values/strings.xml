@@ -5,7 +5,7 @@
     <string name="photos_empty">No photos yet. Take or import a photo to see it here.</string>
     <string name="photos_error">Couldn’t load your photos.</string>
     <string name="photos_retry">Retry</string>
-    <string name="photos_original_unavailable">This original photo is no longer available.</string>
+    <string name="photos_asset_unavailable">This photo is no longer available.</string>
     <plurals name="photos_day_count">
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>

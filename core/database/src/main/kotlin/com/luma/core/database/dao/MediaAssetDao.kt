@@ -43,6 +43,26 @@ class MediaAssetDao(private val db: LumaDatabase) {
         }
     }
 
+    /** One newest still image per photo set, regardless of camera/import/generated origin. */
+    /** One newest still image per photo set, regardless of camera/import/generated origin. */
+    fun observeMomentPhotos(): Flow<List<PhotoTimelineEntry>> = db.observe { c ->
+        val assetCols = "m.${MEDIA_COLS.replace(", ", ", m.")}"
+        c.query(
+            """SELECT $assetCols, s.photo_set_id, COALESCE(m.captured_at, m.created_at)
+               FROM photo_set s
+               JOIN media_asset m ON m.media_asset_id = (
+                 SELECT newest.media_asset_id FROM media_asset newest
+                 WHERE newest.photo_set_id = s.photo_set_id AND newest.media_kind = ?
+                 ORDER BY COALESCE(newest.captured_at, newest.created_at) DESC, newest.media_asset_id DESC
+                 LIMIT 1
+               )
+               ORDER BY COALESCE(m.captured_at, m.created_at) DESC, m.media_asset_id DESC""",
+            listOf(MediaKind.IMAGE.code),
+        ) { row ->
+            PhotoTimelineEntry(row.toMedia(), row.getLong(13), row.getLong(14))
+        }
+    }
+
     suspend fun setThumbnail(id: Long, path: String) = db.write { c ->
         c.run("UPDATE media_asset SET thumbnail_path = ? WHERE media_asset_id = ?", listOf(path, id))
     }

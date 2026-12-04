@@ -276,7 +276,6 @@ class CameraResourcePackInstallerTest {
         kind = CameraKind.AI,
         name = "AI Summer",
         description = null,
-        baseProfileId = null,
         prompt = null,
         configJson = "{}",
         sortOrder = 50,
