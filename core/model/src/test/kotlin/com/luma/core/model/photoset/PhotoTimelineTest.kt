@@ -77,7 +77,7 @@ class PhotoTimelineTest {
     }
 
     @Test
-    fun importedPhotosUseCreationTimeForCalendarMomentsButNeverFormBursts() {
+    fun importedImagesUseCreationTimeForAllMomentGrouping() {
         val imported = listOf(
             entry(1, "2026-03-07T10:00:00Z", origin = OriginKind.PICKER),
             entry(2, "2026-03-07T11:00:00Z", origin = OriginKind.PICKER),
@@ -87,7 +87,7 @@ class PhotoTimelineTest {
 
         assertEquals(listOf(2L, 1L), moments.single { it.kind == TimeMomentKind.YEAR }.photos.map { it.asset.id })
         assertEquals(listOf(2L, 1L), moments.single { it.kind == TimeMomentKind.WEEKEND }.photos.map { it.asset.id })
-        assertNull(moments.firstOrNull { it.kind == TimeMomentKind.CONTINUOUS })
+        assertEquals(listOf(2L, 1L), moments.single { it.kind == TimeMomentKind.CONTINUOUS }.photos.map { it.asset.id })
         assertNull(imported.first().asset.capturedAt)
         assertEquals(imported.first().asset.createdAt, imported.first().sourceTime)
     }
@@ -185,6 +185,20 @@ class PhotoTimelineTest {
         val moments = groupTimeMoments(photos, ZoneId.of("UTC"))
 
         assertNull(moments.firstOrNull { it.kind == TimeMomentKind.CONTINUOUS })
+    }
+
+    @Test
+    fun latestGeneratedImagesCanAppearInContinuousMoments() {
+        val moments = groupTimeMoments(
+            listOf(
+                entry(10, "2026-06-02T10:00:00Z", origin = OriginKind.GENERATED),
+                entry(11, "2026-06-02T10:30:00Z", origin = OriginKind.GENERATED),
+            ),
+            ZoneId.of("UTC"),
+        ).filter { it.kind == TimeMomentKind.CONTINUOUS }
+
+        assertEquals(1, moments.size)
+        assertEquals(listOf(11L, 10L), moments.single().photos.map { it.asset.id })
     }
 
     private fun entry(

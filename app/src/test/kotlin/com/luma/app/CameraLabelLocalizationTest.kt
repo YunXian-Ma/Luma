@@ -47,7 +47,6 @@ class CameraLabelLocalizationTest {
         kind = CameraKind.AI,
         name = "stored fallback",
         description = null,
-        baseProfileId = null,
         prompt = null,
         configJson = "{}",
         sortOrder = 0,

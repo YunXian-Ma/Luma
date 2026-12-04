@@ -12,11 +12,11 @@ import com.luma.core.image.BitmapLoader
 import com.luma.core.image.PortraitCutout
 import com.luma.core.image.workflow.FaceLocator
 import com.luma.core.image.workflow.SubjectSegmenter
+import com.luma.core.workflow.AIInputMode
 import com.luma.core.workflow.CameraWorkflow
 import com.luma.core.workflow.CameraWorkflowMode
 import java.io.ByteArrayOutputStream
 import java.io.File
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -33,9 +33,12 @@ fun interface WorkflowAssetImageSource {
     suspend fun image(assetId: Long): EncodedImage
 }
 
-/** The installed scene prompt of an AI camera's resource pack, keyed by its template asset id. */
+/** An installed AI scene prompt, addressed by a reference asset id or a prompt-only pack key. */
 fun interface AIReferencePromptSource {
     fun promptFor(assetId: Long): String?
+
+    /** Prompt-only AI cameras load their scene prompt by pack key instead of a reference-image asset ID. */
+    fun promptForPack(cameraKey: String): String? = null
 }
 
 interface WorkflowImageRenderer {
@@ -43,8 +46,8 @@ interface WorkflowImageRenderer {
 }
 
 /**
- * AI camera renderer: sends the user's face (identity, image 1) and the camera's template (image 2) to the
- * image model with the shared template-swap prompt, and returns a still in the template's aspect ratio.
+ * AI camera renderer: the workflow data selects the user-image treatment, optional reference image input,
+ * prompt source, and optional output grid.
  */
 class RemoteWorkflowImageRenderer(
     private val imageClient: ImageModelClient,
@@ -57,12 +60,43 @@ class RemoteWorkflowImageRenderer(
 ) : WorkflowImageRenderer {
     override suspend fun render(source: Bitmap, workflow: CameraWorkflow): Bitmap {
         if (workflow.mode != CameraWorkflowMode.AI_CREATIVE) fail(LumaError.UNSUPPORTED_WORK)
-        val templateId = workflow.referenceImageAssetId ?: fail(LumaError.AI_RESPONSE_INVALID)
-        val scene = scenePrompts.promptFor(templateId)?.takeIf(String::isNotBlank) ?: fail(LumaError.AI_RESPONSE_INVALID)
-        val identity = identityImage(source)
-        val template = assetImages.image(templateId)
-        val (width, height) = fitLongSide(template.width, template.height, OUTPUT_LONG_SIDE)
-        val prompt = prompts.aiCameraPrompt(scene, workflow.sprite)
+        val templateId = workflow.referenceImageAssetId
+        val promptPackKey = workflow.promptPackKey
+        val sprite = workflow.sprite
+        val scene = when {
+            promptPackKey != null -> scenePrompts.promptForPack(promptPackKey)
+                ?.takeIf(String::isNotBlank) ?: fail(LumaError.ASSET_FAILED)
+            templateId != null -> scenePrompts.promptFor(templateId)
+                ?.takeIf(String::isNotBlank) ?: workflow.generationPrompt.orEmpty()
+            else -> workflow.generationPrompt.orEmpty()
+        }
+        val identity = identityImage(source, workflow.aiInputMode)
+        val template = if (workflow.shouldIncludeReferenceImage) {
+            assetImages.image(templateId ?: fail(LumaError.AI_RESPONSE_INVALID))
+        } else {
+            null
+        }
+        val (width, height) = when {
+            template != null -> supportedModelSize(template.width, template.height)
+            sprite != null -> supportedModelSize(sprite.columns, sprite.rows)
+            else -> supportedModelSize(source.width, source.height)
+        }
+        val prompt = when {
+            template != null -> prompts.aiCameraPrompt(scene, sprite)
+            sprite != null -> prompts.aiAnimationPrompt(scene, sprite)
+            else -> prompts.aiIdentityPrompt(scene)
+        }
+        if (template == null) {
+            return imageClient.generate(
+                ImageGenerationRequest(
+                    prompt = prompt,
+                    width = width,
+                    height = height,
+                    referenceImageDataUrls = listOf(identity),
+                ),
+            )
+        }
+
         repeat(ECHO_RETRIES + 1) { attempt ->
             val result = imageClient.generate(
                 ImageGenerationRequest(
@@ -79,17 +113,25 @@ class RemoteWorkflowImageRenderer(
         fail(LumaError.AI_RESPONSE_INVALID)
     }
 
-    /** A tight face crop carries far more identity than a full-body cutout; the cutout is only the fallback. */
-    private suspend fun identityImage(source: Bitmap): String {
-        val bounds = faceLocator.faceBounds(source)
-        if (bounds != null) {
-            val face = Bitmap.createBitmap(source, bounds.left, bounds.top, bounds.width(), bounds.height())
-            try {
-                return imageEncoder.dataUrl(face)
-            } finally {
-                if (face !== source) face.recycle()
+    private suspend fun identityImage(source: Bitmap, mode: AIInputMode): String = when (mode) {
+        AIInputMode.FULL_PHOTO -> imageEncoder.dataUrl(source)
+        AIInputMode.PERSON_CUTOUT -> cutoutImage(source)
+        AIInputMode.FACE_CROP -> {
+            val bounds = faceLocator.faceBounds(source)
+            if (bounds == null) {
+                cutoutImage(source)
+            } else {
+                val face = Bitmap.createBitmap(source, bounds.left, bounds.top, bounds.width(), bounds.height())
+                try {
+                    imageEncoder.dataUrl(face)
+                } finally {
+                    if (face !== source) face.recycle()
+                }
             }
         }
+    }
+
+    private suspend fun cutoutImage(source: Bitmap): String {
         val cutout = PortraitCutout.cut(source, subjectSegmenter)
         try {
             return imageEncoder.dataUrlWithAlpha(cutout)
@@ -124,9 +166,13 @@ internal fun isTemplateEcho(result: Bitmap, templateFingerprint: FloatArray?): B
     return fingerprint.indices.all { kotlin.math.abs(fingerprint[it] - templateFingerprint[it]) < ECHO_MAX_CELL_DELTA }
 }
 
-internal fun fitLongSide(width: Int, height: Int, longSide: Int): Pair<Int, Int> {
-    val scale = longSide.toFloat() / maxOf(width, height)
-    return (width * scale).roundToInt().coerceAtLeast(1) to (height * scale).roundToInt().coerceAtLeast(1)
+private fun supportedModelSize(width: Int, height: Int): Pair<Int, Int> {
+    val aspect = width.toFloat() / height
+    return when {
+        aspect > 1.25f -> 1536 to 1024
+        aspect < 0.9f -> 1024 to 1536
+        else -> 1024 to 1024
+    }
 }
 
 /** JPEG-encodes photos and templates, PNG-encodes transparent cutouts, for model input. */
@@ -192,7 +238,6 @@ private const val WORKFLOW_INPUT_MAX_SIDE = 1024
 
 /** Templates carry small text and fine detail the model must reproduce, so they travel larger. */
 private const val TEMPLATE_INPUT_MAX_SIDE = 1536
-private const val OUTPUT_LONG_SIDE = 1536
 private const val JPEG_QUALITY = 90
 private const val FINGERPRINT_SIDE = 32
 private const val ECHO_MAX_CELL_DELTA = 0.08f

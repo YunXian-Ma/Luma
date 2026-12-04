@@ -180,15 +180,44 @@ class WorkflowValidatorTest {
     }
 
     @Test
-    fun aiCreativeRequiresAReferenceImage() {
+    fun aiCreativeRequiresAReferenceOnlyWhenCompositionIsEnabled() {
         val workflow = CameraWorkflow(
             nodes = emptyList(),
             output = "",
             mode = CameraWorkflowMode.AI_CREATIVE,
+            includeReferenceImage = true,
         )
 
         assertEquals(
             listOf("MISSING_REFERENCE_IMAGE"),
+            WorkflowValidator.validate(workflow, emptySet()).map { it.code.name },
+        )
+    }
+
+    @Test
+    fun aiCreativeAllowsReferencePromptAndSpriteToBeOmitted() {
+        val workflow = CameraWorkflow(
+            nodes = emptyList(),
+            output = "",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            includeReferenceImage = false,
+        )
+
+        assertTrue(WorkflowValidator.validate(workflow, emptySet()).isEmpty())
+    }
+
+    @Test
+    fun aiCreativeRequiresGridLayoutWhenSplittingIsEnabled() {
+        val workflow = CameraWorkflow(
+            nodes = emptyList(),
+            output = "",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            includeReferenceImage = false,
+            splitSpriteSheet = true,
+        )
+
+        assertEquals(
+            listOf("INVALID_OUTPUT_CONFIGURATION"),
             WorkflowValidator.validate(workflow, emptySet()).map { it.code.name },
         )
     }

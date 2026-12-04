@@ -72,6 +72,34 @@ class OpenAiCompatibleClientsTest {
     }
 
     @Test
+    fun imageClientUsesPortraitSizeForFourByFiveGrid() = runBlocking {
+        var body = ""
+        val engine = MockEngine { request ->
+            body = requestBody(request.body)
+            respond(
+                """{"created":1,"data":[{"b64_json":"${Base64.encodeToString(testPng(), Base64.NO_WRAP)}"}]}""",
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val client = InlineReferenceImageClient(ModelEndpointSettings("https://mock.provider/v1", "token", "image-model"), engine)
+
+        val output = client.generate(
+            ImageGenerationRequest(
+                prompt = "twenty-frame animation",
+                width = 1229,
+                height = 1536,
+                referenceImageDataUrls = listOf("data:image/jpeg;base64,photo"),
+            ),
+        )
+
+        val requestJson = Json.parseToJsonElement(body).jsonObject
+        assertEquals("1024x1536", requestJson.getValue("size").jsonPrimitive.content)
+        output.recycle()
+        client.close()
+    }
+
+    @Test
     fun imageClientIncludesReferenceImagesInTheCompatibleExtensionField() = runBlocking {
         var body = ""
         val engine = MockEngine { request ->

@@ -91,4 +91,21 @@ class WorkflowConfigTest {
         assertEquals("AI_CREATIVE", encoded.getValue("mode").jsonPrimitive.content)
         assertEquals(1004, encoded.getValue("referenceImageAssetId").jsonPrimitive.content.toLong())
     }
+
+    @Test
+    fun aiCreativeProcessingOptionsRoundTripAsIndependentConfiguration() {
+        val workflow = CameraWorkflow(
+            nodes = emptyList(),
+            output = "",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            generationPrompt = "make a comic portrait",
+            includeReferenceImage = false,
+            aiInputMode = AIInputMode.FULL_PHOTO,
+            sprite = SpriteSheet(rows = 5, columns = 4, frameMs = 120),
+            splitSpriteSheet = true,
+            encodeGif = false,
+        )
+
+        assertEquals(workflow, parseWorkflow(workflow.toConfigJson()))
+    }
 }

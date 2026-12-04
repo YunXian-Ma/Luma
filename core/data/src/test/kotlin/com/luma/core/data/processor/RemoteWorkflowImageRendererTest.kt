@@ -11,8 +11,11 @@ import com.luma.core.image.workflow.FaceLocator
 import com.luma.core.image.workflow.SubjectSegmenter
 import com.luma.core.workflow.CameraWorkflow
 import com.luma.core.workflow.CameraWorkflowMode
+import com.luma.core.workflow.AIInputMode
+import com.luma.core.workflow.SpriteSheet
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -53,6 +56,61 @@ class RemoteWorkflowImageRendererTest {
         source.recycle()
     }
 
+    @Test
+    fun fullPhotoModeSendsOnlyTheOriginalPhotoWithoutCutoutOrTemplate() = runBlocking {
+        val source = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val workflow = CameraWorkflow(
+            nodes = emptyList(),
+            output = "",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            generationPrompt = "夸张的循环梗图",
+            includeReferenceImage = false,
+            aiInputMode = AIInputMode.FULL_PHOTO,
+            sprite = SpriteSheet(rows = 5, columns = 4, frameMs = 120),
+        )
+
+        renderer(FaceLocator { error("Full photo mode must not detect or crop a face") }).render(source, workflow)
+
+        assertEquals(listOf(400 to 300), encodedSizes)
+        assertEquals(0, segmentations)
+        assertEquals(listOf("data:image/jpeg;base64,face"), received?.referenceImageDataUrls)
+        assertEquals(1024 to 1536, received!!.width to received!!.height)
+        assertTrue(received!!.prompt.contains("夸张的循环梗图"))
+        source.recycle()
+    }
+
+    @Test
+    fun personCutoutModeDoesNotUseTheFaceCrop() = runBlocking {
+        val source = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val workflow = aiWorkflow().copy(aiInputMode = AIInputMode.PERSON_CUTOUT)
+
+        renderer(FaceLocator { error("Person cutout mode must not detect or crop a face") }).render(source, workflow)
+
+        assertEquals(1, segmentations)
+        assertEquals("data:image/png;base64,cutout", received?.referenceImageDataUrls?.first())
+        source.recycle()
+    }
+
+    @Test
+    fun promptOnlyCameraUsesItsInstalledPackPrompt() = runBlocking {
+        val source = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val workflow = CameraWorkflow(
+            nodes = emptyList(),
+            output = "",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            promptPackKey = "meme-pack",
+            includeReferenceImage = false,
+            aiInputMode = AIInputMode.FULL_PHOTO,
+            sprite = SpriteSheet(rows = 5, columns = 4),
+        )
+
+        renderer(FaceLocator { error("Full photo mode must not detect or crop a face") }).render(source, workflow)
+
+        assertTrue(received!!.prompt.contains("来自资源包的剧情"))
+        assertEquals(1, received!!.referenceImageDataUrls.size)
+        source.recycle()
+    }
+
     private fun renderer(faceLocator: FaceLocator) = RemoteWorkflowImageRenderer(
         imageClient = object : ImageModelClient {
             override suspend fun generate(request: ImageGenerationRequest): Bitmap {
@@ -75,7 +133,11 @@ class RemoteWorkflowImageRendererTest {
             override suspend fun dataUrlWithAlpha(bitmap: Bitmap) = "data:image/png;base64,cutout"
         },
         assetImages = WorkflowAssetImageSource { id -> EncodedImage("data:image/jpeg;base64,template-$id", 1024, 1536) },
-        scenePrompts = AIReferencePromptSource { id -> if (id == 1007L) "  抱猫的贵族  " else null },
+        scenePrompts = object : AIReferencePromptSource {
+            override fun promptFor(assetId: Long) = if (assetId == 1007L) "  抱猫的贵族  " else null
+            override fun promptForPack(cameraKey: String) =
+                if (cameraKey == "meme-pack") "来自资源包的剧情" else null
+        },
         faceLocator = faceLocator,
         subjectSegmenter = SubjectSegmenter { photo ->
             segmentations++

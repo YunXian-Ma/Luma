@@ -73,7 +73,7 @@ class WorkProcessor(
                 WorkKind.GIF -> listOf(buildGif(a))
                 WorkKind.IMAGE_SPLIT -> split(a)
                 WorkKind.VIDEO_FRAMES -> frames(a)
-                WorkKind.AI_STILL -> listOf(if (parseWorkflow(w.work.cameraConfigSnapshotJson) != null) workflowStill(a) else cutout(a))
+                WorkKind.AI_STILL -> if (parseWorkflow(w.work.cameraConfigSnapshotJson) != null) workflowStill(a) else listOf(cutout(a))
                 WorkKind.CAMERA_PHOTO -> listOf(effect(a))
                 else -> fail(LumaError.UNSUPPORTED_WORK)
             }
@@ -162,8 +162,8 @@ class WorkProcessor(
         return output(a, rel, MediaKind.IMAGE, "image/png")
     }
 
-    /** A camera preset's workflow rendered over its captured source, as a flat JPEG output. */
-    private suspend fun workflowStill(a: Attempt): MediaAsset {
+    /** A camera preset's workflow rendered over its captured source, then optionally split or GIF-encoded. */
+    private suspend fun workflowStill(a: Attempt): List<MediaAsset> {
         val workflow = parseWorkflow(a.w.work.cameraConfigSnapshotJson) ?: fail(LumaError.WORKFLOW_INVALID)
         val p = LumaJson.decodeFromString(CutoutParams.serializer(), a.w.work.parametersJson)
         val source = a.w.inputs.firstOrNull { it.id == p.sourceAssetId } ?: a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
@@ -173,7 +173,23 @@ class WorkProcessor(
         return try {
             val result = workflowCaptureRenderer.render(captured, workflow)
             rendered = result
-            workflow.sprite?.let { sheet -> saveSpriteGif(a, result, sheet) } ?: saveJpeg(a, result, "wf_")
+            when {
+                workflow.shouldSplitSpriteSheet -> {
+                    val layout = workflow.sprite ?: fail(LumaError.WORKFLOW_INVALID)
+                    if (workflow.shouldEncodeGif) {
+                        listOf(saveSpriteGif(a, result, layout))
+                    } else {
+                        val frames = sliceSpriteSheet(result, layout)
+                        try {
+                            frames.map { saveJpeg(a, it, "frame_") }
+                        } finally {
+                            frames.forEach(Bitmap::recycle)
+                        }
+                    }
+                }
+                workflow.shouldEncodeGif -> listOf(saveSingleFrameGif(a, result, workflow.sprite?.frameMs ?: DEFAULT_GIF_FRAME_MS))
+                else -> listOf(saveJpeg(a, result, "wf_"))
+            }
         } finally {
             rendered?.takeIf { it !== captured }?.recycle()
             captured.recycle()
@@ -200,9 +216,21 @@ class WorkProcessor(
         }
     }
 
+    private suspend fun saveSingleFrameGif(a: Attempt, frame: Bitmap, frameMs: Int): MediaAsset {
+        val (rel, file) = store.newFile(StoreDir.OUTPUTS, "gif", "aigif_")
+        val encoder = GifEncoder(file, frame.width, frame.height, loop = true)
+        encoder.addFrame(frame, frameMs)
+        encoder.finish()
+        return output(a, rel, MediaKind.GIF, "image/gif")
+    }
+
     private suspend fun saveJpeg(a: Attempt, bmp: Bitmap, prefix: String): MediaAsset {
         val (rel, file) = store.newFile(StoreDir.OUTPUTS, "jpg", prefix)
         BitmapLoader.saveJpeg(bmp, file)
         return output(a, rel, MediaKind.IMAGE, "image/jpeg")
+    }
+
+    private companion object {
+        const val DEFAULT_GIF_FRAME_MS = 140
     }
 }

@@ -33,9 +33,12 @@ class CameraProfileDao(private val db: LumaDatabase) {
     suspend fun unlockedPackKeys(): List<String> = db.read { c ->
         c.query(
             """SELECT p.profile_key FROM camera_profile p
-               WHERE p.is_unlocked = 1 AND EXISTS (
-                 SELECT 1 FROM camera_asset a
-                 WHERE a.camera_profile_id = p.camera_profile_id AND a.adapter_key = 'resource_pack'
+               WHERE p.is_unlocked = 1 AND (
+                 EXISTS (
+                   SELECT 1 FROM camera_asset a
+                   WHERE a.camera_profile_id = p.camera_profile_id AND a.adapter_key = 'resource_pack'
+                 )
+                 OR json_extract(p.config_json, '$.workflow.promptPackKey') IS NOT NULL
                )""",
         ) { it.getText(0) }
     }

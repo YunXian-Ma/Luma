@@ -2,7 +2,6 @@ package com.luma.core.model.photoset
 
 import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
-import com.luma.core.model.media.OriginKind
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -61,9 +60,7 @@ fun groupTimeMoments(
 private fun continuousGroups(photos: List<PhotoTimelineEntry>): List<List<PhotoTimelineEntry>> {
     val candidates = photos.asSequence()
         .filter {
-            it.asset.origin == OriginKind.CAMERA &&
-                it.asset.kind == MediaKind.IMAGE &&
-                it.asset.capturedAt != null
+            it.asset.kind == MediaKind.IMAGE
         }
         .sortedWith(photoOldestFirst)
         .toList()

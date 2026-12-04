@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 12L
+    const val CURRENT_VERSION = 14L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -400,6 +400,60 @@ internal object Migrations {
         11L to listOf(
             """UPDATE camera_profile SET preview_ref = 'file:///android_asset/camera-covers/' || profile_key || '.jpg'
                WHERE profile_key IN ('native', 'cutout', 'nine-grid', 'gif')""",
+        ),
+        // v12 -> v13: remove the unused legacy "base camera" relationship from the live schema.
+        12L to listOf(
+            """CREATE TABLE camera_profile_v13 (
+                 camera_profile_id INTEGER PRIMARY KEY,
+                 profile_key TEXT NOT NULL UNIQUE,
+                 profile_origin INTEGER NOT NULL DEFAULT 0 CHECK (profile_origin IN (0, 1)),
+                 camera_kind INTEGER NOT NULL CHECK (camera_kind IN (0, 1, 2, 3, 4, 5)),
+                 name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 18),
+                 description TEXT,
+                 prompt TEXT CHECK (prompt IS NULL OR length(prompt) <= 120),
+                 config_json TEXT NOT NULL DEFAULT '{}',
+                 preview_ref TEXT,
+                 sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
+                 is_enabled INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
+                 created_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+                 updated_at INTEGER NOT NULL DEFAULT (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+                 is_unlocked INTEGER NOT NULL DEFAULT 1 CHECK (is_unlocked IN (0, 1)),
+                 labels_json TEXT NOT NULL DEFAULT '{}'
+               ) STRICT""",
+            """INSERT INTO camera_profile_v13 (
+                 camera_profile_id, profile_key, profile_origin, camera_kind, name, description, prompt,
+                 config_json, preview_ref, sort_order, is_enabled, created_at, updated_at, is_unlocked, labels_json
+               )
+               SELECT camera_profile_id, profile_key, profile_origin, camera_kind, name, description, prompt,
+                      config_json, preview_ref, sort_order, is_enabled, created_at, updated_at, is_unlocked, labels_json
+               FROM camera_profile""",
+            "DROP TABLE camera_profile",
+            "ALTER TABLE camera_profile_v13 RENAME TO camera_profile",
+            "CREATE INDEX idx_camera_profile_display ON camera_profile (is_enabled, sort_order, camera_profile_id)",
+            """CREATE TRIGGER trg_camera_profile_updated_at
+               AFTER UPDATE ON camera_profile
+               FOR EACH ROW
+               WHEN NEW.updated_at = OLD.updated_at
+               BEGIN
+                 UPDATE camera_profile
+                    SET updated_at = MAX(
+                      CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER),
+                      OLD.updated_at + 1
+                    )
+                  WHERE camera_profile_id = NEW.camera_profile_id;
+               END""",
+        ),
+        // v13 -> v14: add a prompt-only, full-photo meme camera with independently configured frame/GIF output.
+        13L to listOf(
+            """INSERT INTO camera_profile (
+                 camera_profile_id, profile_key, profile_origin, camera_kind, name, description, prompt,
+                 config_json, preview_ref, sort_order, is_enabled, is_unlocked, labels_json
+               ) VALUES (
+                 20, 'ai-meme-loop-20', 0, 2, 'AI 20格梗图循环', '把下班失败变成 20 格循环梗图', NULL,
+                 '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":120},"splitSpriteSheet":true,"encodeGif":true}}',
+                 'file:///android_asset/camera-covers/ai-meme-loop-20.jpg', 190, 0, 0,
+                 '{"zh":{"name":"AI 20格梗图循环","description":"把下班失败变成 20 格循环梗图"},"en":{"name":"AI Meme Loop","description":"A 20-frame loop about failing to clock out"}}'
+               )""",
         ),
     )
 }

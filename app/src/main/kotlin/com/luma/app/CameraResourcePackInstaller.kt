@@ -47,8 +47,17 @@ internal class CameraPackPromptSource(
         return file.readText(Charsets.UTF_8).trim().takeIf(String::isNotBlank)
     }
 
+    override fun promptForPack(cameraKey: String): String? {
+        if (!CAMERA_KEY_PATTERN.matches(cameraKey)) return null
+        val file = store.resolve(promptPackPath(cameraKey))
+        if (!file.isFile) return null
+        return file.readText(Charsets.UTF_8).trim().takeIf(String::isNotBlank)
+    }
+
     private companion object {
+        val CAMERA_KEY_PATTERN = Regex("[a-z0-9-]+")
         fun promptPath(assetId: Long) = "assets/camera-pack-prompts/$assetId.md"
+        fun promptPackPath(cameraKey: String) = "assets/camera-pack-prompts/$cameraKey.md"
     }
 }
 
@@ -75,7 +84,11 @@ internal class CameraResourcePackInstaller(
 
     private suspend fun installOrThrow(cameraKey: String) {
         ensure(CAMERA_KEY_PATTERN.matches(cameraKey), LumaError.ASSET_FAILED)
-        val asset = assetLookup(cameraKey) ?: fail(LumaError.ASSET_FAILED)
+        val asset = assetLookup(cameraKey)
+        if (asset == null) {
+            installPromptOnlyPack(cameraKey)
+            return
+        }
         ensure(
             asset.cameraProfileId != null &&
                 asset.adapterKey == RESOURCE_PACK_ADAPTER &&
@@ -85,13 +98,24 @@ internal class CameraResourcePackInstaller(
             LumaError.ASSET_FAILED,
         )
 
-        val expectedEntries = when (asset.kind) {
-            AssetKind.AI_REFERENCE -> AI_PACKAGE_ENTRIES
-            AssetKind.BACKGROUND -> STICKER_PACKAGE_ENTRIES
+        val entries = readArchive(source.open(cameraKey))
+        val validEntries = when (asset.kind) {
+            AssetKind.AI_REFERENCE ->
+                entries.keys == AI_PACKAGE_REQUIRED_ENTRIES || entries.keys == AI_PACKAGE_ENTRIES
+            AssetKind.BACKGROUND -> entries.keys == STICKER_PACKAGE_ENTRIES
             else -> fail(LumaError.ASSET_FAILED)
         }
-        val entries = readArchive(source.open(cameraKey))
-        ensure(entries.keys == expectedEntries, LumaError.ASSET_FAILED)
+        ensure(validEntries, LumaError.ASSET_FAILED)
+        val prompt = if (asset.kind == AssetKind.AI_REFERENCE) {
+            entries["prompt.md"]?.let { bytes ->
+                ensure(bytes.size <= MAX_PROMPT_BYTES, LumaError.ASSET_FAILED)
+                bytes.toString(Charsets.UTF_8).trim().also {
+                    ensure(it.isNotBlank(), LumaError.ASSET_FAILED)
+                }
+            }
+        } else {
+            null
+        }
 
         val imageName = if (asset.kind == AssetKind.AI_REFERENCE) "reference.png" else "background.jpg"
         val imageExtension = if (asset.kind == AssetKind.AI_REFERENCE) ".png" else ".jpg"
@@ -99,12 +123,23 @@ internal class CameraResourcePackInstaller(
         installFile(asset.storagePath, entries.getValue(imageName), asset.width to asset.height)
 
         if (asset.kind == AssetKind.AI_REFERENCE) {
-            val promptBytes = entries.getValue("prompt.md")
-            ensure(promptBytes.size <= MAX_PROMPT_BYTES, LumaError.ASSET_FAILED)
-            val prompt = promptBytes.toString(Charsets.UTF_8).trim()
-            ensure(prompt.isNotBlank(), LumaError.ASSET_FAILED)
-            installFile(promptPath(asset.id), prompt.toByteArray(Charsets.UTF_8), expectedDimensions = null)
+            if (prompt == null) {
+                deletePromptSidecar(asset.id)
+            } else {
+                installFile(promptPath(asset.id), prompt.toByteArray(Charsets.UTF_8), expectedDimensions = null)
+            }
         }
+    }
+
+    /** Prompt-only AI cameras have no camera_asset row or template image; their ZIP contains only prompt.md. */
+    private suspend fun installPromptOnlyPack(cameraKey: String) {
+        val entries = readArchive(source.open(cameraKey))
+        ensure(entries.keys == PROMPT_ONLY_PACKAGE_ENTRIES, LumaError.ASSET_FAILED)
+        val bytes = entries.getValue("prompt.md")
+        ensure(bytes.size <= MAX_PROMPT_BYTES, LumaError.ASSET_FAILED)
+        val prompt = bytes.toString(Charsets.UTF_8).trim()
+        ensure(prompt.isNotBlank(), LumaError.ASSET_FAILED)
+        installFile(promptPackPath(cameraKey), prompt.toByteArray(Charsets.UTF_8), expectedDimensions = null)
     }
 
     private fun readArchive(input: InputStream): Map<String, ByteArray> {
@@ -202,6 +237,12 @@ internal class CameraResourcePackInstaller(
         size >= suffix.size && suffix.indices.all { this[size - suffix.size + it] == suffix[it] }
 
     private fun promptPath(assetId: Long): String = "${PROMPT_DIRECTORY}/$assetId.md"
+    private fun promptPackPath(cameraKey: String): String = "${PROMPT_DIRECTORY}/$cameraKey.md"
+
+    private fun deletePromptSidecar(assetId: Long) {
+        val file = store.resolve(promptPath(assetId))
+        ensure(!file.exists() || file.delete(), LumaError.ASSET_FAILED)
+    }
 
     private companion object {
         const val RESOURCE_PACK_ADAPTER = "resource_pack"
@@ -214,7 +255,9 @@ internal class CameraResourcePackInstaller(
         const val MAX_IMAGE_DIMENSION = 8192
         const val IMAGE_DECODE_MAX_SIDE = 2048
         val CAMERA_KEY_PATTERN = Regex("[a-z0-9-]+")
+        val AI_PACKAGE_REQUIRED_ENTRIES = setOf("reference.png")
         val AI_PACKAGE_ENTRIES = setOf("reference.png", "prompt.md")
+        val PROMPT_ONLY_PACKAGE_ENTRIES = setOf("prompt.md")
         val STICKER_PACKAGE_ENTRIES = setOf("background.jpg")
         val JPEG_START = byteArrayOf(0xFF.toByte(), 0xD8.toByte())
         val JPEG_END = byteArrayOf(0xFF.toByte(), 0xD9.toByte())

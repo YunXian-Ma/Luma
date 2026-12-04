@@ -66,6 +66,7 @@ import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.model.camera.RecreateRules
 import com.luma.core.model.photoset.PhotoSetItems
+import com.luma.core.model.photoset.PhotoSetItem
 import com.luma.core.ui.camera.ArcCameraSelector
 import com.luma.core.ui.camera.ArcCenterY
 import com.luma.core.ui.camera.CameraLabel
@@ -100,32 +101,34 @@ fun PhotoSetScreen(
     val undoVisible by vm.undoVisible.collectAsState()
     val items = loaded.orEmpty()
 
-    // The last item was deleted (and the undo window closed): the set is gone. Close only once.
+    // The last item was deleted (and the undo window closed): the set is gone. A deleted initial
+    // selection is released, so closing the now-empty set is also allowed.
     var closed by remember { mutableStateOf(false) }
-    LaunchedEffect(loaded, undoVisible, initialAssetId) {
-        if (initialAssetId == null && !closed && loaded?.isEmpty() == true && !undoVisible) {
+    // Pager lambdas can outlive a recomposition; always read the latest list through this state.
+    val itemsState = rememberUpdatedState(items)
+    val pager = rememberPagerState(pageCount = { itemsState.value.size })
+    var initialAssetSelection by remember(initialAssetId) {
+        mutableStateOf(
+            initialAssetId?.let(InitialAssetSelection::Pending) ?: InitialAssetSelection.NotRequested,
+        )
+    }
+    LaunchedEffect(loaded, initialAssetId) {
+        val resolved = initialAssetSelection.resolve(loaded)
+        if (resolved != initialAssetSelection) initialAssetSelection = resolved
+        if (resolved is InitialAssetSelection.Selected && pager.currentPage != resolved.pageIndex) {
+            pager.scrollToPage(resolved.pageIndex)
+        }
+    }
+    val initialSelectionPending = initialAssetSelection is InitialAssetSelection.Pending
+    val initialAssetUnavailable = initialAssetSelection is InitialAssetSelection.Unavailable
+    LaunchedEffect(loaded, undoVisible, initialAssetId, initialAssetSelection) {
+        if ((initialAssetId == null || initialAssetSelection is InitialAssetSelection.NotRequested) &&
+            !closed && loaded?.isEmpty() == true && !undoVisible
+        ) {
             closed = true
             onBack()
         }
     }
-
-    // Pager lambdas can outlive a recomposition; always read the latest list through this state.
-    val itemsState = rememberUpdatedState(items)
-    val pager = rememberPagerState(pageCount = { itemsState.value.size })
-    var initialPhotoSelection by remember(initialAssetId) {
-        mutableStateOf(
-            initialAssetId?.let(InitialPhotoSelection::Pending) ?: InitialPhotoSelection.NotRequested,
-        )
-    }
-    LaunchedEffect(loaded, initialAssetId) {
-        val resolved = initialPhotoSelection.resolve(loaded)
-        if (resolved != initialPhotoSelection) initialPhotoSelection = resolved
-        if (resolved is InitialPhotoSelection.Selected && pager.currentPage != resolved.pageIndex) {
-            pager.scrollToPage(resolved.pageIndex)
-        }
-    }
-    val initialSelectionPending = initialPhotoSelection is InitialPhotoSelection.Pending
-    val initialAssetUnavailable = initialPhotoSelection is InitialPhotoSelection.Unavailable
     val current = if (initialSelectionPending || initialAssetUnavailable) {
         null
     } else {
@@ -214,7 +217,7 @@ fun PhotoSetScreen(
             } else if (initialAssetUnavailable) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Text(
-                        stringResource(R.string.photos_original_unavailable),
+                        stringResource(R.string.photos_asset_unavailable),
                         style = LumaType.Body,
                         color = palette.mute,
                         modifier = Modifier.padding(horizontal = 24.dp),
@@ -233,7 +236,12 @@ fun PhotoSetScreen(
                         item = item,
                         file = vm::file,
                         videoFile = vm::videoFile,
-                        onDelete = { vm.delete(item) },
+                        onDelete = {
+                            initialAssetSelection.requestedAssetId()
+                                ?.takeIf { PhotoSetItems.containsAsset(item, it) }
+                                ?.let { assetId -> initialAssetSelection = initialAssetSelection.assetDeleted(assetId) }
+                            vm.delete(item)
+                        },
                         onOpenTiles = { list, i -> tiles = list to i },
                         onOpenPhoto = { photo -> viewing = photo },
                         onRetry = vm::retry,

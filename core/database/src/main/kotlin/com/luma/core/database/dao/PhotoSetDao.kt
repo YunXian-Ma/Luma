@@ -23,11 +23,15 @@ class PhotoSetDao(private val db: LumaDatabase) {
 
     fun observeMoments(): Flow<List<Moment>> = db.observe { c ->
         c.query(
-            """SELECT s.photo_set_id, COALESCE(root.captured_at, root.created_at, s.created_at),
-                      COALESCE(cover.thumbnail_path, cover.storage_path)
+            """SELECT s.photo_set_id, COALESCE(latest.captured_at, latest.created_at, s.created_at),
+                      COALESCE(latest.thumbnail_path, latest.storage_path)
                FROM photo_set s
-               LEFT JOIN media_asset root ON root.media_asset_id = s.root_media_asset_id
-               LEFT JOIN media_asset cover ON cover.media_asset_id = s.cover_media_asset_id""",
+               LEFT JOIN media_asset latest ON latest.media_asset_id = (
+                 SELECT newest.media_asset_id FROM media_asset newest
+                 WHERE newest.photo_set_id = s.photo_set_id AND newest.media_kind = 1
+                 ORDER BY COALESCE(newest.captured_at, newest.created_at) DESC, newest.media_asset_id DESC
+                 LIMIT 1
+               )""",
         ) { Moment(it.getLong(0), it.getLong(1), it.textOrNull(2)) }
     }
 

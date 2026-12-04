@@ -55,6 +55,21 @@ class CameraResourcePackInstallerTest {
     }
 
     @Test
+    fun installsPromptOnlyAnimationPackWithoutAReferenceImageAsset() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val store = LumaFileStore(isolatedContext(context))
+
+        val result = installer(context, store).install("ai-meme-loop-20")
+
+        assertTrue("Prompt-only animation pack should install", result is LumaResult.Ok)
+        assertTrue(
+            CameraPackPromptSource(store).promptForPack("ai-meme-loop-20").orEmpty()
+                .contains("打工人"),
+        )
+        assertFalse(store.resolve("assets/ai_reference_meme_loop_20.png").exists())
+    }
+
+    @Test
     fun installsOnlyRequestedStickerBackgroundWithoutPrompt() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val store = LumaFileStore(isolatedContext(context))
@@ -112,8 +127,24 @@ class CameraResourcePackInstallerTest {
     }
 
     @Test
-    fun missingAiPromptDoesNotUnlockCamera() = runBlocking {
-        assertInvalidPromptDoesNotUnlock(prompt = null)
+    fun templatePackMayOmitPromptAndRemovesAnOldPromptSidecar() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val store = LumaFileStore(isolatedContext(context))
+        val asset = resourceMetadata.getValue("ai-neon-city")
+        val oldPrompt = store.resolve(promptPath(asset.id)).apply {
+            parentFile?.mkdirs()
+            writeText("stale prompt")
+        }
+        val reference = cameraPack(context, "ai-neon-city").getValue("reference.png")
+        val installer = installer(context, store, CameraResourcePackSource { _ ->
+            ByteArrayInputStream(zipArchive(mapOf("reference.png" to reference)))
+        })
+
+        val result = installer.install("ai-neon-city")
+
+        assertTrue("Reference-only AI pack should install", result is LumaResult.Ok)
+        assertEquals(asset.width to asset.height, BitmapLoader.bounds(store.resolve(asset.storagePath)))
+        assertFalse(oldPrompt.exists())
     }
 
     @Test
@@ -183,11 +214,13 @@ class CameraResourcePackInstallerTest {
         assertFalse(store.resolve(asset.storagePath).exists())
     }
 
-    private suspend fun assertInvalidPromptDoesNotUnlock(prompt: ByteArray?) {
+    private suspend fun assertInvalidPromptDoesNotUnlock(prompt: ByteArray) {
         val context = RuntimeEnvironment.getApplication()
         val store = LumaFileStore(isolatedContext(context))
-        val entries = linkedMapOf("reference.png" to cameraPack(context, "ai-neon-city").getValue("reference.png"))
-        prompt?.let { entries["prompt.md"] = it }
+        val entries = mapOf(
+            "reference.png" to cameraPack(context, "ai-neon-city").getValue("reference.png"),
+            "prompt.md" to prompt,
+        )
         val installer = installer(context, store, CameraResourcePackSource { _ ->
             ByteArrayInputStream(zipArchive(entries))
         })
@@ -276,7 +309,6 @@ class CameraResourcePackInstallerTest {
         kind = CameraKind.AI,
         name = "AI Summer",
         description = null,
-        baseProfileId = null,
         prompt = null,
         configJson = "{}",
         sortOrder = 50,
