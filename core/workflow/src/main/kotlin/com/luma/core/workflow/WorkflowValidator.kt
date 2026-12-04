@@ -7,6 +7,8 @@ enum class WorkflowIssueCode {
     EMPTY,
     MISSING_REFERENCE_IMAGE,
     UNKNOWN_REFERENCE_IMAGE,
+    INVALID_PROMPT_PACK_KEY,
+    INVALID_OUTPUT_CONFIGURATION,
     AI_CREATIVE_HAS_WORKFLOW_NODES,
     TOO_MANY_NODES,
     TOO_MANY_ASSETS,
@@ -29,16 +31,24 @@ object WorkflowValidator {
         if (workflow.mode == CameraWorkflowMode.AI_CREATIVE) {
             return buildList {
                 val referenceImageAssetId = workflow.referenceImageAssetId
-                if (referenceImageAssetId == null) {
-                    add(WorkflowIssue(WorkflowIssueCode.MISSING_REFERENCE_IMAGE, null))
-                } else if (referenceImageAssetId !in knownAssetIds) {
+                if (referenceImageAssetId != null && referenceImageAssetId !in knownAssetIds) {
                     add(WorkflowIssue(WorkflowIssueCode.UNKNOWN_REFERENCE_IMAGE, null))
+                }
+                val promptPackKey = workflow.promptPackKey
+                if (promptPackKey != null && !PROMPT_PACK_KEY.matches(promptPackKey)) {
+                    add(WorkflowIssue(WorkflowIssueCode.INVALID_PROMPT_PACK_KEY, null))
+                }
+                if (workflow.shouldIncludeReferenceImage && referenceImageAssetId == null) {
+                    add(WorkflowIssue(WorkflowIssueCode.MISSING_REFERENCE_IMAGE, null))
+                }
+                if (workflow.shouldSplitSpriteSheet && workflow.sprite == null) {
+                    add(WorkflowIssue(WorkflowIssueCode.INVALID_OUTPUT_CONFIGURATION, null))
                 }
                 if (workflow.nodes.isNotEmpty()) {
                     add(WorkflowIssue(WorkflowIssueCode.AI_CREATIVE_HAS_WORKFLOW_NODES, null))
                 }
                 workflow.sprite?.let { sheet ->
-                    if (sheet.rows !in 1..4 || sheet.columns !in 1..4 || sheet.frameCount < 2 || sheet.frameMs !in 40..1000) {
+                    if (sheet.rows !in 1..5 || sheet.columns !in 1..5 || sheet.frameCount !in 2..20 || sheet.frameMs !in 40..1000) {
                         add(WorkflowIssue(WorkflowIssueCode.PARAM_OUT_OF_RANGE, null))
                     }
                 }
@@ -88,6 +98,8 @@ object WorkflowValidator {
         if (validate(workflow, knownAssetIds).isNotEmpty()) fail(LumaError.WORKFLOW_INVALID)
     }
 }
+
+private val PROMPT_PACK_KEY = Regex("[a-z0-9-]{1,80}")
 
 /** Per-node-type input count/type and parameter range checks. */
 private fun WorkflowNode.ownIssues(nodeById: Map<String, WorkflowNode>, knownAssetIds: Set<Long>): List<WorkflowIssue> {

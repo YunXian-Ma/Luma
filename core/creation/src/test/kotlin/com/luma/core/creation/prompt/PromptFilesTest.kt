@@ -29,7 +29,7 @@ class PromptFilesTest {
     fun aiCameraPromptWrapsTheSceneInTheSharedIdentityRules() {
         val rendered = prompts.aiCameraPrompt("  目标角色：通缉令上的牛仔。  ")
 
-        assertTrue(rendered.contains("参考图 1（身份）"))
+        assertTrue(rendered.contains("参考图 1（用户输入）"))
         assertTrue(rendered.trimEnd().endsWith("目标角色：通缉令上的牛仔。"))
     }
 }

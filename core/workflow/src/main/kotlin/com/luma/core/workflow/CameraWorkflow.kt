@@ -13,7 +13,17 @@ enum class BlendMode { NORMAL, SCREEN, ADD, MULTIPLY }
 
 enum class Placement { CANVAS, SUBJECT }
 
-/** AI_CREATIVE swaps the face into a resource-pack template remotely; LOCAL_STICKER runs the node graph on device. */
+/** How much of the captured image is sent to the model as the user's visual identity/input. */
+enum class AIInputMode {
+    /** A face-focused crop, with a transparent person cutout as fallback when no face is found. */
+    FACE_CROP,
+    /** The full person cut out from its background. */
+    PERSON_CUTOUT,
+    /** The complete captured image, without segmentation or cropping. */
+    FULL_PHOTO,
+}
+
+/** AI_CREATIVE sends configured inputs to an image model; LOCAL_STICKER runs the node graph on device. */
 enum class CameraWorkflowMode { AI_CREATIVE, LOCAL_STICKER }
 
 /** An ordered list of nodes saved in camera_profile.config_json; the output node is the final frame. */
@@ -25,9 +35,23 @@ data class CameraWorkflow(
     val mode: CameraWorkflowMode = CameraWorkflowMode.LOCAL_STICKER,
     val generationPrompt: String? = null,
     val referenceImageAssetId: Long? = null,
-    /** AI_CREATIVE only: the model draws a rows×columns sheet of frames that is sliced into a looping GIF. */
+    /** AI_CREATIVE only: a prompt-only resource pack, used when the camera has no template image. */
+    val promptPackKey: String? = null,
+    /** Whether to send the optional reference image as a second AI input; null infers from its presence. */
+    val includeReferenceImage: Boolean? = null,
+    /** Optional segmentation/crop policy; each camera chooses from the workflow data. */
+    val aiInputMode: AIInputMode = AIInputMode.FACE_CROP,
+    /** Optional grid layout the model should generate. */
     val sprite: SpriteSheet? = null,
-)
+    /** Whether to split the generated grid into cells; null defaults to true when a grid exists. */
+    val splitSpriteSheet: Boolean? = null,
+    /** Whether to encode output as GIF; null defaults to true when a grid exists. */
+    val encodeGif: Boolean? = null,
+) {
+    val shouldIncludeReferenceImage: Boolean get() = includeReferenceImage ?: (referenceImageAssetId != null)
+    val shouldSplitSpriteSheet: Boolean get() = splitSpriteSheet ?: (sprite != null)
+    val shouldEncodeGif: Boolean get() = encodeGif ?: (sprite != null)
+}
 
 /** Layout of a generated animation sheet; frames are read left to right, top to bottom. */
 @Serializable

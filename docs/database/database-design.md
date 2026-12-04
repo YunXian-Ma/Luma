@@ -3,9 +3,9 @@
 ## Assumptions
 
 - 设计依据为 `docs/prd/v1.0.1.md` 与 `docs/prototype/v1.0.0.html`。PRD 明确当前是本地应用，不含账号、社区、云同步或自有后端。
-- 相机目录由 17 台内置相机构成：4 台代码内置模式、10 台资源包 AI 相机（含三台分格动图相机）和 3 台本地贴图相机。资源包相机初始锁定且未应用；应用只提供解锁、应用/隐藏和排序，不提供用户创建或删除相机。
-- 三台 AI 相机使用 `camera_kind = 2` 和 `workflow.mode = AI_CREATIVE`；工作流通过 `referenceImageAssetId` 关联 AI 示例图，提示词与示例图放在各自相机 ZIP 中。三台贴图相机也使用 `camera_kind = 2`，由 `workflow.mode = LOCAL_STICKER` 区分，各自 ZIP 只提供背景图并按原图尺寸 `COVER` 合成。
-- 脚本版本记录在 `PRAGMA user_version`（当前为 13）；已安装的旧库由 `core/database/.../migration/Migrations.kt` 逐版本升级。v6 → v7 清理未发布的用户自建相机及素材，v7 → v8 增加 AI 参考素材类型和记录并把提示词迁入资源包，v8 → v9 将 AI 相机名称与说明对齐参考图主题，v9 → v10 让资源包相机完全数据驱动（`labels_json` 多语言标签、`preview_ref` 封面），按模板重命名 AI 相机键并新增五台 AI 模板相机；v10 → v11 下架暗黑幻想相机并新增三台分格动图相机；v11 → v12 为四个代码内置模式补上封面；v12 → v13 删除未使用的 `base_camera_profile_id` 列并保留相机目录数据。
+- 相机目录由 18 台内置相机构成：4 台代码内置模式、11 台 AI 相机（含一台无参考图的提示词包相机）和 3 台本地贴图相机。相机的输入方式、参考图、提示词、分格切片和 GIF 编码由 `config_json.workflow` 描述；资源包相机初始锁定且未应用，用户可解锁、应用/隐藏和排序。
+- AI 相机使用 `camera_kind = 2` 和 `workflow.mode = AI_CREATIVE`。用户图像处理、人像抠图、参考图合成、提示词、分格布局、切片和 GIF 编码都是独立的可选工作流配置；资源包可仅包含提示词，也可包含参考图和提示词。贴图相机也使用 `camera_kind = 2`，由 `workflow.mode = LOCAL_STICKER` 区分，各自 ZIP 只提供背景图并按原图尺寸 `COVER` 合成。
+- 脚本版本记录在 `PRAGMA user_version`（当前为 14）；已安装的旧库由 `core/database/.../migration/Migrations.kt` 逐版本升级。v6 → v7 清理未发布的用户自建相机及素材，v7 → v8 增加 AI 参考素材类型和记录并把提示词迁入资源包，v8 → v9 将 AI 相机名称与说明对齐参考图主题，v9 → v10 让资源包相机完全数据驱动（`labels_json` 多语言标签、`preview_ref` 封面），按模板重命名 AI 相机键并新增五台 AI 模板相机；v10 → v11 下架暗黑幻想相机并新增三台分格动图相机；v11 → v12 为四个代码内置模式补上封面；v12 → v13 删除未使用的 `base_camera_profile_id` 列并保留相机目录数据；v13 → v14 新增无需参考图的 20 格梗图循环相机。
 - 时刻以照片集为单位展示该组时间最新的静态图片，不区分拍摄、导入或生成来源；点入后按该图片的 `media_asset_id` 定位到对应照片或作品。
 - 原始文件和成品存放在应用私有文件目录；数据库只存相对路径与媒体元数据。导入系统照片/视频时先复制到应用管理的存储，避免保存临时授权 URI。
 - 用一条 `creative_work` 表示可再次编辑的创作记录；`creative_work_asset` 以输入/输出角色和顺序连接源素材与成品，支持一对多、多对多和组合创作。
@@ -72,7 +72,7 @@ erDiagram
 
 ### `camera_profile`（相机配置）
 
-- **Purpose:** 保存共享相机目录中的十七台内置拍摄预置及其解锁、应用状态、顺序、多语言标签和封面。
+- **Purpose:** 保存共享相机目录中的十八台内置拍摄预置及其解锁、应用状态、顺序、多语言标签和封面。
 - **Columns:**
 
   | Column | Type | Meaning | Constraints |
@@ -84,7 +84,7 @@ erDiagram
   | `name` | `TEXT` | 相机默认展示名称；目录名称由 UI 本地化 | 必填，1–18 字符 |
   | `description` | `TEXT` | 成片效果说明 | 可空 |
   | `prompt` | `TEXT` | 遗留 AI 提示词字段 | 可空；当前 AI 提示词由资源包提供 |
-  | `config_json` | `TEXT` | 滤镜、布局或模型配置 | 默认 `{}`，由应用校验 |
+  | `config_json` | `TEXT` | 滤镜、布局或模型配置；AI 工作流的输入模式、参考图合成、提示词、切片及 GIF 编码均可独立省略或配置 | 默认 `{}`，由应用校验 |
   | `preview_ref` | `TEXT` | 预览封面资源键或应用私有路径 | 可空 |
   | `sort_order` | `INTEGER` | 共享相机目录的显示顺序 | 默认 0，不得小于 0 |
   | `is_enabled` | `INTEGER` | 是否应用到相机轮盘：0=隐藏；1=显示 | 默认 1，`CHECK` 限定取值；锁定的相机不能应用 |
@@ -97,7 +97,9 @@ erDiagram
 - **Indexes:**
   - `idx_camera_profile_display`：读取已应用的相机并按显示顺序排列。
   - `profile_key` 唯一键服务按稳定 key 查找配置。
-- **Notes:** 新库和升级库都包含相同的十七台预置相机。四个代码内置模式保持已解锁且已应用；资源包相机初始锁定且未应用。相机轮盘只显示 `is_enabled = 1 AND is_unlocked = 1` 的相机，管理页列出全部预置相机；排序由服务按新顺序将 `sort_order` 重写为 10、20、30……应用不提供用户相机创建或删除 API。
+- **Notes:** 新库和升级库都包含相同的十八台预置相机。四个代码内置模式保持已解锁且已应用；资源包相机初始锁定且未应用。相机轮盘只显示 `is_enabled = 1 AND is_unlocked = 1` 的相机，管理页列出全部预置相机；排序由服务按新顺序将 `sort_order` 重写为 10、20、30……应用不提供用户相机创建或删除 API。添加 AI 相机只需提供相机目录记录与相应资源包，不必为每台相机新增 Kotlin 分支；prompt-only 资源包不需要 `camera_asset` 行。
+
+  AI 工作流配置位于 `config_json.workflow`，下列字段独立可选：`aiInputMode` 选择 `FACE_CROP`、`PERSON_CUTOUT` 或 `FULL_PHOTO`；`referenceImageAssetId` 指定可选参考图，`includeReferenceImage` 可选择是否把它作为第二张 AI 输入（省略时按参考图是否存在推断）；`generationPrompt` 与 `promptPackKey` 提供可选场景提示；`sprite` 指定可选分格布局；`splitSpriteSheet` 与 `encodeGif` 独立控制切片与 GIF 编码（省略时，有 `sprite` 则两者默认开启）。切片但不编码 GIF 会输出每格独立图片；开启 GIF 但不切片会把整张结果编码为单帧 GIF。
 
 ### `creative_work`（创作记录）
 
@@ -183,11 +185,13 @@ v8 → v9：更新三台内置 AI 相机的名称与说明，使其对应霓虹�
 
 v9 → v10：`camera_profile` 新增 `labels_json`（`{"zh":{"name","description"},"en":{…}}`），UI 名称与描述只读这一列；资源包相机的 `preview_ref` 指向 `file:///android_asset/camera-covers/<key>.jpg`。AI 相机键改为 `ai-neon-city`、`ai-dark-fantasy`、`ai-voxel-buddy`（ID 与解锁状态不变），新增 ID 12–16 的盒装手办、表情包、名画贵族、悬赏通缉、黏土小人相机及素材 1007–1011。新增相机只需资源包目录与这两张表的记录，无需改代码。
 
-v10 → v11：删除 ID 7 的 `ai-dark-fantasy` 及素材 1005（历史作品只清空 `camera_profile_id`，保留快照）；新增 ID 17–19 的魔性摇摆、喷嚏火箭、泡泡糖爆炸相机及素材 1012–1014。它们的 workflow 带 `"sprite":{"rows","columns","frameMs"}`：生图结果按分格切成帧并编码为循环 GIF。
+v10 → v11：删除 ID 7 的 `ai-dark-fantasy` 及素材 1005（历史作品只清空 `camera_profile_id`，保留快照）；新增 ID 17–19 的魔性摇摆、喷嚏火箭、泡泡糖爆炸相机及素材 1012–1014。它们使用 `"sprite":{"rows","columns","frameMs"}`；默认按分格切帧并编码为循环 GIF，新工作流也可通过 `splitSpriteSheet` 与 `encodeGif` 独立覆盖这两个默认值。
 
 v11 → v12：`native`、`cutout`、`nine-grid`、`gif` 的 `preview_ref` 指向 `camera-covers/<key>.jpg`；这些封面放在 `feature/gallery/resource-packs/<key>/cover.jpg`，目录中只有封面，不生成 ZIP。
 
 v12 → v13：重建 `camera_profile`，移除未使用的基础相机字段与索引；逐列复制原有相机数据，保留 profile ID、解锁状态、顺序、多语言标签和封面。
+
+v13 → v14：新增 ID 20 的 prompt-only 梗图循环相机。该相机只在资源包 ZIP 中安装 `prompt.md`，以完整用户照片作为唯一图像输入，不抠图、不带参考图输入；`sprite`、`splitSpriteSheet` 与 `encodeGif` 将 20 格输出切分并编码为循环 GIF，无需 `camera_asset` 行。
 
 ### `album`（相册）
 

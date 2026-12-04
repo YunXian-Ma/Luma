@@ -283,7 +283,7 @@ BEGIN
 END;
 
 -- Built-in profiles. Code implements the four capture modes; every other camera is data: a row here
--- (labels_json for names, preview_ref for the cover) plus its resource pack and camera_asset rows.
+-- (labels_json for names, preview_ref for the cover) plus an optional resource pack and asset rows.
 INSERT INTO camera_profile (
   camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
   prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked, labels_json
@@ -355,7 +355,11 @@ INSERT INTO camera_profile (
   (19, 'ai-gif-bubblegum', 0, 2, 'AI 泡泡糖爆炸', '吹到最大，糊了一脸', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1014,"sprite":{"rows":3,"columns":3,"frameMs":140}}}',
    'file:///android_asset/camera-covers/ai-gif-bubblegum.jpg', 180, 0, 0,
-   '{"zh":{"name":"AI 泡泡糖爆炸","description":"吹到最大，糊了一脸"},"en":{"name":"AI Bubble Trouble","description":"Blow it big, wear it on your face"}}');
+   '{"zh":{"name":"AI 泡泡糖爆炸","description":"吹到最大，糊了一脸"},"en":{"name":"AI Bubble Trouble","description":"Blow it big, wear it on your face"}}'),
+  (20, 'ai-meme-loop-20', 0, 2, 'AI 20格梗图循环', '把下班失败变成 20 格循环梗图', NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":120},"splitSpriteSheet":true,"encodeGif":true}}',
+   'file:///android_asset/camera-covers/ai-meme-loop-20.jpg', 190, 0, 0,
+   '{"zh":{"name":"AI 20格梗图循环","description":"把下班失败变成 20 格循环梗图"},"en":{"name":"AI Meme Loop","description":"A 20-frame loop about failing to clock out"}}');
 
 INSERT INTO camera_asset (
   camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
@@ -374,6 +378,6 @@ INSERT INTO camera_asset (
   (1013, 18, NULL, 3, 'assets/ai_reference_gif_sneeze.png', 1024, 1024, 'AI sprite sheet: 3x3 sneeze rocket frames', 'resource_pack'),
   (1014, 19, NULL, 3, 'assets/ai_reference_gif_bubblegum.png', 1024, 1024, 'AI sprite sheet: 3x3 bubble gum pop frames', 'resource_pack');
 
-PRAGMA user_version = 13;
+PRAGMA user_version = 14;
 
 COMMIT;

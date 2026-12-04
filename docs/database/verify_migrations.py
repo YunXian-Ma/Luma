@@ -11,7 +11,7 @@
 8. Checks the v6 camera_asset table (asset_kind CHECK, unique storage_path), v7-to-v8 AI reference assets,
    v8-to-v9 AI display labels, and the v9-to-v10 data-driven catalog (labels_json, preview_ref covers,
    renamed AI keys, five new AI template cameras),
-   resource-kind separation, and runs the real
+   resource-kind separation, the v13-to-v14 prompt-only meme camera, and runs the real
    deleteUnused SQL from CameraAssetDao.kt against processing/failed/completed references, fresh
    and stale drafts, and a camera-attached asset.
 Run from the repository root: python docs/database/verify_migrations.py
@@ -24,7 +24,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 13
+CURRENT = 14
 
 
 def read(path):
@@ -94,13 +94,14 @@ AI_KEYS = {
     "ai-gif-dance": (17, 1012, "AI 魔性摇摆", "四帧魔性扭扭舞，循环到停不下来"),
     "ai-gif-sneeze": (18, 1013, "AI 喷嚏火箭", "一个喷嚏把自己送上天"),
     "ai-gif-bubblegum": (19, 1014, "AI 泡泡糖爆炸", "吹到最大，糊了一脸"),
+    "ai-meme-loop-20": (20, None, "AI 20格梗图循环", "把下班失败变成 20 格循环梗图"),
 }
 STICKER_KEYS = {"sticker-summer-sky": 9, "sticker-sakura-city": 10, "sticker-tropical-island": 11}
 expected_camera_keys = {"native", "cutout", "nine-grid", "gif"} | set(AI_KEYS) | set(STICKER_KEYS)
 if set(camera_rows) != expected_camera_keys:
     fail(f"fresh catalog profiles must be {sorted(expected_camera_keys)}, got {sorted(camera_rows)}")
 expected_profile_ids = {key: value[0] for key, value in AI_KEYS.items()} | STICKER_KEYS
-expected_ai_reference_ids = {key: value[1] for key, value in AI_KEYS.items()}
+expected_ai_reference_ids = {key: value[1] for key, value in AI_KEYS.items() if value[1] is not None}
 expected_ai_labels = {key: (value[2], value[3]) for key, value in AI_KEYS.items()}
 for key, expected_id in expected_profile_ids.items():
     profile_id, origin, kind, config_json, enabled, unlocked = camera_rows[key]
@@ -111,10 +112,24 @@ for key, expected_id in expected_profile_ids.items():
     except (ValueError, KeyError, TypeError):
         fail(f"{key} must contain a valid workflow config")
     if key.startswith("ai-"):
-        if workflow.get("mode") != "AI_CREATIVE" or workflow.get("referenceImageAssetId") != expected_ai_reference_ids[key]:
-            fail(f"{key} must use its AI reference image from the resource pack")
+        if workflow.get("mode") != "AI_CREATIVE":
+            fail(f"{key} must use an AI_CREATIVE workflow")
+        if key in expected_ai_reference_ids:
+            if workflow.get("referenceImageAssetId") != expected_ai_reference_ids[key]:
+                fail(f"{key} must use its AI reference image from the resource pack")
+        elif workflow.get("referenceImageAssetId") is not None or workflow.get("promptPackKey") != key:
+            fail(f"{key} must use a prompt-only pack without a reference image")
         if workflow.get("generationPrompt") not in (None, ""):
             fail(f"{key} prompt must come from the resource pack, not a duplicated camera config")
+        if key == "ai-meme-loop-20":
+            if (
+                workflow.get("includeReferenceImage") is not False
+                or workflow.get("aiInputMode") != "FULL_PHOTO"
+                or workflow.get("sprite") != {"rows": 5, "columns": 4, "frameMs": 120}
+                or workflow.get("splitSpriteSheet") is not True
+                or workflow.get("encodeGif") is not True
+            ):
+                fail(f"{key} must use the configured full-photo, 5x4 split-to-GIF workflow")
     else:
         if workflow.get("mode") != "LOCAL_STICKER":
             fail(f"{key} must use a LOCAL_STICKER workflow")
@@ -145,6 +160,8 @@ expected_assets = [
 ]
 if new_assets != expected_assets:
     fail(f"fresh catalog camera_asset rows must match the typed resource pack: {new_assets}")
+if fresh.execute("SELECT COUNT(*) FROM camera_asset WHERE camera_profile_id = 20").fetchone()[0] != 0:
+    fail("ai-meme-loop-20 must not require a camera_asset reference image")
 if fresh.execute("SELECT COUNT(*) FROM camera_profile WHERE profile_origin = 1").fetchone()[0] != 0:
     fail("fresh catalog must contain built-in cameras only")
 if fresh.execute("SELECT COUNT(*) FROM album").fetchone()[0] != 0:
@@ -413,7 +430,7 @@ if camera_keys(all_query.group(1)) != [
     "ai-neon-city", "ai-voxel-buddy",
     "sticker-summer-sky", "sticker-sakura-city", "sticker-tropical-island",
     "ai-action-figure", "ai-meme-stickers", "ai-renaissance-cat", "ai-wanted-poster", "ai-claymation",
-    "ai-gif-dance", "ai-gif-sneeze", "ai-gif-bubblegum",
+    "ai-gif-dance", "ai-gif-sneeze", "ai-gif-bubblegum", "ai-meme-loop-20",
 ]:
     fail("the manager must list every built-in camera in the shared sort_order")
 

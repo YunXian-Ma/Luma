@@ -46,6 +46,8 @@ class StickerBackgroundResourcesTest {
             val entries = resourcePack(context, cameraKey)
             assertEquals(setOf("background.jpg"), entries.keys)
         }
+        assertEquals(setOf("prompt.md"), resourcePack(context, "ai-meme-loop-20").keys)
+        assertTrue(resourcePack(context, "ai-meme-loop-20").getValue("prompt.md").decodeToString().isNotBlank())
     }
 
     @Test

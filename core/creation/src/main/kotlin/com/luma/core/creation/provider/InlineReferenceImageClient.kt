@@ -101,7 +101,7 @@ class InlineReferenceImageClient(
         val aspect = width.toFloat() / height
         return when {
             aspect > 1.25f -> "1536x1024"
-            aspect < 0.8f -> "1024x1536"
+            aspect < 0.9f -> "1024x1536"
             else -> "1024x1024"
         }
     }
