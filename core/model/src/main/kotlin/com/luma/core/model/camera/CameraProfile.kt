@@ -17,6 +17,8 @@ data class CameraProfile(
     val previewRef: String? = null,
     /** Display labels by language tag, read from camera_profile.labels_json. */
     val labels: Map<String, CameraLabel> = emptyMap(),
+    /** System category id referencing camera_category.camera_category_id. */
+    val categoryId: Long? = null,
 ) {
     /** The label for [language] ("zh", "en", ...), else English, else any; null when the record has none. */
     fun labelFor(language: String): CameraLabel? = labels[language] ?: labels["en"] ?: labels.values.firstOrNull()

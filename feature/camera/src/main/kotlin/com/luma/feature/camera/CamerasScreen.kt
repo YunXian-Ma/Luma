@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,13 +33,17 @@ import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +55,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -59,7 +65,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -72,6 +82,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -86,6 +97,8 @@ import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
+import com.luma.core.model.camera.CameraCategory
+import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.ui.camera.CameraCover
 import com.luma.core.ui.localizedDescription
@@ -96,6 +109,7 @@ import com.luma.core.workflow.CameraWorkflowMode
 import com.luma.core.workflow.parseWorkflow
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Length of the placeholder ad shown by the unlock flow until a real rewarded ad is wired in. */
@@ -123,25 +137,82 @@ fun CamerasScreen(graph: LumaGraph) {
     val toast = LocalLumaToast.current
     val haptics = LocalHapticFeedback.current
     val palette = LocalLumaPalette.current
+    val density = LocalDensity.current
     val stored by vm.cameras.collectAsState()
+    val categories by vm.categories.collectAsState()
     var order by remember { mutableStateOf(stored) }
+    var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
+
+    // Grid drag state (supports dragging within grid in All view AND dragging up into DialStrip).
     var draggedId by remember { mutableStateOf<Long?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragPointerInRoot by remember { mutableStateOf<Offset?>(null) }
+    var draggedWidthPx by remember { mutableFloatStateOf(0f) }
+
+    // Top dial strip drag state (horizontal reorder or drag-out to remove).
+    var dialDraggedId by remember { mutableStateOf<Long?>(null) }
+    var dialDragOffset by remember { mutableStateOf(Offset.Zero) }
+    var dialPointerInRoot by remember { mutableStateOf<Offset?>(null) }
+    var dialBounds by remember { mutableStateOf<Rect?>(null) }
+    val dialSlotCenters = remember { mutableStateMapOf<Long, Offset>() }
+    val cardRoots = remember { mutableStateMapOf<Long, Pair<Offset, Size>>() }
+
     var unlocking by remember { mutableStateOf<CameraProfile?>(null) }
     var downloadingCameraId by remember { mutableStateOf<Long?>(null) }
     val gridState = rememberLazyGridState()
 
-    // Database changes replace the local order, except while a print is being dragged.
-    LaunchedEffect(stored) { if (draggedId == null) order = stored }
+    // Database changes replace the local order, except while dragging.
+    LaunchedEffect(stored) { if (draggedId == null && dialDraggedId == null) order = stored }
 
     fun onFailure(error: LumaError) {
         toast.show(error.localizedText(ctx))
         order = vm.cameras.value
     }
 
+    val onDial = order.filter { it.isEnabled && it.isUnlocked }
+    val dialPositions = onDial.withIndex().associate { (index, camera) -> camera.id to index + 1 }
+    val hoveringDial = draggedId != null && dragPointerInRoot != null && dialBounds?.contains(dragPointerInRoot!!) == true
+    val removingFromDial = dialDraggedId != null && dialPointerInRoot != null && dialBounds != null &&
+        !dialBounds!!.inflate(16f).contains(dialPointerInRoot!!)
+
+    fun dialInsertTargetId(pointerX: Float): Long? {
+        val sorted = onDial.mapNotNull { cam -> dialSlotCenters[cam.id]?.let { c -> cam.id to c.x } }
+        return sorted.firstOrNull { (_, cx) -> pointerX < cx }?.first
+    }
+
     fun dropPrint() {
+        val id = draggedId
+        val pointer = dragPointerInRoot
+        val droppedInDial = id != null && pointer != null && dialBounds?.contains(pointer) == true
         draggedId = null
         dragOffset = Offset.Zero
+        dragPointerInRoot = null
+
+        if (droppedInDial && id != null) {
+            val cam = order.firstOrNull { it.id == id } ?: return
+            if (!cam.isUnlocked) {
+                unlocking = cam
+                return
+            }
+            val next = order.toMutableList()
+            val from = next.indexOfFirst { it.id == id }
+            if (from >= 0) {
+                val targetDialId = dialInsertTargetId(pointer!!.x)
+                val removed = next.removeAt(from)
+                val to = if (targetDialId == null) {
+                    val lastDialIdx = next.indexOfLast { it.isEnabled && it.isUnlocked }
+                    if (lastDialIdx >= 0) lastDialIdx + 1 else 0
+                } else {
+                    next.indexOfFirst { it.id == targetDialId }.coerceAtLeast(0)
+                }
+                next.add(to, removed.copy(isEnabled = true))
+                order = next
+                vm.addToDialAt(cam, next.map { it.id }, ::onFailure)
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+            return
+        }
+
         val ids = order.map { it.id }
         if (ids != stored.map { it.id }) vm.reorder(ids, ::onFailure)
     }
@@ -149,6 +220,9 @@ fun CamerasScreen(graph: LumaGraph) {
     fun dragBy(delta: Offset) {
         val id = draggedId ?: return
         dragOffset += delta
+        dragPointerInRoot = dragPointerInRoot?.plus(delta)
+        // Only reorder the grid in-place when viewing All and not hovering over the top DialStrip.
+        if (selectedCategoryId != null || hoveringDial) return
         val visible = gridState.layoutInfo.visibleItemsInfo
         val current = visible.firstOrNull { it.key == id } ?: return
         val center = Offset(
@@ -165,8 +239,44 @@ fun CamerasScreen(graph: LumaGraph) {
         if (from < 0 || to < 0) return
         order = order.toMutableList().apply { add(to, removeAt(from)) }
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        // The print keeps following the finger from its new slot.
         dragOffset += Offset((current.offset.x - target.offset.x).toFloat(), (current.offset.y - target.offset.y).toFloat())
+    }
+
+    fun dragDialBy(delta: Offset) {
+        val id = dialDraggedId ?: return
+        dialDragOffset += delta
+        dialPointerInRoot = dialPointerInRoot?.plus(delta)
+        val curCenter = dialSlotCenters[id]?.x ?: return
+        val movedCenter = curCenter + dialDragOffset.x
+        val swapTarget = onDial.firstOrNull { other ->
+            if (other.id == id) return@firstOrNull false
+            val otherCenter = dialSlotCenters[other.id]?.x ?: return@firstOrNull false
+            (delta.x > 0 && movedCenter > otherCenter && curCenter < otherCenter) ||
+                (delta.x < 0 && movedCenter < otherCenter && curCenter > otherCenter)
+        } ?: return
+        val from = order.indexOfFirst { it.id == id }
+        val to = order.indexOfFirst { it.id == swapTarget.id }
+        if (from < 0 || to < 0) return
+        val targetCenter = dialSlotCenters[swapTarget.id]?.x ?: curCenter
+        order = order.toMutableList().apply { add(to, removeAt(from)) }
+        dialDragOffset = dialDragOffset.copy(x = dialDragOffset.x + (curCenter - targetCenter))
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
+    fun dropDialItem() {
+        val id = dialDraggedId
+        val shouldRemove = removingFromDial
+        dialDraggedId = null
+        dialDragOffset = Offset.Zero
+        dialPointerInRoot = null
+        if (id != null && shouldRemove) {
+            val cam = order.firstOrNull { it.id == id } ?: return
+            vm.setApplied(cam, false, ::onFailure)
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            return
+        }
+        val ids = order.map { it.id }
+        if (ids != stored.map { it.id }) vm.reorder(ids, ::onFailure)
     }
 
     fun movePrint(id: Long, delta: Int) {
@@ -176,62 +286,131 @@ fun CamerasScreen(graph: LumaGraph) {
         dropPrint()
     }
 
-    val onDial = order.filter { it.isEnabled && it.isUnlocked }
-    val dialPositions = onDial.withIndex().associate { (index, camera) -> camera.id to index + 1 }
-    val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        state = gridState,
-        modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp + LocalBottomBarInset.current),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        item(key = "header", span = full) {
+    val filteredOrder = remember(order, selectedCategoryId) {
+        val catId = selectedCategoryId ?: return@remember order
+        order.filter { it.categoryId == catId }
+    }
+    val draggedCamera = draggedId?.let { id -> order.firstOrNull { it.id == id } }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             MuseumHeader(onDial = onDial.size, owned = order.count { it.isUnlocked }, total = order.size)
-        }
-        item(key = "dial", span = full) { DialStrip(onDial) }
-        item(key = "hint", span = full) {
+
+            DialStrip(
+                cameras = onDial,
+                dropHighlight = hoveringDial,
+                removingFromDial = removingFromDial,
+                dropLabel = when {
+                    removingFromDial -> stringResource(R.string.camera_manage_dial_drop_remove)
+                    draggedCamera?.isEnabled == true && draggedCamera.isUnlocked -> stringResource(R.string.camera_manage_dial_drop_move)
+                    else -> stringResource(R.string.camera_manage_dial_drop_add)
+                },
+                dialDraggedId = dialDraggedId,
+                dialDragOffset = dialDragOffset,
+                onBoundsChanged = { dialBounds = it },
+                onSlotCenterChanged = { id, center -> dialSlotCenters[id] = center },
+                onStartDrag = { id, pointer ->
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    dialDraggedId = id
+                    dialDragOffset = Offset.Zero
+                    dialPointerInRoot = pointer
+                },
+                onDrag = ::dragDialBy,
+                onEndDrag = ::dropDialItem,
+            )
+
+            CategoryBar(
+                categories = categories,
+                cameras = order,
+                selectedCategoryId = selectedCategoryId,
+                onSelect = { selectedCategoryId = it },
+            )
+
             Text(
-                stringResource(R.string.camera_manage_hint),
+                stringResource(R.string.camera_manage_hint_v2),
                 style = LumaType.Tiny,
                 color = palette.mute,
                 modifier = Modifier.padding(horizontal = 2.dp),
             )
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                state = gridState,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp + LocalBottomBarInset.current),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                itemsIndexed(filteredOrder, key = { _, camera -> camera.id }) { index, camera ->
+                    val dragging = camera.id == draggedId
+                    CameraPrint(
+                        camera = camera,
+                        dialPosition = dialPositions[camera.id],
+                        dragging = false,
+                        canMoveUp = selectedCategoryId == null && index > 0,
+                        canMoveDown = selectedCategoryId == null && index < filteredOrder.lastIndex,
+                        onMove = { delta -> movePrint(camera.id, delta) },
+                        onToggle = { vm.setApplied(camera, !camera.isEnabled, ::onFailure) },
+                        onUnlock = { unlocking = camera },
+                        modifier = Modifier
+                            .animateItem()
+                            .alpha(if (dragging) 0.25f else 1f)
+                            .onGloballyPositioned { coords ->
+                                cardRoots[camera.id] = coords.positionInRoot() to Size(coords.size.width.toFloat(), coords.size.height.toFloat())
+                            }
+                            .pointerInput(camera.id, selectedCategoryId) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { localOffset ->
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val (rootPos, rootSize) = cardRoots[camera.id] ?: (Offset.Zero to Size.Zero)
+                                        draggedId = camera.id
+                                        dragOffset = Offset.Zero
+                                        dragPointerInRoot = rootPos + localOffset
+                                        draggedWidthPx = rootSize.width
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragBy(amount)
+                                    },
+                                    onDragEnd = ::dropPrint,
+                                    onDragCancel = ::dropPrint,
+                                )
+                            },
+                    )
+                }
+            }
         }
-        itemsIndexed(order, key = { _, camera -> camera.id }) { index, camera ->
-            val dragging = camera.id == draggedId
+
+        // Floating dragged card rendered in root overlay so it can glide smoothly over DialStrip.
+        if (draggedCamera != null && draggedWidthPx > 0f) {
+            val basePos = cardRoots[draggedCamera.id]?.first ?: Offset.Zero
+            val widthDp = with(density) { draggedWidthPx.toDp() }
             CameraPrint(
-                camera = camera,
-                dialPosition = dialPositions[camera.id],
-                dragging = dragging,
-                canMoveUp = index > 0,
-                canMoveDown = index < order.lastIndex,
-                onMove = { delta -> movePrint(camera.id, delta) },
-                onToggle = { vm.setApplied(camera, !camera.isEnabled, ::onFailure) },
-                onUnlock = { unlocking = camera },
+                camera = draggedCamera,
+                dialPosition = dialPositions[draggedCamera.id],
+                dragging = true,
+                canMoveUp = false,
+                canMoveDown = false,
+                onMove = {},
+                onToggle = {},
+                onUnlock = {},
                 modifier = Modifier
-                    .then(if (dragging) Modifier.zIndex(1f) else Modifier.animateItem())
-                    .graphicsLayer {
-                        if (dragging) {
-                            translationX = dragOffset.x
-                            translationY = dragOffset.y
-                        }
-                    }
-                    .pointerInput(camera.id) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                draggedId = camera.id
-                                dragOffset = Offset.Zero
-                            },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                dragBy(amount)
-                            },
-                            onDragEnd = ::dropPrint,
-                            onDragCancel = ::dropPrint,
+                    .width(widthDp)
+                    .zIndex(10f)
+                    .offset {
+                        IntOffset(
+                            (basePos.x + dragOffset.x).roundToInt(),
+                            (basePos.y + dragOffset.y).roundToInt(),
                         )
+                    }
+                    .graphicsLayer {
+                        val s = if (hoveringDial) 0.72f else 1.04f
+                        scaleX = s
+                        scaleY = s
+                        alpha = 0.96f
                     },
             )
         }
@@ -263,6 +442,64 @@ fun CamerasScreen(graph: LumaGraph) {
             },
         )
     }
+}
+
+@Composable
+private fun CategoryBar(
+    categories: List<CameraCategory>,
+    cameras: List<CameraProfile>,
+    selectedCategoryId: Long?,
+    onSelect: (Long?) -> Unit,
+) {
+    val palette = LocalLumaPalette.current
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item(key = "all") {
+            val selected = selectedCategoryId == null
+            CategoryPill(
+                label = "${stringResource(R.string.camera_category_all)} ${cameras.size}",
+                selected = selected,
+                accent = palette.accent,
+                cardBg = palette.card,
+                ink = palette.ink,
+                onClick = { onSelect(null) },
+            )
+        }
+        items(categories, key = { it.id }) { cat ->
+            val count = cameras.count { it.categoryId == cat.id }
+            CategoryPill(
+                label = "${cat.localizedName()} $count",
+                selected = selectedCategoryId == cat.id,
+                accent = palette.accent,
+                cardBg = palette.card,
+                ink = palette.ink,
+                onClick = { onSelect(cat.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryPill(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    cardBg: Color,
+    ink: Color,
+    onClick: () -> Unit,
+) {
+    Text(
+        label,
+        style = LumaType.Tiny.copy(fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+        color = if (selected) Color.White else ink,
+        modifier = Modifier
+            .clip(LumaShapes.Pill)
+            .background(if (selected) accent else cardBg)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+    )
 }
 
 @Composable
@@ -303,15 +540,35 @@ private fun StatChip(text: String, dot: Color) {
     }
 }
 
-/** The dial as a strip of film: the first frame is the camera the app opens on. */
+/** The dial as a strip of film: supports horizontal drag-to-reorder and drop-to-add from the grid. */
 @Composable
-private fun DialStrip(cameras: List<CameraProfile>) {
+private fun DialStrip(
+    cameras: List<CameraProfile>,
+    dropHighlight: Boolean,
+    removingFromDial: Boolean,
+    dropLabel: String,
+    dialDraggedId: Long?,
+    dialDragOffset: Offset,
+    onBoundsChanged: (Rect) -> Unit,
+    onSlotCenterChanged: (Long, Offset) -> Unit,
+    onStartDrag: (Long, Offset) -> Unit,
+    onDrag: (Offset) -> Unit,
+    onEndDrag: () -> Unit,
+) {
     val palette = LocalLumaPalette.current
+    val listState = rememberLazyListState()
+    val bannerActive = dropHighlight || removingFromDial
+    val bannerColor = if (removingFromDial) SealRed else palette.accent
     Column(
         Modifier.fillMaxWidth()
+            .onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) }
             .shadow(12.dp, LumaShapes.Sheet, clip = false, ambientColor = palette.spot, spotColor = palette.ink.copy(alpha = 0.3f))
             .clip(LumaShapes.Sheet)
             .background(Brush.linearGradient(listOf(palette.nightTop, palette.nightBottom)))
+            .then(
+                if (bannerActive) Modifier.border(2.dp, bannerColor, LumaShapes.Sheet)
+                else Modifier,
+            )
             .drawBehind {
                 // Sprocket holes along both edges.
                 val hole = Size(7.dp.toPx(), 4.dp.toPx())
@@ -324,29 +581,63 @@ private fun DialStrip(cameras: List<CameraProfile>) {
                     x += step
                 }
             }
-            .padding(top = 20.dp, bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(top = 16.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.camera_manage_dial),
+                if (bannerActive) dropLabel else stringResource(R.string.camera_manage_dial),
                 style = LumaType.Button.copy(fontSize = 13.sp, letterSpacing = 1.sp),
-                color = Color.White,
+                color = if (bannerActive) bannerColor else Color.White,
                 modifier = Modifier.weight(1f),
             )
             Text(stringResource(R.string.camera_manage_dial_count, cameras.size), style = LumaType.Tiny, color = Color.White.copy(alpha = 0.7f))
         }
         LazyRow(
+            state = listState,
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
             itemsIndexed(cameras, key = { _, camera -> camera.id }) { index, camera ->
                 val first = index == 0
-                Column(Modifier.animateItem(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                val isDragging = camera.id == dialDraggedId
+                var slotOrigin by remember { mutableStateOf(Offset.Zero) }
+                Column(
+                    Modifier
+                        .then(if (isDragging) Modifier.zIndex(2f) else Modifier.animateItem())
+                        .onGloballyPositioned { coords ->
+                            val b = coords.boundsInRoot()
+                            slotOrigin = coords.positionInRoot()
+                            onSlotCenterChanged(camera.id, Offset((b.left + b.right) / 2f, (b.top + b.bottom) / 2f))
+                        }
+                        .graphicsLayer {
+                            if (isDragging) {
+                                translationX = dialDragOffset.x
+                                translationY = dialDragOffset.y
+                                val s = if (removingFromDial) 0.78f else 1.12f
+                                scaleX = s
+                                scaleY = s
+                                alpha = if (removingFromDial) 0.55f else 1f
+                            }
+                        }
+                        .pointerInput(camera.id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { localOffset -> onStartDrag(camera.id, slotOrigin + localOffset) },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    onDrag(amount)
+                                },
+                                onDragEnd = onEndDrag,
+                                onDragCancel = onEndDrag,
+                            )
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
                     CameraCover(
                         camera,
-                        Modifier.size(if (first) 56.dp else 44.dp).clip(LumaShapes.Circle)
+                        Modifier.size(if (first) 54.dp else 44.dp).clip(LumaShapes.Circle)
                             .border(if (first) 2.5.dp else 1.dp, Color.White.copy(alpha = if (first) 0.95f else 0.35f), LumaShapes.Circle),
                     )
                     if (first) {
@@ -410,7 +701,7 @@ private fun CameraPrint(
         ) {
             Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(PhotoShape)) {
                 CameraCover(camera, Modifier.fillMaxSize(), saturation = saturation, glyphBadge = false)
-                TypeChip(workflow, Modifier.align(Alignment.TopStart).padding(7.dp))
+                TypeChip(camera, workflow, Modifier.align(Alignment.TopStart).padding(7.dp))
                 if (dialPosition != null) DialNumber(dialPosition, Modifier.align(Alignment.TopEnd).padding(7.dp))
                 if (!camera.isUnlocked) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.12f)))
@@ -447,11 +738,12 @@ private fun CameraPrint(
 }
 
 @Composable
-private fun TypeChip(workflow: CameraWorkflow?, modifier: Modifier = Modifier) {
-    val label = when (workflow?.mode) {
-        CameraWorkflowMode.AI_CREATIVE -> if (workflow.sprite != null) R.string.camera_type_ai_gif else R.string.camera_type_ai
-        CameraWorkflowMode.LOCAL_STICKER -> R.string.camera_type_sticker
-        null -> R.string.camera_type_classic
+private fun TypeChip(camera: CameraProfile, workflow: CameraWorkflow?, modifier: Modifier = Modifier) {
+    val label = when {
+        camera.kind == CameraKind.GIF || workflow?.shouldEncodeGif == true -> R.string.camera_badge_gif
+        workflow?.mode == CameraWorkflowMode.AI_CREATIVE -> R.string.camera_badge_ai
+        workflow?.mode == CameraWorkflowMode.LOCAL_STICKER || camera.kind == CameraKind.SPLIT || camera.key == "cutout" -> R.string.camera_badge_local
+        else -> R.string.camera_type_classic
     }
     Text(
         stringResource(label),

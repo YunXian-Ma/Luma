@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 16L
+    const val CURRENT_VERSION = 17L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -472,6 +472,25 @@ internal object Migrations {
                  'file:///android_asset/camera-covers/ai-meme-calm-loop-30.jpg', 200, 0, 0,
                  '{"zh":{"name":"AI 30格从容破防","description":"表面游刃有余，内心汗流浃背"},"en":{"name":"AI 30-Frame Chill","description":"Calm outside, panicking inside"}}'
                )""",
+        ),
+        // v16 -> v17: add read-only camera_category system table and assign category_id to every camera.
+        16L to listOf(
+            """CREATE TABLE camera_category (
+                 camera_category_id INTEGER PRIMARY KEY,
+                 category_key TEXT NOT NULL UNIQUE,
+                 labels_json TEXT NOT NULL DEFAULT '{}',
+                 sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0)
+               ) STRICT""",
+            """INSERT INTO camera_category (camera_category_id, category_key, labels_json, sort_order) VALUES
+                 (1, 'tools', '{"zh":{"name":"基础工具"},"en":{"name":"Tools"}}', 10),
+                 (2, 'meme', '{"zh":{"name":"梗图动图"},"en":{"name":"Memes & GIF"}}', 20),
+                 (3, 'portrait', '{"zh":{"name":"次元变身"},"en":{"name":"Portraits"}}', 30),
+                 (4, 'scene', '{"zh":{"name":"氛围换景"},"en":{"name":"Scenes"}}', 40)""",
+            "ALTER TABLE camera_profile ADD COLUMN category_id INTEGER",
+            "UPDATE camera_profile SET category_id = 1 WHERE profile_key IN ('native', 'cutout', 'nine-grid', 'gif')",
+            "UPDATE camera_profile SET category_id = 2 WHERE profile_key IN ('ai-meme-stickers', 'ai-wanted-poster', 'ai-gif-dance', 'ai-gif-sneeze', 'ai-gif-bubblegum', 'ai-meme-loop-20', 'ai-meme-calm-loop-30')",
+            "UPDATE camera_profile SET category_id = 3 WHERE profile_key IN ('ai-neon-city', 'ai-voxel-buddy', 'ai-action-figure', 'ai-renaissance-cat', 'ai-claymation')",
+            "UPDATE camera_profile SET category_id = 4 WHERE profile_key IN ('sticker-summer-sky', 'sticker-sakura-city', 'sticker-tropical-island')",
         ),
     )
 }

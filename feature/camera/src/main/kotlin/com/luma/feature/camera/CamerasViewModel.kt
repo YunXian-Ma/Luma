@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.luma.core.common.LumaError
 import com.luma.core.common.LumaResult
 import com.luma.core.data.di.LumaGraph
+import com.luma.core.model.camera.CameraCategory
 import com.luma.core.model.camera.CameraProfile
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,8 @@ import kotlinx.coroutines.launch
 class CamerasViewModel(private val graph: LumaGraph) : ViewModel() {
     val cameras: StateFlow<List<CameraProfile>> =
         graph.cameras.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val categories: StateFlow<List<CameraCategory>> =
+        graph.cameras.observeCategories().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Runs [action]; [onFailure] gets the reason when it did not go through. */
     private fun launchChange(
@@ -32,6 +35,15 @@ class CamerasViewModel(private val graph: LumaGraph) : ViewModel() {
 
     fun setApplied(camera: CameraProfile, applied: Boolean, onFailure: (LumaError) -> Unit) =
         launchChange(onFailure) { graph.cameras.setEnabled(camera.id, applied) }
+
+    fun addToDialAt(camera: CameraProfile, orderedIds: List<Long>, onFailure: (LumaError) -> Unit) =
+        launchChange(onFailure) {
+            if (!camera.isEnabled) {
+                val enableResult = graph.cameras.setEnabled(camera.id, true)
+                if (enableResult is LumaResult.Err) return@launchChange enableResult
+            }
+            graph.cameras.reorder(orderedIds)
+        }
 
     fun unlock(camera: CameraProfile, onFailure: (LumaError) -> Unit, onSuccess: () -> Unit) =
         launchChange(onFailure, onSuccess) { graph.cameraPackUnlocker.unlock(camera) }

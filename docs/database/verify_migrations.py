@@ -24,7 +24,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 16
+CURRENT = 17
 
 
 def read(path):
@@ -350,6 +350,12 @@ for conn, label in ((fresh, "fresh"), (old, "migrated")):
     for key in expected_profile_ids:
         if states.get(key) != (0, 0):
             fail(f"{label} catalog must seed {key} locked and unapplied")
+    cats = conn.execute("SELECT camera_category_id, category_key FROM camera_category ORDER BY sort_order").fetchall()
+    if cats != [(1, "tools"), (2, "meme"), (3, "portrait"), (4, "scene")]:
+        fail(f"{label} camera_category rows mismatch: {cats}")
+    uncategorized = conn.execute("SELECT profile_key FROM camera_profile WHERE category_id IS NULL").fetchall()
+    if uncategorized:
+        fail(f"{label} every camera_profile must have a category_id, missing: {uncategorized}")
     assets = conn.execute(
         "SELECT camera_asset_id, camera_profile_id, asset_kind, storage_path, width, height, adapter_key "
         "FROM camera_asset ORDER BY camera_asset_id"

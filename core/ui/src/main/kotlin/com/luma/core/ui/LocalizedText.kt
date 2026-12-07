@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.luma.core.common.LumaError
 import com.luma.core.model.Limits
+import com.luma.core.model.camera.CameraCategory
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.work.WorkKind
 import com.luma.core.model.work.WorkWithAssets
@@ -62,6 +63,12 @@ fun LumaError.localizedText(context: Context): String = when (this) {
 fun CameraProfile.localizedName(): String {
     val language = LocalConfiguration.current.locales[0].language
     return labelFor(language)?.name ?: name
+}
+
+@Composable
+fun CameraCategory.localizedName(): String {
+    val language = LocalConfiguration.current.locales[0].language
+    return labelFor(language)?.name ?: key
 }
 
 @Composable

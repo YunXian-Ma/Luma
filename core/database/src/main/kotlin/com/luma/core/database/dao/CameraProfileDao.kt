@@ -3,16 +3,25 @@ package com.luma.core.database.dao
 import com.luma.core.common.LumaError
 import com.luma.core.common.ensure
 import com.luma.core.database.LumaDatabase
+import com.luma.core.database.mapper.CAMERA_CATEGORY_COLS
 import com.luma.core.database.mapper.CAMERA_PROFILE_COLS
+import com.luma.core.database.mapper.toCameraCategory
 import com.luma.core.database.mapper.toCameraProfile
 import com.luma.core.database.sql.query
 import com.luma.core.database.sql.queryOne
 import com.luma.core.database.sql.run
 import com.luma.core.database.sql.scalarLong
+import com.luma.core.model.camera.CameraCategory
 import com.luma.core.model.camera.CameraProfile
 import kotlinx.coroutines.flow.Flow
 
 class CameraProfileDao(private val db: LumaDatabase) {
+    /** System-defined read-only camera categories in display order. */
+    fun observeCategories(): Flow<List<CameraCategory>> = db.observe { c ->
+        c.query("SELECT $CAMERA_CATEGORY_COLS FROM camera_category ORDER BY sort_order, camera_category_id") {
+            it.toCameraCategory()
+        }
+    }
     /** Unlocked, applied cameras in dial order (idx_camera_profile_display). */
     fun observeEnabled(): Flow<List<CameraProfile>> = db.observe { c ->
         c.query(
