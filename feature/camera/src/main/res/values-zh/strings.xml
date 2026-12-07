@@ -65,4 +65,15 @@
     <string name="camera_badge_gif">GIF</string>
     <string name="camera_badge_ai">AI</string>
     <string name="camera_badge_local">本地</string>
+    <string name="camera_dock_title">镜头托盘</string>
+    <string name="camera_dock_organize">整理</string>
+    <string name="camera_dock_drop_add">松手装入镜头托盘</string>
+    <string name="camera_dock_drop_move">松手放到此处</string>
+    <string name="camera_dock_sheet_subtitle">长按拖动调序 · 点星标设为默认 · 点 × 卸下</string>
+    <string name="camera_dock_set_default">设为默认</string>
+    <string name="camera_dock_default_badge">默认</string>
+    <string name="camera_detail_mount">装上转盘</string>
+    <string name="camera_detail_unmount">从转盘卸下</string>
+    <string name="camera_filter_unlocked_only">仅已解锁</string>
+    <string name="camera_bag_empty">当前分类下暂无相机</string>
 </resources>

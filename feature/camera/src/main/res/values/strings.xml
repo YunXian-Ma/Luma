@@ -68,4 +68,15 @@
     <string name="camera_badge_gif">GIF</string>
     <string name="camera_badge_ai">AI</string>
     <string name="camera_badge_local">Local</string>
+    <string name="camera_dock_title">Lens Dock</string>
+    <string name="camera_dock_organize">Organize</string>
+    <string name="camera_dock_drop_add">Drop into Lens Dock</string>
+    <string name="camera_dock_drop_move">Drop to place here</string>
+    <string name="camera_dock_sheet_subtitle">Hold to reorder · Tap star for default · Tap × to remove</string>
+    <string name="camera_dock_set_default">Set as default</string>
+    <string name="camera_dock_default_badge">Default</string>
+    <string name="camera_detail_mount">Mount to dial</string>
+    <string name="camera_detail_unmount">Remove from dial</string>
+    <string name="camera_filter_unlocked_only">Unlocked</string>
+    <string name="camera_bag_empty">No cameras in this filter yet</string>
 </resources>

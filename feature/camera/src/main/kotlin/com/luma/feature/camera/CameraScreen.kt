@@ -1,16 +1,9 @@
 package com.luma.feature.camera
 
 import android.Manifest
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.pm.PackageManager
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Paint
 import android.util.Log
 import android.util.Size
-import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -31,23 +24,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,39 +48,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Observer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.luma.core.data.di.LumaGraph
-import com.luma.core.designsystem.BusyBadge
 import com.luma.core.designsystem.DarkCameraSurface
 import com.luma.core.designsystem.GenieBox
 import com.luma.core.designsystem.GenieOverlay
 import com.luma.core.designsystem.LocalLumaToast
 import com.luma.core.designsystem.LumaColors
-import com.luma.core.designsystem.LumaIcon
-import com.luma.core.designsystem.LumaIconButton
-import com.luma.core.designsystem.LumaShapes
-import com.luma.core.designsystem.LumaType
-import com.luma.core.designsystem.NewBadge
 import com.luma.core.designsystem.rememberGenieState
-import com.luma.core.image.EffectRenderer
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.camera.CapturePreferences
@@ -116,6 +86,11 @@ import com.luma.core.ui.localizedName
 import com.luma.core.workflow.CameraWorkflowMode
 import com.luma.core.workflow.parseWorkflow
 import com.luma.core.workflow.previewPlan
+import com.luma.feature.camera.capture.CameraPermissionPrompt
+import com.luma.feature.camera.capture.CaptureTopBar
+import com.luma.feature.camera.capture.CountdownOverlay
+import com.luma.feature.camera.capture.RemoteAiConsentDialog
+import com.luma.feature.camera.capture.ViewfinderPreview
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Job
@@ -150,12 +125,6 @@ internal fun remoteAiCaptureGate(
     !imageModelAvailable -> RemoteAiCaptureGate.UNAVAILABLE
     !consentEnabled -> RemoteAiCaptureGate.CONSENT_REQUIRED
     else -> RemoteAiCaptureGate.ALLOW
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }
 
 /**
@@ -454,52 +423,27 @@ fun CameraScreen(
                     if (camera?.kind == CameraKind.EFFECT) EffectConfig.parse(camera.configJson) else plan?.grade
                 }
                 val overlays = plan?.overlays.orEmpty()
-                AndroidView(
-                    modifier = frameModifier
-                        .pointerInput(Unit) {
-                            detectTransformGestures { _, _, z, _ ->
-                                if (z != 1f) {
-                                    val next = (zoom * z).coerceIn(minZoom, maxZoom.coerceAtLeast(minZoom))
-                                    zoom = next
-                                    controller.setZoomRatio(next)
-                                    zoomTouchedAt = System.nanoTime()
-                                }
-                            }
-                        },
-                    factory = { c ->
-                        PreviewView(c).apply {
-                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                            scaleType = PreviewView.ScaleType.FILL_CENTER
-                            this.controller = controller
-                            c.findActivity()?.window?.let(::setScreenFlashWindow)
-                            previewView = this
-                        }
+                ViewfinderPreview(
+                    controller = controller,
+                    effectConfig = config,
+                    onPreviewViewCreated = { previewView = it },
+                    onPinchZoom = { zoomChange ->
+                        val next = (zoom * zoomChange).coerceIn(minZoom, maxZoom.coerceAtLeast(minZoom))
+                        zoom = next
+                        controller.setZoomRatio(next)
+                        zoomTouchedAt = System.nanoTime()
                     },
-                    update = { view ->
-                        // The same colour matrix used for saved photos, applied to the live preview.
-                        val paint = config?.let {
-                            Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix(EffectRenderer.colorMatrix(it))) }
-                        }
-                        view.setLayerType(if (paint != null) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, paint)
-                    },
+                    modifier = frameModifier,
                 )
                 if (preferences.grid) {
                     GridOverlay(frameModifier, inset = preferences.framing == PhotoFraming.FULL)
                 }
                 WorkflowOverlays(overlays, graph.assets::file, frameModifier)
             } else {
-                Column(
-                    Modifier.fillMaxSize().graphicsLayer { rotationZ = upright },
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(stringResource(R.string.camera_permission_needed), style = LumaType.Body, color = Color.White)
-                    Box(
-                        Modifier.padding(top = 14.dp).clip(LumaShapes.Pill).background(LumaColors.AccentBlue)
-                            .clickable { permLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }
-                            .padding(horizontal = 22.dp, vertical = 11.dp),
-                    ) { Text(stringResource(R.string.camera_permission_grant), style = LumaType.Button, color = Color.White) }
-                }
+                CameraPermissionPrompt(
+                    uprightRotation = upright,
+                    onRequestPermission = { permLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) },
+                )
             }
 
             // One full-screen scrim: darker at the top and bottom, clear through the middle.
@@ -518,39 +462,21 @@ fun CameraScreen(
                 rememberLevelCorrection()?.let { LevelOverlay(it, upright, Modifier.align(Alignment.Center)) }
             }
 
-            Row(
-                Modifier.statusBarsPadding().padding(top = TopBarTop).fillMaxWidth().height(40.dp).padding(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .graphicsLayer {
-                            rotationZ = upright
-                            scaleX = genie.targetScale
-                            scaleY = genie.targetScale
-                        }
-                        .onGloballyPositioned { c -> c.boundsInRoot().let { b -> genie.target = GenieBox(b.left, b.top, b.width, b.height) } },
-                ) {
-                    LumaIconButton(LumaIcon.Photo, stringResource(R.string.camera_gallery), onOpenGallery)
-                    when {
-                        badge.processing > 0 -> BusyBadge(Modifier.align(Alignment.TopEnd).offset(6.dp, (-4).dp), badgeSize = 18.dp)
-                        badge.unseen > 0 -> NewBadge(Modifier.align(Alignment.TopEnd).offset(10.dp, (-8).dp), badgeSize = 26.dp)
+            CaptureTopBar(
+                topOffset = TopBarTop,
+                uprightRotation = upright,
+                badge = badge,
+                genie = genie,
+                onOpenGallery = onOpenGallery,
+                onOpenSettings = {
+                    if (isRecording) {
+                        toast.show(ctx.getString(R.string.camera_settings_stop_recording))
+                    } else {
+                        cancelCountdown()
+                        settingsOpen = true
                     }
-                }
-                LumaIconButton(
-                    LumaIcon.Settings, stringResource(R.string.camera_settings_title),
-                    {
-                        if (isRecording) {
-                            toast.show(ctx.getString(R.string.camera_settings_stop_recording))
-                        } else {
-                            cancelCountdown()
-                            settingsOpen = true
-                        }
-                    },
-                    modifier = Modifier.graphicsLayer { rotationZ = upright },
-                )
-            }
+                },
+            )
 
             if (isRecording) {
                 RecordingBadge(
@@ -604,14 +530,12 @@ fun CameraScreen(
             )
 
             if (countdown > 0) {
-                Box(
-                    Modifier.align(Alignment.Center).graphicsLayer { rotationZ = upright }
-                        .clip(LumaShapes.Circle).background(Color.Black.copy(alpha = 0.68f))
-                        .clickable(onClickLabel = stringResource(R.string.camera_countdown_cancel, countdown), onClick = ::cancelCountdown)
-                        .padding(horizontal = 24.dp, vertical = 14.dp),
-                ) {
-                    Text(countdown.toString(), style = LumaType.CamName, color = Color.White)
-                }
+                CountdownOverlay(
+                    countdown = countdown,
+                    uprightRotation = upright,
+                    onCancel = ::cancelCountdown,
+                    modifier = Modifier.align(Alignment.Center),
+                )
             }
             GenieOverlay(genie)
         }
@@ -620,25 +544,14 @@ fun CameraScreen(
             CameraSettingsDialog(preferences, onUpdatePreferences) { settingsOpen = false }
         }
         if (showRemoteAiConsent) {
-            AlertDialog(
-                onDismissRequest = { showRemoteAiConsent = false },
-                title = { Text(stringResource(R.string.camera_remote_consent_title)) },
-                text = { Text(stringResource(R.string.camera_remote_consent_message)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                if (graph.updateRemoteAiConsent(true)) showRemoteAiConsent = false
-                                else toast.show(ctx.getString(R.string.camera_remote_consent_unavailable))
-                            }
-                        },
-                    ) { Text(stringResource(R.string.camera_remote_consent_accept)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showRemoteAiConsent = false }) {
-                        Text(stringResource(R.string.camera_remote_consent_cancel))
+            RemoteAiConsentDialog(
+                onAccept = {
+                    scope.launch {
+                        if (graph.updateRemoteAiConsent(true)) showRemoteAiConsent = false
+                        else toast.show(ctx.getString(R.string.camera_remote_consent_unavailable))
                     }
                 },
+                onDismiss = { showRemoteAiConsent = false },
             )
         }
     }
