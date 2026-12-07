@@ -48,6 +48,8 @@
         <item quantity="other">Delete %1$d sets?</item>
     </plurals>
     <string name="set_share">Share</string>
+    <string name="set_actions">Photo actions</string>
+    <string name="set_edit">Edit</string>
     <string name="set_share_save">Save to photos</string>
     <string name="set_share_to">Share to…</string>
     <string name="set_saved">Saved to your photos</string>
@@ -62,5 +64,51 @@
     <string name="album_name_hint">Album name</string>
     <string name="album_save">Save</string>
     <string name="album_delete">Delete album</string>
+
+    <string name="editor_reset">Reset</string>
+    <string name="editor_compare">Compare</string>
+    <string name="editor_save">Save</string>
+    <string name="editor_saving">Saving…</string>
+    <string name="editor_saved">Saved edited photo</string>
+    <string name="editor_save_failed">Couldn\'t save: %1$s</string>
+    <string name="editor_load_failed">Couldn\'t load this photo.</string>
+    <string name="editor_tab_crop">Crop</string>
+    <string name="editor_tab_adjust">Adjust</string>
+    <string name="editor_tab_filter">Filters</string>
+    <string name="editor_tab_blur">Blur</string>
+    <string name="editor_tab_portrait">Portrait</string>
+    <string name="editor_aspect_free">Free</string>
+    <string name="editor_aspect_1_1">1:1</string>
+    <string name="editor_aspect_4_3">4:3</string>
+    <string name="editor_aspect_3_4">3:4</string>
+    <string name="editor_aspect_16_9">16:9</string>
+    <string name="editor_aspect_9_16">9:16</string>
+    <string name="editor_rotate_90">Rotate 90°</string>
+    <string name="editor_flip">Flip</string>
+    <string name="editor_straighten">Straighten</string>
+    <string name="editor_perspective_v">Vertical</string>
+    <string name="editor_perspective_h">Horizontal</string>
+    <string name="editor_brightness">Brightness</string>
+    <string name="editor_contrast">Contrast</string>
+    <string name="editor_saturation">Saturation</string>
+    <string name="editor_temperature">Warmth</string>
+    <string name="editor_tint">Tint</string>
+    <string name="editor_filter_original">Original</string>
+    <string name="editor_filter_film">Film</string>
+    <string name="editor_filter_bw">B&amp;W</string>
+    <string name="editor_filter_vintage">Vintage</string>
+    <string name="editor_filter_cinema">Cinema</string>
+    <string name="editor_filter_fresh">Fresh LUT</string>
+    <string name="editor_filter_cyber">Neon LUT</string>
+    <string name="editor_intensity">Intensity</string>
+    <string name="editor_blur_off">Off</string>
+    <string name="editor_blur_local">Local</string>
+    <string name="editor_blur_radial">Radial</string>
+    <string name="editor_blur_strength">Strength</string>
+    <string name="editor_blur_radius">Focus area</string>
+    <string name="editor_blur_hint">Drag on the photo to move the focus point</string>
+    <string name="editor_portrait_enable">Background blur</string>
+    <string name="editor_portrait_detecting">Detecting person…</string>
+    <string name="editor_portrait_no_person">No person detected in this photo</string>
 
 </resources>

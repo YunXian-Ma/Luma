@@ -71,6 +71,7 @@ import com.luma.feature.gallery.GalleryScreen
 import com.luma.feature.gallery.MomentDetailScreen
 import com.luma.feature.gallery.MomentsScreen
 import com.luma.feature.gallery.album.AlbumScreen
+import com.luma.feature.gallery.edit.PhotoEditorScreen
 import com.luma.feature.gallery.set.PhotoSetScreen
 import com.luma.feature.settings.ProfileScreen
 
@@ -81,6 +82,7 @@ private object LibraryRoutes {
     const val PROFILE = "profile"
     const val ALBUM = "album/{ref}"
     const val SET = "set/{id}?assetId={assetId}"
+    const val EDIT = "edit/{setId}/{assetId}"
     const val MOMENT = "moment/{key}"
 
     val roots = setOf(CAMERAS, GALLERY, MOMENTS, PROFILE)
@@ -88,6 +90,7 @@ private object LibraryRoutes {
     fun album(ref: AlbumRef) = "album/${ref.routeArg()}"
     fun set(id: Long, assetId: Long? = null) =
         if (assetId == null) "set/$id" else "set/$id?assetId=$assetId"
+    fun edit(setId: Long, assetId: Long) = "edit/$setId/$assetId"
 
     fun moment(key: String) = "moment/${Uri.encode(key)}"
 }
@@ -181,6 +184,22 @@ fun LibraryNavHost(
                         setId = destination.arguments!!.getLong("id"),
                         onBack = { nav.popBackStack() },
                         initialAssetId = destination.arguments?.getString("assetId")?.toLongOrNull(),
+                        onEditPhoto = { sId, aId -> nav.navigate(LibraryRoutes.edit(sId, aId)) },
+                    )
+                }
+                composable(
+                    LibraryRoutes.EDIT,
+                    arguments = listOf(
+                        navArgument("setId") { type = NavType.LongType },
+                        navArgument("assetId") { type = NavType.LongType },
+                    ),
+                ) { destination ->
+                    PhotoEditorScreen(
+                        graph = app,
+                        setId = destination.arguments!!.getLong("setId"),
+                        assetId = destination.arguments!!.getLong("assetId"),
+                        onBack = { nav.popBackStack() },
+                        onSaved = { nav.popBackStack() },
                     )
                 }
                 composable(

@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 14L
+    const val CURRENT_VERSION = 15L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -454,6 +454,12 @@ internal object Migrations {
                  'file:///android_asset/camera-covers/ai-meme-loop-20.jpg', 190, 0, 0,
                  '{"zh":{"name":"AI 20格梗图循环","description":"把下班失败变成 20 格循环梗图"},"en":{"name":"AI Meme Loop","description":"A 20-frame loop about failing to clock out"}}'
                )""",
+        ),
+        // v14 -> v15: configure explicit per-frame dimensions (240x300) for ai-meme-loop-20 sprite slicing.
+        14L to listOf(
+            """UPDATE camera_profile
+               SET config_json = '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":120,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}'
+               WHERE profile_key = 'ai-meme-loop-20'""",
         ),
     )
 }

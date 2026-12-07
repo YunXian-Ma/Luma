@@ -357,7 +357,7 @@ INSERT INTO camera_profile (
    'file:///android_asset/camera-covers/ai-gif-bubblegum.jpg', 180, 0, 0,
    '{"zh":{"name":"AI 泡泡糖爆炸","description":"吹到最大，糊了一脸"},"en":{"name":"AI Bubble Trouble","description":"Blow it big, wear it on your face"}}'),
   (20, 'ai-meme-loop-20', 0, 2, 'AI 20格梗图循环', '把下班失败变成 20 格循环梗图', NULL,
-   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":120},"splitSpriteSheet":true,"encodeGif":true}}',
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":120,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}',
    'file:///android_asset/camera-covers/ai-meme-loop-20.jpg', 190, 0, 0,
    '{"zh":{"name":"AI 20格梗图循环","description":"把下班失败变成 20 格循环梗图"},"en":{"name":"AI Meme Loop","description":"A 20-frame loop about failing to clock out"}}');
 
@@ -378,6 +378,6 @@ INSERT INTO camera_asset (
   (1013, 18, NULL, 3, 'assets/ai_reference_gif_sneeze.png', 1024, 1024, 'AI sprite sheet: 3x3 sneeze rocket frames', 'resource_pack'),
   (1014, 19, NULL, 3, 'assets/ai_reference_gif_bubblegum.png', 1024, 1024, 'AI sprite sheet: 3x3 bubble gum pop frames', 'resource_pack');
 
-PRAGMA user_version = 14;
+PRAGMA user_version = 15;
 
 COMMIT;

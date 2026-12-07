@@ -9,12 +9,14 @@ import android.graphics.Bitmap
 import com.luma.core.data.scheduler.WorkScheduler
 import com.luma.core.database.dao.CreativeWorkDao
 import com.luma.core.database.dao.PhotoSetDao
+import com.luma.core.image.BitmapLoader
 import com.luma.core.media.GifEncoder
 import com.luma.core.model.LumaJson
 import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.camera.RecreateRules
+import com.luma.core.model.edit.PhotoEditParams
 import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.media.OriginKind
@@ -107,6 +109,27 @@ class WorkRepository(
             val source = PhotoSetItems.primaryAsset(item) ?: fail(LumaError.NO_SOURCE)
             ensure(RecreateRules.canRecreate(camera, source.kind), LumaError.UNSUPPORTED_WORK)
             startCreation(item.photoSetId, source, camera)
+        }
+    }
+
+    /** Saves a non-destructive photo edit as a new completed output in the same photo set. */
+    suspend fun saveEditedPhoto(
+        setId: Long,
+        sourceAssetId: Long,
+        edited: Bitmap,
+        params: PhotoEditParams,
+    ): LumaResult<Long> = runLuma {
+        withContext(Dispatchers.IO) {
+            val (rel, file) = store.newFile(StoreDir.OUTPUTS, "jpg", "edit_")
+            BitmapLoader.saveJpeg(edited, file)
+            val asset = media.register(rel, MediaKind.IMAGE, OriginKind.GENERATED, "image/jpeg", photoSetId = setId, withThumbnail = false)
+            val paramsJson = LumaJson.encodeToString(PhotoEditParams.serializer(), params)
+            val workId = dao.insert(
+                NewWork(setId, WorkKind.CAMERA_PHOTO, WorkStatus.COMPLETED, null, null, "{}", paramsJson),
+                listOf(sourceAssetId),
+            )
+            dao.complete(workId, listOf(asset.id))
+            workId
         }
     }
 

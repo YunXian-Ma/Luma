@@ -29,6 +29,7 @@ import com.luma.core.database.dao.MediaAssetDao
 import com.luma.core.database.dao.PhotoSetDao
 import com.luma.core.designsystem.lumaImageLoader
 import com.luma.core.image.workflow.MediaPipeSubjectSegmenter
+import com.luma.core.image.workflow.SubjectSegmenter
 import com.luma.core.image.workflow.WorkflowEngine
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.MediaExporter
@@ -65,6 +66,8 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
     override lateinit var albums: AlbumRepository
         private set
     override lateinit var assets: AssetManager
+        private set
+    override lateinit var subjectSegmenter: SubjectSegmenter
         private set
     internal lateinit var cameraResourcePackInstaller: CameraResourcePackInstaller
         private set
@@ -115,26 +118,27 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
             clientFactory = ::InlineReferenceImageClient,
         )
         val encoder = LocalWorkflowImageEncoder(assets)
-        val subjectSegmenter = MediaPipeSubjectSegmenter(
+        val segmenter = MediaPipeSubjectSegmenter(
             this,
             MediaPipeSubjectSegmenter.MODEL_ASSET_PATH,
         )
+        subjectSegmenter = segmenter
         val finalRenderer = RemoteWorkflowImageRenderer(
             imageClient = imageClient,
             prompts = prompts,
             imageEncoder = encoder,
             assetImages = encoder,
             scenePrompts = referencePrompts,
-            faceLocator = subjectSegmenter,
-            subjectSegmenter = subjectSegmenter,
+            faceLocator = segmenter,
+            subjectSegmenter = segmenter,
         )
-        val workflowEngine = WorkflowEngine(subjectSegmenter, assets)
+        val workflowEngine = WorkflowEngine(segmenter, assets)
         WorkerDependencies.processor = WorkProcessor(
             workDao,
             media,
             store,
             workflowEngine,
-            subjectSegmenter,
+            segmenter,
             remoteWorkflowRenderer = finalRenderer,
             remoteProcessingEnabled = remoteConsentEnabled,
         )

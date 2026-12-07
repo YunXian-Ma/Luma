@@ -65,6 +65,7 @@ import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaShapes
 import com.luma.core.designsystem.LumaType
 import com.luma.core.model.camera.RecreateRules
+import com.luma.core.model.media.MediaKind
 import com.luma.core.model.photoset.PhotoSetItems
 import com.luma.core.model.photoset.PhotoSetItem
 import com.luma.core.ui.camera.ArcCameraSelector
@@ -91,6 +92,7 @@ fun PhotoSetScreen(
     setId: Long,
     onBack: () -> Unit,
     initialAssetId: Long? = null,
+    onEditPhoto: (setId: Long, assetId: Long) -> Unit = { _, _ -> },
 ) {
     val vm: PhotoSetViewModel = viewModel(key = "set-$setId", factory = PhotoSetViewModel.Factory(graph, setId))
     val ctx = LocalContext.current
@@ -207,6 +209,9 @@ fun PhotoSetScreen(
                             }
                         },
                         onShare = { current?.let(vm::shareIntent)?.let(ctx::startActivity) },
+                        onEdit = source?.takeIf { it.kind == MediaKind.IMAGE }?.let { asset ->
+                            { onEditPhoto(setId, asset.id) }
+                        },
                     )
                 }
             }

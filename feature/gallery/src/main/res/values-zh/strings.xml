@@ -45,6 +45,8 @@
         <item quantity="other">删除选中的 %1$d 组？</item>
     </plurals>
     <string name="set_share">分享</string>
+    <string name="set_actions">照片操作</string>
+    <string name="set_edit">编辑</string>
     <string name="set_share_save">保存到相册</string>
     <string name="set_share_to">分享到…</string>
     <string name="set_saved">已保存到相册</string>
@@ -59,5 +61,51 @@
     <string name="album_name_hint">相册名称</string>
     <string name="album_save">保存</string>
     <string name="album_delete">删除相册</string>
+
+    <string name="editor_reset">重置</string>
+    <string name="editor_compare">对比</string>
+    <string name="editor_save">保存</string>
+    <string name="editor_saving">正在保存…</string>
+    <string name="editor_saved">已保存编辑照片</string>
+    <string name="editor_save_failed">保存失败：%1$s</string>
+    <string name="editor_load_failed">无法加载这张照片。</string>
+    <string name="editor_tab_crop">裁剪</string>
+    <string name="editor_tab_adjust">调色</string>
+    <string name="editor_tab_filter">滤镜</string>
+    <string name="editor_tab_blur">虚化</string>
+    <string name="editor_tab_portrait">人像虚化</string>
+    <string name="editor_aspect_free">自由</string>
+    <string name="editor_aspect_1_1">1:1</string>
+    <string name="editor_aspect_4_3">4:3</string>
+    <string name="editor_aspect_3_4">3:4</string>
+    <string name="editor_aspect_16_9">16:9</string>
+    <string name="editor_aspect_9_16">9:16</string>
+    <string name="editor_rotate_90">旋转 90°</string>
+    <string name="editor_flip">水平翻转</string>
+    <string name="editor_straighten">水平矫正</string>
+    <string name="editor_perspective_v">垂直透视</string>
+    <string name="editor_perspective_h">水平透视</string>
+    <string name="editor_brightness">亮度</string>
+    <string name="editor_contrast">对比度</string>
+    <string name="editor_saturation">饱和度</string>
+    <string name="editor_temperature">色温</string>
+    <string name="editor_tint">色调</string>
+    <string name="editor_filter_original">原图</string>
+    <string name="editor_filter_film">胶片</string>
+    <string name="editor_filter_bw">黑白</string>
+    <string name="editor_filter_vintage">复古</string>
+    <string name="editor_filter_cinema">电影感</string>
+    <string name="editor_filter_fresh">清新 LUT</string>
+    <string name="editor_filter_cyber">霓虹 LUT</string>
+    <string name="editor_intensity">强度</string>
+    <string name="editor_blur_off">关闭</string>
+    <string name="editor_blur_local">局部模糊</string>
+    <string name="editor_blur_radial">径向模糊</string>
+    <string name="editor_blur_strength">虚化强度</string>
+    <string name="editor_blur_radius">清晰范围</string>
+    <string name="editor_blur_hint">在照片上拖动可移动焦点位置</string>
+    <string name="editor_portrait_enable">开启人像背景虚化</string>
+    <string name="editor_portrait_detecting">正在识别人物区域…</string>
+    <string name="editor_portrait_no_person">未识别到人物区域</string>
 
 </resources>
