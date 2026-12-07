@@ -130,6 +130,8 @@ feature/<domain>/impl/.../ui/
 ```
 
 - Composable 渲染不可变状态并派发动作；ViewModel 不持有 Activity/View，不直接访问 Retrofit/DAO。
+- **文件体量与子包拆分**：`Screen.kt` 保持在 400 行以内，只负责状态装配与顶层布局；复杂交互（如手势裁剪画布、整理抽屉、控制条、详情/解锁弹窗）应拆分为独立 `internal` 组件文件放入子包（如 `components/`、`edit/`、`manage/`、`capture/`）。`:app` 中的 `NavHost` 文件同样只保留路由映射，把 `BottomBar` / 悬浮操作按钮拆入 `navigation/`。
+- **数据驱动分类与配置**：需要随产品迭代扩展的目录/分类/工作流开关，应在数据库建只读系统表（如 `camera_category`）或结构化 JSON 配置，禁止在 UI 或领域层硬编码 `key -> 分类` 分支。
 - 页面数据状态按用例覆盖 loading、空、错误、刷新和已有数据时的失败，不为状态表而堆无业务意义字段。
 - 一次性导航/提示事件按项目既有 Flow/Channel 约定处理，避免可重复消费的布尔标志。
 - 页面组件优先复用 `core:designsystem`；只有稳定且跨域复用的模式才提升到 core。

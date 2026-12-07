@@ -115,6 +115,9 @@ description: "从 HTML/CSS 原型、设计稿或 PRD 生成可运行的原生 An
 
 在 `feature/<domain>`（或拆分模式下的 `impl`）中实现该域页面。Composable 只渲染状态和发出动作；ViewModel 维护不可变 UiState 并调用 Repository；Repository 编排该域的数据源（本地优先项目可由 `:core:data` 协调 `:core:database` 与 `:core:storage`）。
 
+- **单文件体量与组件拆分**：`Screen.kt` 只承担状态收集与顶层页面编排，建议单文件控制在 400 行以内；超过后应按职责拆分到同域子包（如 `capture/`、`manage/`、`edit/`、`components/`）中，将 TopBar、预览舞台、控制面板、BottomSheet 和 Dialog 独立成文件。`app/` 中的 NavHost 同理，将底部导航栏与悬浮按钮等 UI 拆出到 `navigation/`。
+- **数据驱动优先于硬编码分支**：目录、分类、预设配置等易扩展内容优先存入数据库只读系统表或结构化配置 JSON（配合多语言 `labels_json`），避免在 Kotlin 中用 `when (key)` 硬编码映射。
+
 覆盖原型主路径和实际适用的加载、空、失败、重试、表单无效及重复提交状态。使用生命周期感知的 Flow 收集；长列表用 LazyColumn/LazyGrid 和稳定 key。按原型还原系统栏 inset、字体缩放、窗口尺寸和深色模式，不把 CSS px 当 dp。
 
 ### 5. 接入系统组件与启动
