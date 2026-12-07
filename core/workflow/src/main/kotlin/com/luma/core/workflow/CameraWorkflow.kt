@@ -60,6 +60,10 @@ data class SpriteSheet(
     val columns: Int,
     /** Display time of each frame. */
     val frameMs: Int = 140,
+    /** Optional per-frame width in pixels; when set with [frameHeight], enforces exact frame proportions. */
+    val frameWidth: Int? = null,
+    /** Optional per-frame height in pixels; when set with [frameWidth], enforces exact frame proportions. */
+    val frameHeight: Int? = null,
 ) {
     val frameCount: Int get() = rows * columns
 }

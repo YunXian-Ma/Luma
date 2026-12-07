@@ -53,4 +53,27 @@
     <string name="camera_type_classic">经典</string>
     <string name="camera_unlock_later">以后再说</string>
     <string name="camera_type_ai_gif">AI 动图</string>
+    <string name="camera_category_all">全部</string>
+    <string name="camera_category_tools">基础工具</string>
+    <string name="camera_category_meme">梗图动图</string>
+    <string name="camera_category_portrait">次元变身</string>
+    <string name="camera_category_scene">氛围换景</string>
+    <string name="camera_manage_dial_drop_add">松手挂上转盘</string>
+    <string name="camera_manage_dial_drop_move">松手放到此处</string>
+    <string name="camera_manage_dial_drop_remove">松手移出转盘</string>
+    <string name="camera_manage_hint_v2">长按卡片向上拖进转盘即可添加；长按上方转盘头像可左右调序。</string>
+    <string name="camera_badge_gif">GIF</string>
+    <string name="camera_badge_ai">AI</string>
+    <string name="camera_badge_local">本地</string>
+    <string name="camera_dock_title">镜头托盘</string>
+    <string name="camera_dock_organize">整理</string>
+    <string name="camera_dock_drop_add">松手装入镜头托盘</string>
+    <string name="camera_dock_drop_move">松手放到此处</string>
+    <string name="camera_dock_sheet_subtitle">长按拖动调序 · 点星标设为默认 · 点 × 卸下</string>
+    <string name="camera_dock_set_default">设为默认</string>
+    <string name="camera_dock_default_badge">默认</string>
+    <string name="camera_detail_mount">装上转盘</string>
+    <string name="camera_detail_unmount">从转盘卸下</string>
+    <string name="camera_filter_unlocked_only">仅已解锁</string>
+    <string name="camera_bag_empty">当前分类下暂无相机</string>
 </resources>

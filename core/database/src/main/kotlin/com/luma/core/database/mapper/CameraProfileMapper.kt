@@ -1,13 +1,15 @@
 package com.luma.core.database.mapper
 
 import androidx.sqlite.SQLiteStatement
+import com.luma.core.database.sql.longOrNull
 import com.luma.core.database.sql.textOrNull
+import com.luma.core.model.camera.CameraCategory
 import com.luma.core.model.camera.CameraKind
 import com.luma.core.model.camera.CameraLabel
 import com.luma.core.model.camera.CameraProfile
 
 internal const val CAMERA_PROFILE_COLS =
-    "camera_profile_id, profile_key, profile_origin, camera_kind, name, description, prompt, config_json, sort_order, is_enabled, is_unlocked, preview_ref, labels_json"
+    "camera_profile_id, profile_key, profile_origin, camera_kind, name, description, prompt, config_json, sort_order, is_enabled, is_unlocked, preview_ref, labels_json, category_id"
 
 internal fun SQLiteStatement.toCameraProfile() = CameraProfile(
     id = getLong(0), key = getText(1), isUserCreated = getLong(2) == 1L,
@@ -15,4 +17,15 @@ internal fun SQLiteStatement.toCameraProfile() = CameraProfile(
     prompt = textOrNull(6), configJson = getText(7),
     sortOrder = getLong(8).toInt(), isEnabled = getLong(9) == 1L, isUnlocked = getLong(10) == 1L,
     previewRef = textOrNull(11), labels = CameraLabel.parseAll(textOrNull(12)),
+    categoryId = longOrNull(13),
+)
+
+internal const val CAMERA_CATEGORY_COLS =
+    "camera_category_id, category_key, sort_order, labels_json"
+
+internal fun SQLiteStatement.toCameraCategory() = CameraCategory(
+    id = getLong(0),
+    key = getText(1),
+    sortOrder = getLong(2).toInt(),
+    labels = CameraLabel.parseAll(textOrNull(3)),
 )

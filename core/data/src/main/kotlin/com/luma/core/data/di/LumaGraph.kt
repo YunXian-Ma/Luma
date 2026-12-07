@@ -8,6 +8,7 @@ import com.luma.core.data.repository.CameraRepository
 import com.luma.core.data.repository.MediaRepository
 import com.luma.core.data.repository.PhotoSetRepository
 import com.luma.core.data.repository.WorkRepository
+import com.luma.core.image.workflow.SubjectSegmenter
 import com.luma.core.storage.LumaFileStore
 import kotlinx.coroutines.flow.StateFlow
 
@@ -21,6 +22,7 @@ interface LumaGraph {
     val albums: AlbumRepository
     val store: LumaFileStore
     val assets: AssetManager
+    val subjectSegmenter: SubjectSegmenter
     val remoteAiAvailable: Boolean
     val remoteAiConsent: StateFlow<Boolean>
     val imageModelSettings: StateFlow<ModelEndpointSettings>

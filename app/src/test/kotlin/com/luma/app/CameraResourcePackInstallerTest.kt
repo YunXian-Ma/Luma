@@ -67,6 +67,13 @@ class CameraResourcePackInstallerTest {
                 .contains("打工人"),
         )
         assertFalse(store.resolve("assets/ai_reference_meme_loop_20.png").exists())
+
+        val calmResult = installer(context, store).install("ai-meme-calm-loop-30")
+        assertTrue("30-frame prompt-only pack should install", calmResult is LumaResult.Ok)
+        assertTrue(
+            CameraPackPromptSource(store).promptForPack("ai-meme-calm-loop-30").orEmpty()
+                .contains("游刃有余"),
+        )
     }
 
     @Test

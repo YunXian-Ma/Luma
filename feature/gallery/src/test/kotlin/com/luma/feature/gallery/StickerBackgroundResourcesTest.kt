@@ -48,6 +48,8 @@ class StickerBackgroundResourcesTest {
         }
         assertEquals(setOf("prompt.md"), resourcePack(context, "ai-meme-loop-20").keys)
         assertTrue(resourcePack(context, "ai-meme-loop-20").getValue("prompt.md").decodeToString().isNotBlank())
+        assertEquals(setOf("prompt.md"), resourcePack(context, "ai-meme-calm-loop-30").keys)
+        assertTrue(resourcePack(context, "ai-meme-calm-loop-30").getValue("prompt.md").decodeToString().isNotBlank())
     }
 
     @Test

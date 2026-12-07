@@ -14,13 +14,23 @@ import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconButton
 import com.luma.feature.gallery.R
 
-/** Top-right share button: save to the system gallery or hand off to another app. */
+/** Top-right photo actions button: edit, save to the system gallery, or share to another app. */
 @Composable
-internal fun ShareMenu(onSave: () -> Unit, onShare: () -> Unit) {
+internal fun ShareMenu(
+    onSave: () -> Unit,
+    onShare: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
-        LumaIconButton(LumaIcon.Share, stringResource(R.string.set_share), { open = true })
+        LumaIconButton(LumaIcon.More, stringResource(R.string.set_actions), { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (onEdit != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.set_edit)) },
+                    onClick = { open = false; onEdit() },
+                )
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.set_share_save)) }, onClick = { open = false; onSave() })
             DropdownMenuItem(text = { Text(stringResource(R.string.set_share_to)) }, onClick = { open = false; onShare() })
         }

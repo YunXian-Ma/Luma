@@ -223,6 +223,22 @@ class WorkflowValidatorTest {
     }
 
     @Test
+    fun aiCreativeAllowsThirtyFrameSixByFiveSpriteSheet() {
+        val workflow = CameraWorkflow(
+            nodes = emptyList(),
+            output = "",
+            mode = CameraWorkflowMode.AI_CREATIVE,
+            promptPackKey = "ai-meme-calm-loop-30",
+            includeReferenceImage = false,
+            sprite = SpriteSheet(rows = 6, columns = 5, frameMs = 100, frameWidth = 240, frameHeight = 300),
+            splitSpriteSheet = true,
+            encodeGif = true,
+        )
+
+        assertTrue(WorkflowValidator.validate(workflow, emptySet()).isEmpty())
+    }
+
+    @Test
     fun aiCreativeRejectsAnUnknownReferenceImage() {
         val workflow = CameraWorkflow(
             nodes = emptyList(),

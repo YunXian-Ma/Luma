@@ -78,7 +78,15 @@ class RemoteWorkflowImageRenderer(
         }
         val (width, height) = when {
             template != null -> supportedModelSize(template.width, template.height)
-            sprite != null -> supportedModelSize(sprite.columns, sprite.rows)
+            sprite != null -> {
+                val fw = sprite.frameWidth
+                val fh = sprite.frameHeight
+                if (fw != null && fh != null) {
+                    supportedModelSize(sprite.columns * fw, sprite.rows * fh)
+                } else {
+                    supportedModelSize(sprite.columns, sprite.rows)
+                }
+            }
             else -> supportedModelSize(source.width, source.height)
         }
         val prompt = when {
@@ -93,6 +101,7 @@ class RemoteWorkflowImageRenderer(
                     width = width,
                     height = height,
                     referenceImageDataUrls = listOf(identity),
+                    resizeToTarget = false,
                 ),
             )
         }

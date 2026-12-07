@@ -24,7 +24,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 14
+CURRENT = 17
 
 
 def read(path):
@@ -95,6 +95,7 @@ AI_KEYS = {
     "ai-gif-sneeze": (18, 1013, "AI 喷嚏火箭", "一个喷嚏把自己送上天"),
     "ai-gif-bubblegum": (19, 1014, "AI 泡泡糖爆炸", "吹到最大，糊了一脸"),
     "ai-meme-loop-20": (20, None, "AI 20格梗图循环", "把下班失败变成 20 格循环梗图"),
+    "ai-meme-calm-loop-30": (21, None, "AI 30格从容破防", "表面游刃有余，内心汗流浃背"),
 }
 STICKER_KEYS = {"sticker-summer-sky": 9, "sticker-sakura-city": 10, "sticker-tropical-island": 11}
 expected_camera_keys = {"native", "cutout", "nine-grid", "gif"} | set(AI_KEYS) | set(STICKER_KEYS)
@@ -125,11 +126,20 @@ for key, expected_id in expected_profile_ids.items():
             if (
                 workflow.get("includeReferenceImage") is not False
                 or workflow.get("aiInputMode") != "FULL_PHOTO"
-                or workflow.get("sprite") != {"rows": 5, "columns": 4, "frameMs": 120}
+                or workflow.get("sprite") != {"rows": 5, "columns": 4, "frameMs": 120, "frameWidth": 240, "frameHeight": 300}
                 or workflow.get("splitSpriteSheet") is not True
                 or workflow.get("encodeGif") is not True
             ):
                 fail(f"{key} must use the configured full-photo, 5x4 split-to-GIF workflow")
+        if key == "ai-meme-calm-loop-30":
+            if (
+                workflow.get("includeReferenceImage") is not False
+                or workflow.get("aiInputMode") != "FULL_PHOTO"
+                or workflow.get("sprite") != {"rows": 6, "columns": 5, "frameMs": 100, "frameWidth": 240, "frameHeight": 300}
+                or workflow.get("splitSpriteSheet") is not True
+                or workflow.get("encodeGif") is not True
+            ):
+                fail(f"{key} must use the configured full-photo, 6x5 split-to-GIF workflow")
     else:
         if workflow.get("mode") != "LOCAL_STICKER":
             fail(f"{key} must use a LOCAL_STICKER workflow")
@@ -340,6 +350,12 @@ for conn, label in ((fresh, "fresh"), (old, "migrated")):
     for key in expected_profile_ids:
         if states.get(key) != (0, 0):
             fail(f"{label} catalog must seed {key} locked and unapplied")
+    cats = conn.execute("SELECT camera_category_id, category_key FROM camera_category ORDER BY sort_order").fetchall()
+    if cats != [(1, "tools"), (2, "meme"), (3, "portrait"), (4, "scene")]:
+        fail(f"{label} camera_category rows mismatch: {cats}")
+    uncategorized = conn.execute("SELECT profile_key FROM camera_profile WHERE category_id IS NULL").fetchall()
+    if uncategorized:
+        fail(f"{label} every camera_profile must have a category_id, missing: {uncategorized}")
     assets = conn.execute(
         "SELECT camera_asset_id, camera_profile_id, asset_kind, storage_path, width, height, adapter_key "
         "FROM camera_asset ORDER BY camera_asset_id"
@@ -430,7 +446,7 @@ if camera_keys(all_query.group(1)) != [
     "ai-neon-city", "ai-voxel-buddy",
     "sticker-summer-sky", "sticker-sakura-city", "sticker-tropical-island",
     "ai-action-figure", "ai-meme-stickers", "ai-renaissance-cat", "ai-wanted-poster", "ai-claymation",
-    "ai-gif-dance", "ai-gif-sneeze", "ai-gif-bubblegum", "ai-meme-loop-20",
+    "ai-gif-dance", "ai-gif-sneeze", "ai-gif-bubblegum", "ai-meme-loop-20", "ai-meme-calm-loop-30",
 ]:
     fail("the manager must list every built-in camera in the shared sort_order")
 

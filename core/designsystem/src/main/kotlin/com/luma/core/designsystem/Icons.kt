@@ -28,7 +28,7 @@ import kotlin.math.sin
 
 enum class LumaIcon {
     Gallery, Photo, More, Flip, Flash, FlashOff, Plus, Minus, Close, Back, Share, Save, Grid, Add, Play, Retry, Check,
-    Camera, Moments, Person, Settings,
+    Camera, Moments, Person, Settings, Edit,
 }
 
 /** Small stroke icon set drawn on Canvas so the app needs no icon font or extra dependency. */
@@ -130,6 +130,19 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
                 }
                 drawPath(teeth, tint, style = stroke)
                 drawCircle(tint, w * 0.13f, center, style = stroke)
+            }
+            LumaIcon.Edit -> {
+                val u = w / 24f
+                val p = Path().apply {
+                    moveTo(4f * u, 20f * u)
+                    lineTo(8.5f * u, 19f * u)
+                    lineTo(19.5f * u, 8f * u)
+                    lineTo(16f * u, 4.5f * u)
+                    lineTo(5f * u, 15.5f * u)
+                    close()
+                }
+                drawPath(p, tint, style = Stroke(width = 1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                line(13.5f / 24f, 7f / 24f, 17f / 24f, 10.5f / 24f)
             }
         }
     }

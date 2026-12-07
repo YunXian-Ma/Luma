@@ -56,4 +56,27 @@
     <string name="camera_type_classic">Classic</string>
     <string name="camera_unlock_later">Maybe later</string>
     <string name="camera_type_ai_gif">AI GIF</string>
+    <string name="camera_category_all">All</string>
+    <string name="camera_category_tools">Tools</string>
+    <string name="camera_category_meme">Memes &amp; GIF</string>
+    <string name="camera_category_portrait">Portraits</string>
+    <string name="camera_category_scene">Scenes</string>
+    <string name="camera_manage_dial_drop_add">Drop to add to dial</string>
+    <string name="camera_manage_dial_drop_move">Drop to place here</string>
+    <string name="camera_manage_dial_drop_remove">Release to remove from dial</string>
+    <string name="camera_manage_hint_v2">Drag a print up to the dial to add; hold dial icons to reorder.</string>
+    <string name="camera_badge_gif">GIF</string>
+    <string name="camera_badge_ai">AI</string>
+    <string name="camera_badge_local">Local</string>
+    <string name="camera_dock_title">Lens Dock</string>
+    <string name="camera_dock_organize">Organize</string>
+    <string name="camera_dock_drop_add">Drop into Lens Dock</string>
+    <string name="camera_dock_drop_move">Drop to place here</string>
+    <string name="camera_dock_sheet_subtitle">Hold to reorder · Tap star for default · Tap × to remove</string>
+    <string name="camera_dock_set_default">Set as default</string>
+    <string name="camera_dock_default_badge">Default</string>
+    <string name="camera_detail_mount">Mount to dial</string>
+    <string name="camera_detail_unmount">Remove from dial</string>
+    <string name="camera_filter_unlocked_only">Unlocked</string>
+    <string name="camera_bag_empty">No cameras in this filter yet</string>
 </resources>

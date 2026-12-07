@@ -48,6 +48,18 @@ CREATE INDEX idx_media_asset_kind_created
 CREATE INDEX idx_media_asset_set
   ON media_asset (photo_set_id);
 
+-- camera_category: system-defined camera categories (read-only catalog grouping).
+CREATE TABLE camera_category (
+  -- Stable local identifier for a system camera category.
+  camera_category_id INTEGER PRIMARY KEY,
+  -- Stable app-level category key.
+  category_key TEXT NOT NULL UNIQUE,
+  -- Display labels by language: {"zh":{"name":"…"},"en":{"name":"…"}}.
+  labels_json TEXT NOT NULL DEFAULT '{}',
+  -- Display ordering of the category filter tabs.
+  sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0)
+) STRICT;
+
 -- camera_profile: built-in camera/effect presets.
 CREATE TABLE camera_profile (
   -- Stable local identifier for a camera profile.
@@ -79,7 +91,9 @@ CREATE TABLE camera_profile (
   -- Unlock flag: 0=locked behind the unlock flow; 1=unlocked.
   is_unlocked INTEGER NOT NULL DEFAULT 1 CHECK (is_unlocked IN (0, 1)),
   -- Display labels by language: {"zh":{"name":"…","description":"…"},"en":{…}}; the UI falls back to name/description.
-  labels_json TEXT NOT NULL DEFAULT '{}'
+  labels_json TEXT NOT NULL DEFAULT '{}',
+  -- System category id referencing camera_category.camera_category_id.
+  category_id INTEGER
 ) STRICT;
 
 -- Camera selector: applied profiles in their configured order.
@@ -282,84 +296,95 @@ BEGIN
    WHERE creative_work_id = NEW.creative_work_id;
 END;
 
+-- System camera categories (read-only).
+INSERT INTO camera_category (camera_category_id, category_key, labels_json, sort_order) VALUES
+  (1, 'tools', '{"zh":{"name":"基础工具"},"en":{"name":"Tools"}}', 10),
+  (2, 'meme', '{"zh":{"name":"梗图动图"},"en":{"name":"Memes & GIF"}}', 20),
+  (3, 'portrait', '{"zh":{"name":"次元变身"},"en":{"name":"Portraits"}}', 30),
+  (4, 'scene', '{"zh":{"name":"氛围换景"},"en":{"name":"Scenes"}}', 40);
+
 -- Built-in profiles. Code implements the four capture modes; every other camera is data: a row here
 -- (labels_json for names, preview_ref for the cover) plus an optional resource pack and asset rows.
 INSERT INTO camera_profile (
   camera_profile_id, profile_key, profile_origin, camera_kind, name, description,
-  prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked, labels_json
+  prompt, config_json, preview_ref, sort_order, is_enabled, is_unlocked, labels_json, category_id
 ) VALUES
   (1, 'native', 0, 0, '原生相机', '拍摄并保存普通照片', NULL,
    '{}',
    'file:///android_asset/camera-covers/native.jpg', 10, 1, 1,
-   '{"zh":{"name":"原生","description":"拍下原汁原味的照片"},"en":{"name":"Photo","description":"Just the shot, as it is"}}'),
+   '{"zh":{"name":"原生","description":"拍下原汁原味的照片"},"en":{"name":"Photo","description":"Just the shot, as it is"}}', 1),
   (3, 'cutout', 0, 2, '抠图', '拍摄人像并自动抠出透明背景', NULL,
    '{"preset":"cutout"}',
    'file:///android_asset/camera-covers/cutout.jpg', 20, 1, 1,
-   '{"zh":{"name":"抠图","description":"抠出人像，透明背景"},"en":{"name":"Cutout","description":"Lifts you out on a clear background"}}'),
+   '{"zh":{"name":"抠图","description":"抠出人像，透明背景"},"en":{"name":"Cutout","description":"Lifts you out on a clear background"}}', 1),
   (4, 'nine-grid', 0, 4, '朋友圈九宫格', '将照片切分为九张图片', NULL,
    '{"rows":3,"columns":3}',
    'file:///android_asset/camera-covers/nine-grid.jpg', 30, 1, 1,
-   '{"zh":{"name":"九宫格","description":"切成九张，直接发布"},"en":{"name":"Grid","description":"Splits into 9 tiles, ready to post"}}'),
+   '{"zh":{"name":"九宫格","description":"切成九张，直接发布"},"en":{"name":"Grid","description":"Splits into 9 tiles, ready to post"}}', 1),
   (5, 'gif', 0, 3, 'GIF 动图', '连续捕捉并生成循环动图', NULL,
    '{"format":"image/gif","loop":true}',
    'file:///android_asset/camera-covers/gif.jpg', 40, 1, 1,
-   '{"zh":{"name":"GIF","description":"点一下，录成循环动图"},"en":{"name":"GIF","description":"Tap to capture a looping GIF"}}'),
+   '{"zh":{"name":"GIF","description":"点一下，录成循环动图"},"en":{"name":"GIF","description":"Tap to capture a looping GIF"}}', 1),
   (6, 'ai-neon-city', 0, 2, 'AI 霓虹都市', '霓虹夜景与漫画光影风格人像', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1004}}',
    'file:///android_asset/camera-covers/ai-neon-city.jpg', 50, 0, 0,
-   '{"zh":{"name":"AI 霓虹都市","description":"霓虹夜景与漫画光影风格人像"},"en":{"name":"AI Neon City","description":"Neon-lit city portrait with bold comic shading"}}'),
+   '{"zh":{"name":"AI 霓虹都市","description":"霓虹夜景与漫画光影风格人像"},"en":{"name":"AI Neon City","description":"Neon-lit city portrait with bold comic shading"}}', 3),
   (8, 'ai-voxel-buddy', 0, 2, 'AI 方块合影', '和方块冒险伙伴来张自拍', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1006}}',
    'file:///android_asset/camera-covers/ai-voxel-buddy.jpg', 70, 0, 0,
-   '{"zh":{"name":"AI 方块合影","description":"和方块冒险伙伴来张自拍"},"en":{"name":"AI Voxel Selfie","description":"A selfie with your blocky adventure buddy"}}'),
+   '{"zh":{"name":"AI 方块合影","description":"和方块冒险伙伴来张自拍"},"en":{"name":"AI Voxel Selfie","description":"A selfie with your blocky adventure buddy"}}', 3),
   (9, 'sticker-summer-sky', 0, 2, '夏日天空贴图', '本机抠出人像并合成夏日天空背景', NULL,
    '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1001,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
    'file:///android_asset/camera-covers/sticker-summer-sky.jpg', 80, 0, 0,
-   '{"zh":{"name":"夏日晴空贴图","description":"本地抠图合成夏日晴空背景"},"en":{"name":"Summer Sky","description":"A summer backdrop, composed on-device"}}'),
+   '{"zh":{"name":"夏日晴空贴图","description":"本地抠图合成夏日晴空背景"},"en":{"name":"Summer Sky","description":"A summer backdrop, composed on-device"}}', 4),
   (10, 'sticker-sakura-city', 0, 2, '樱花城市贴图', '本机抠出人像并合成樱花城市背景', NULL,
    '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1002,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
    'file:///android_asset/camera-covers/sticker-sakura-city.jpg', 90, 0, 0,
-   '{"zh":{"name":"樱花都市贴图","description":"本地抠图合成春日城市背景"},"en":{"name":"Sakura City","description":"A spring city backdrop, composed on-device"}}'),
+   '{"zh":{"name":"樱花都市贴图","description":"本地抠图合成春日城市背景"},"en":{"name":"Sakura City","description":"A spring city backdrop, composed on-device"}}', 4),
   (11, 'sticker-tropical-island', 0, 2, '热带海岛贴图', '本机抠出人像并合成海岛背景', NULL,
    '{"workflow":{"version":1,"nodes":[{"type":"asset","id":"background","assetId":1003,"fit":"COVER","inputs":[]},{"type":"subject","id":"person","inputs":["photo"]},{"type":"blend","id":"person_over_background","inputs":["background","person"],"mode":"NORMAL","opacity":1.0,"placement":"CANVAS","anchorX":0.5,"anchorY":0.5,"scale":1.0,"rotationDeg":0.0}],"output":"person_over_background","mode":"LOCAL_STICKER","generationPrompt":null}}',
    'file:///android_asset/camera-covers/sticker-tropical-island.jpg', 100, 0, 0,
-   '{"zh":{"name":"热带海岛贴图","description":"本地抠图合成海岛背景"},"en":{"name":"Tropical Island","description":"A tropical island backdrop, composed on-device"}}'),
+   '{"zh":{"name":"热带海岛贴图","description":"本地抠图合成海岛背景"},"en":{"name":"Tropical Island","description":"A tropical island backdrop, composed on-device"}}', 4),
   (12, 'ai-action-figure', 0, 2, 'AI 盒装手办', '把你做成限量版收藏手办', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1007}}',
    'file:///android_asset/camera-covers/ai-action-figure.jpg', 110, 0, 0,
-   '{"zh":{"name":"AI 盒装手办","description":"把你做成限量版收藏手办"},"en":{"name":"AI Action Figure","description":"Become a limited-edition collectible"}}'),
+   '{"zh":{"name":"AI 盒装手办","description":"把你做成限量版收藏手办"},"en":{"name":"AI Action Figure","description":"Become a limited-edition collectible"}}', 3),
   (13, 'ai-meme-stickers', 0, 2, 'AI 表情包', '四连专属表情包，主角是你', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1008}}',
    'file:///android_asset/camera-covers/ai-meme-stickers.jpg', 120, 0, 0,
-   '{"zh":{"name":"AI 表情包","description":"四连专属表情包，主角是你"},"en":{"name":"AI Meme Pack","description":"Four stickers starring you"}}'),
+   '{"zh":{"name":"AI 表情包","description":"四连专属表情包，主角是你"},"en":{"name":"AI Meme Pack","description":"Four stickers starring you"}}', 2),
   (14, 'ai-renaissance-cat', 0, 2, 'AI 名画贵族', '抱着胖橘猫，入画十六世纪', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1009}}',
    'file:///android_asset/camera-covers/ai-renaissance-cat.jpg', 130, 0, 0,
-   '{"zh":{"name":"AI 名画贵族","description":"抱着胖橘猫，入画十六世纪"},"en":{"name":"AI Royal Portrait","description":"A 16th-century masterpiece, fat cat included"}}'),
+   '{"zh":{"name":"AI 名画贵族","description":"抱着胖橘猫，入画十六世纪"},"en":{"name":"AI Royal Portrait","description":"A 16th-century masterpiece, fat cat included"}}', 3),
   (15, 'ai-wanted-poster', 0, 2, 'AI 悬赏通缉', '因偷光甜甜圈被全城通缉', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1010}}',
    'file:///android_asset/camera-covers/ai-wanted-poster.jpg', 140, 0, 0,
-   '{"zh":{"name":"AI 悬赏通缉","description":"因偷光甜甜圈被全城通缉"},"en":{"name":"AI Wanted Poster","description":"Wanted for stealing all the donuts"}}'),
+   '{"zh":{"name":"AI 悬赏通缉","description":"因偷光甜甜圈被全城通缉"},"en":{"name":"AI Wanted Poster","description":"Wanted for stealing all the donuts"}}', 2),
   (16, 'ai-claymation', 0, 2, 'AI 黏土小人', '被捏成定格动画里的黏土人', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1011}}',
    'file:///android_asset/camera-covers/ai-claymation.jpg', 150, 0, 0,
-   '{"zh":{"name":"AI 黏土小人","description":"被捏成定格动画里的黏土人"},"en":{"name":"AI Claymation","description":"You, hand-sculpted in clay"}}'),
+   '{"zh":{"name":"AI 黏土小人","description":"被捏成定格动画里的黏土人"},"en":{"name":"AI Claymation","description":"You, hand-sculpted in clay"}}', 3),
   (17, 'ai-gif-dance', 0, 2, 'AI 魔性摇摆', '四帧魔性扭扭舞，循环到停不下来', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1012,"sprite":{"rows":2,"columns":2,"frameMs":180}}}',
    'file:///android_asset/camera-covers/ai-gif-dance.jpg', 160, 0, 0,
-   '{"zh":{"name":"AI 魔性摇摆","description":"四帧魔性扭扭舞，循环到停不下来"},"en":{"name":"AI Wiggle Dance","description":"A four-frame wiggle that never stops"}}'),
+   '{"zh":{"name":"AI 魔性摇摆","description":"四帧魔性扭扭舞，循环到停不下来"},"en":{"name":"AI Wiggle Dance","description":"A four-frame wiggle that never stops"}}', 2),
   (18, 'ai-gif-sneeze', 0, 2, 'AI 喷嚏火箭', '一个喷嚏把自己送上天', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1013,"sprite":{"rows":3,"columns":3,"frameMs":140}}}',
    'file:///android_asset/camera-covers/ai-gif-sneeze.jpg', 170, 0, 0,
-   '{"zh":{"name":"AI 喷嚏火箭","description":"一个喷嚏把自己送上天"},"en":{"name":"AI Sneeze Rocket","description":"One sneeze, straight to orbit"}}'),
+   '{"zh":{"name":"AI 喷嚏火箭","description":"一个喷嚏把自己送上天"},"en":{"name":"AI Sneeze Rocket","description":"One sneeze, straight to orbit"}}', 2),
   (19, 'ai-gif-bubblegum', 0, 2, 'AI 泡泡糖爆炸', '吹到最大，糊了一脸', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":1014,"sprite":{"rows":3,"columns":3,"frameMs":140}}}',
    'file:///android_asset/camera-covers/ai-gif-bubblegum.jpg', 180, 0, 0,
-   '{"zh":{"name":"AI 泡泡糖爆炸","description":"吹到最大，糊了一脸"},"en":{"name":"AI Bubble Trouble","description":"Blow it big, wear it on your face"}}'),
+   '{"zh":{"name":"AI 泡泡糖爆炸","description":"吹到最大，糊了一脸"},"en":{"name":"AI Bubble Trouble","description":"Blow it big, wear it on your face"}}', 2),
   (20, 'ai-meme-loop-20', 0, 2, 'AI 20格梗图循环', '把下班失败变成 20 格循环梗图', NULL,
-   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":120},"splitSpriteSheet":true,"encodeGif":true}}',
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":120,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}',
    'file:///android_asset/camera-covers/ai-meme-loop-20.jpg', 190, 0, 0,
-   '{"zh":{"name":"AI 20格梗图循环","description":"把下班失败变成 20 格循环梗图"},"en":{"name":"AI Meme Loop","description":"A 20-frame loop about failing to clock out"}}');
+   '{"zh":{"name":"AI 20格梗图循环","description":"把下班失败变成 20 格循环梗图"},"en":{"name":"AI Meme Loop","description":"A 20-frame loop about failing to clock out"}}', 2),
+  (21, 'ai-meme-calm-loop-30', 0, 2, 'AI 30格从容破防', '表面游刃有余，内心汗流浃背', NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-calm-loop-30","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":6,"columns":5,"frameMs":100,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}',
+   'file:///android_asset/camera-covers/ai-meme-calm-loop-30.jpg', 200, 0, 0,
+   '{"zh":{"name":"AI 30格从容破防","description":"表面游刃有余，内心汗流浃背"},"en":{"name":"AI 30-Frame Chill","description":"Calm outside, panicking inside"}}', 2);
 
 INSERT INTO camera_asset (
   camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
@@ -378,6 +403,6 @@ INSERT INTO camera_asset (
   (1013, 18, NULL, 3, 'assets/ai_reference_gif_sneeze.png', 1024, 1024, 'AI sprite sheet: 3x3 sneeze rocket frames', 'resource_pack'),
   (1014, 19, NULL, 3, 'assets/ai_reference_gif_bubblegum.png', 1024, 1024, 'AI sprite sheet: 3x3 bubble gum pop frames', 'resource_pack');
 
-PRAGMA user_version = 14;
+PRAGMA user_version = 17;
 
 COMMIT;
