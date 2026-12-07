@@ -359,7 +359,11 @@ INSERT INTO camera_profile (
   (20, 'ai-meme-loop-20', 0, 2, 'AI 20格梗图循环', '把下班失败变成 20 格循环梗图', NULL,
    '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":120,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}',
    'file:///android_asset/camera-covers/ai-meme-loop-20.jpg', 190, 0, 0,
-   '{"zh":{"name":"AI 20格梗图循环","description":"把下班失败变成 20 格循环梗图"},"en":{"name":"AI Meme Loop","description":"A 20-frame loop about failing to clock out"}}');
+   '{"zh":{"name":"AI 20格梗图循环","description":"把下班失败变成 20 格循环梗图"},"en":{"name":"AI Meme Loop","description":"A 20-frame loop about failing to clock out"}}'),
+  (21, 'ai-meme-calm-loop-30', 0, 2, 'AI 30格从容破防', '表面游刃有余，内心汗流浃背', NULL,
+   '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-calm-loop-30","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":6,"columns":5,"frameMs":100,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}',
+   'file:///android_asset/camera-covers/ai-meme-calm-loop-30.jpg', 200, 0, 0,
+   '{"zh":{"name":"AI 30格从容破防","description":"表面游刃有余，内心汗流浃背"},"en":{"name":"AI 30-Frame Chill","description":"Calm outside, panicking inside"}}');
 
 INSERT INTO camera_asset (
   camera_asset_id, camera_profile_id, draft_key, asset_kind, storage_path, width, height, description, adapter_key
@@ -378,6 +382,6 @@ INSERT INTO camera_asset (
   (1013, 18, NULL, 3, 'assets/ai_reference_gif_sneeze.png', 1024, 1024, 'AI sprite sheet: 3x3 sneeze rocket frames', 'resource_pack'),
   (1014, 19, NULL, 3, 'assets/ai_reference_gif_bubblegum.png', 1024, 1024, 'AI sprite sheet: 3x3 bubble gum pop frames', 'resource_pack');
 
-PRAGMA user_version = 15;
+PRAGMA user_version = 16;
 
 COMMIT;

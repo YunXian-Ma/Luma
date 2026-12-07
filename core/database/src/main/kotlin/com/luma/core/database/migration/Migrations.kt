@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 15L
+    const val CURRENT_VERSION = 16L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -460,6 +460,18 @@ internal object Migrations {
             """UPDATE camera_profile
                SET config_json = '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":120,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}'
                WHERE profile_key = 'ai-meme-loop-20'""",
+        ),
+        // v15 -> v16: add a 30-frame single-scene coherent meme loop camera (ai-meme-calm-loop-30).
+        15L to listOf(
+            """INSERT INTO camera_profile (
+                 camera_profile_id, profile_key, profile_origin, camera_kind, name, description, prompt,
+                 config_json, preview_ref, sort_order, is_enabled, is_unlocked, labels_json
+               ) VALUES (
+                 21, 'ai-meme-calm-loop-30', 0, 2, 'AI 30格从容破防', '表面游刃有余，内心汗流浃背', NULL,
+                 '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-calm-loop-30","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":6,"columns":5,"frameMs":100,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}',
+                 'file:///android_asset/camera-covers/ai-meme-calm-loop-30.jpg', 200, 0, 0,
+                 '{"zh":{"name":"AI 30格从容破防","description":"表面游刃有余，内心汗流浃背"},"en":{"name":"AI 30-Frame Chill","description":"Calm outside, panicking inside"}}'
+               )""",
         ),
     )
 }

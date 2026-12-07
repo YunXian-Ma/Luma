@@ -50,7 +50,7 @@ object WorkflowValidator {
                 workflow.sprite?.let { sheet ->
                     val validSize = (sheet.frameWidth == null && sheet.frameHeight == null) ||
                         (sheet.frameWidth in 32..2048 && sheet.frameHeight in 32..2048)
-                    if (sheet.rows !in 1..5 || sheet.columns !in 1..5 || sheet.frameCount !in 2..20 || sheet.frameMs !in 40..1000 || !validSize) {
+                    if (sheet.rows !in 1..6 || sheet.columns !in 1..6 || sheet.frameCount !in 2..30 || sheet.frameMs !in 40..1000 || !validSize) {
                         add(WorkflowIssue(WorkflowIssueCode.PARAM_OUT_OF_RANGE, null))
                     }
                 }
