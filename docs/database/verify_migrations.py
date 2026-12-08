@@ -24,7 +24,7 @@ import sys
 
 ROOT = "."
 MIGRATIONS = f"{ROOT}/core/database/src/main/kotlin/com/luma/core/database/migration/Migrations.kt"
-CURRENT = 17
+CURRENT = 18
 
 
 def read(path):
@@ -126,7 +126,7 @@ for key, expected_id in expected_profile_ids.items():
             if (
                 workflow.get("includeReferenceImage") is not False
                 or workflow.get("aiInputMode") != "FULL_PHOTO"
-                or workflow.get("sprite") != {"rows": 5, "columns": 4, "frameMs": 120, "frameWidth": 240, "frameHeight": 300}
+                or workflow.get("sprite") != {"rows": 5, "columns": 4, "frameMs": 180, "frameWidth": 240, "frameHeight": 300}
                 or workflow.get("splitSpriteSheet") is not True
                 or workflow.get("encodeGif") is not True
             ):
@@ -135,7 +135,7 @@ for key, expected_id in expected_profile_ids.items():
             if (
                 workflow.get("includeReferenceImage") is not False
                 or workflow.get("aiInputMode") != "FULL_PHOTO"
-                or workflow.get("sprite") != {"rows": 6, "columns": 5, "frameMs": 100, "frameWidth": 240, "frameHeight": 300}
+                or workflow.get("sprite") != {"rows": 6, "columns": 5, "frameMs": 220, "frameWidth": 240, "frameHeight": 300}
                 or workflow.get("splitSpriteSheet") is not True
                 or workflow.get("encodeGif") is not True
             ):

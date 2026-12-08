@@ -7,7 +7,7 @@ import com.luma.core.database.sql.scalarLong
 /** Upgrades databases created from an older docs/database/schema.sql. */
 internal object Migrations {
     /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
-    const val CURRENT_VERSION = 17L
+    const val CURRENT_VERSION = 18L
 
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
@@ -491,6 +491,15 @@ internal object Migrations {
             "UPDATE camera_profile SET category_id = 2 WHERE profile_key IN ('ai-meme-stickers', 'ai-wanted-poster', 'ai-gif-dance', 'ai-gif-sneeze', 'ai-gif-bubblegum', 'ai-meme-loop-20', 'ai-meme-calm-loop-30')",
             "UPDATE camera_profile SET category_id = 3 WHERE profile_key IN ('ai-neon-city', 'ai-voxel-buddy', 'ai-action-figure', 'ai-renaissance-cat', 'ai-claymation')",
             "UPDATE camera_profile SET category_id = 4 WHERE profile_key IN ('sticker-summer-sky', 'sticker-sakura-city', 'sticker-tropical-island')",
+        ),
+        // v17 -> v18: slow down meme GIF frame durations so expressions read clearly.
+        17L to listOf(
+            """UPDATE camera_profile
+               SET config_json = '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":180,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}'
+               WHERE profile_key = 'ai-meme-loop-20'""",
+            """UPDATE camera_profile
+               SET config_json = '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-calm-loop-30","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":6,"columns":5,"frameMs":220,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}'
+               WHERE profile_key = 'ai-meme-calm-loop-30'""",
         ),
     )
 }
