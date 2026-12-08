@@ -3,6 +3,7 @@ package com.luma.core.creation.provider
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.Log
 import com.luma.core.common.LumaError
 import com.luma.core.common.LumaException
 import com.luma.core.common.fail
@@ -43,8 +44,8 @@ class InlineReferenceImageClient(
     private val client = HttpClient(engine ?: OkHttp.create()) {
         install(HttpTimeout) {
             connectTimeoutMillis = 30_000
-            requestTimeoutMillis = 180_000
-            socketTimeoutMillis = 180_000
+            requestTimeoutMillis = 300_000
+            socketTimeoutMillis = 300_000
         }
     }
     private val json = Json { ignoreUnknownKeys = true }
@@ -70,7 +71,11 @@ class InlineReferenceImageClient(
                 contentType(ContentType.Application.Json)
                 setBody(json.encodeToString(body))
             }
-            if (response.status.value !in 200..299) fail(LumaError.AI_SERVICE_FAILED)
+            if (response.status.value !in 200..299) {
+                val errorSnippet = runCatching { response.bodyAsText().take(300) }.getOrDefault("")
+                Log.w("LumaImageClient", "Image API HTTP ${response.status.value}: $errorSnippet")
+                fail(LumaError.AI_SERVICE_FAILED)
+            }
             val data = json.decodeFromString<ImageResponseBody>(response.bodyAsText()).data.firstOrNull()
                 ?: fail(LumaError.AI_SERVICE_FAILED)
             val bytes = when {
@@ -91,7 +96,8 @@ class InlineReferenceImageClient(
         throw e
     } catch (e: LumaException) {
         throw e
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        Log.w("LumaImageClient", "Image API request failed: ${e::class.simpleName}: ${e.message}", e)
         fail(LumaError.AI_SERVICE_FAILED)
     }
 
