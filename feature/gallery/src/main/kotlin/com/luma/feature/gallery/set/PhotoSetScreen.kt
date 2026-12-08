@@ -115,10 +115,11 @@ fun PhotoSetScreen(
         )
     }
     LaunchedEffect(loaded, initialAssetId) {
-        val resolved = initialAssetSelection.resolve(loaded)
-        if (resolved != initialAssetSelection) initialAssetSelection = resolved
-        if (resolved is InitialAssetSelection.Selected && pager.currentPage != resolved.pageIndex) {
-            pager.scrollToPage(resolved.pageIndex)
+        val previous = initialAssetSelection
+        val resolved = previous.resolve(loaded)
+        if (resolved != previous) initialAssetSelection = resolved
+        previous.initialScrollPage(resolved)?.let { page ->
+            if (pager.currentPage != page) pager.scrollToPage(page)
         }
     }
     val initialSelectionPending = initialAssetSelection is InitialAssetSelection.Pending

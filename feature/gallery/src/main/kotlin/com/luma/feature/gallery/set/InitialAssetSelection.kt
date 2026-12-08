@@ -32,6 +32,13 @@ internal fun InitialAssetSelection.assetDeleted(assetId: Long): InitialAssetSele
         this
     }
 
+/**
+ * The page to open on, only when a requested asset first becomes visible. Later list changes
+ * (e.g. a re-create inserted at the top) must not drag the pager back to the original photo.
+ */
+internal fun InitialAssetSelection.initialScrollPage(resolved: InitialAssetSelection): Int? =
+    if (this !is InitialAssetSelection.Selected && resolved is InitialAssetSelection.Selected) resolved.pageIndex else null
+
 internal fun InitialAssetSelection.requestedAssetId(): Long? = when (this) {
     InitialAssetSelection.NotRequested -> null
     is InitialAssetSelection.Pending -> assetId

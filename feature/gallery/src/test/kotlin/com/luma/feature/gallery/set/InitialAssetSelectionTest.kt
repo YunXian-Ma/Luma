@@ -44,6 +44,17 @@ class InitialAssetSelectionTest {
     }
 
     @Test
+    fun scrollsToTheRequestedAssetOnlyWhenTheSelectionFirstResolves() {
+        val pending = InitialAssetSelection.Pending(assetId = 22L)
+        val selected = InitialAssetSelection.Selected(assetId = 22L, pageIndex = 1)
+
+        assertEquals(1, pending.initialScrollPage(selected))
+        // A re-create inserts a new item at the top: the pager must stay free to jump to it.
+        assertEquals(null, selected.initialScrollPage(selected.copy(pageIndex = 2)))
+        assertEquals(null, pending.initialScrollPage(InitialAssetSelection.Unavailable(assetId = 22L)))
+    }
+
+    @Test
     fun loadedItemsWithoutRequestedAssetBecomeUnavailable() {
         assertEquals(
             InitialAssetSelection.Unavailable(assetId = 22L),

@@ -6,93 +6,93 @@ import android.graphics.Color
 import android.graphics.Paint
 import com.luma.core.workflow.SpriteSheet
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class SpriteSheetFramesTest {
 
-    @Test
-    fun slicesFiveByFourSheetAlongActualMarginsAndGuttersWithoutDistortingAspect() {
-        val marginX = 24
-        val marginY = 48
-        val gutter = 10
-        val panelW = 60
-        val panelH = 80
-        val cols = 4
-        val rows = 5
-        val sheetW = marginX * 2 + cols * panelW + (cols - 1) * gutter
-        val sheetH = marginY * 2 + rows * panelH + (rows - 1) * gutter
+    private val beige = Color.rgb(240, 232, 218)
 
-        val sheet = Bitmap.createBitmap(sheetW, sheetH, Bitmap.Config.ARGB_8888).apply {
-            eraseColor(Color.WHITE)
-        }
+    private fun cellColor(index: Int) = Color.rgb(30 + index * 7, 90, 220 - index * 6)
+
+    /**
+     * Mimics a model sheet: every cell shares the same plain background and the subject is split by a
+     * background-colored band, which border-detection used to mistake for a grid divider.
+     */
+    private fun meme30Sheet(width: Int, height: Int, rows: Int, cols: Int): Bitmap {
+        val sheet = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(beige) }
         val canvas = Canvas(sheet)
         val paint = Paint()
+        val cellW = width.toFloat() / cols
+        val cellH = height.toFloat() / rows
         for (r in 0 until rows) {
             for (c in 0 until cols) {
-                val left = marginX + c * (panelW + gutter)
-                val top = marginY + r * (panelH + gutter)
-                val idx = r * cols + c
-                paint.color = Color.rgb(40 + idx * 9, 80, 200 - idx * 7)
-                canvas.drawRect(left.toFloat(), top.toFloat(), (left + panelW).toFloat(), (top + panelH).toFloat(), paint)
+                val left = c * cellW
+                val top = r * cellH
+                paint.color = cellColor(r * cols + c)
+                canvas.drawRect(left + cellW * 0.15f, top + cellH * 0.15f, left + cellW * 0.85f, top + cellH * 0.85f, paint)
+                paint.color = beige
+                canvas.drawRect(left + cellW * 0.25f, top, left + cellW * 0.32f, top + cellH, paint)
             }
         }
-
-        val frames = sliceSpriteSheet(sheet, SpriteSheet(rows = rows, columns = cols))
-
-        assertEquals(20, frames.size)
-        frames.forEachIndexed { idx, frame ->
-            assertEquals(panelW, frame.width)
-            assertEquals(panelH, frame.height)
-            // No white gutter pixels leaked into corners or center.
-            assertNotEquals(Color.WHITE, frame.getPixel(0, 0))
-            assertNotEquals(Color.WHITE, frame.getPixel(frame.width - 1, frame.height - 1))
-            val expectedColor = Color.rgb(40 + idx * 9, 80, 200 - idx * 7)
-            assertEquals(expectedColor, frame.getPixel(frame.width / 2, frame.height / 2))
-            frame.recycle()
-        }
-        sheet.recycle()
+        return sheet
     }
 
     @Test
-    fun explicitFrameSizeCenterCropsAndScalesEachCellToConfiguredDimensions() {
-        val sheet = Bitmap.createBitmap(400, 500, Bitmap.Config.ARGB_8888).apply {
-            eraseColor(Color.WHITE)
-        }
-        val canvas = Canvas(sheet)
-        val paint = Paint()
-        val cellW = 90
-        val cellH = 90
-        val gutter = 10
-        for (r in 0 until 5) {
-            for (c in 0 until 4) {
-                val left = c * (cellW + gutter)
-                val top = r * (cellH + gutter)
-                paint.color = Color.rgb(30 + r * 30, 120, 40 + c * 40)
-                canvas.drawRect(left.toFloat(), top.toFloat(), (left + cellW).toFloat(), (top + cellH).toFloat(), paint)
-            }
-        }
+    fun splitsSheetByGridArithmeticEvenWhenCellsContainBackgroundBands() {
+        val sheet = meme30Sheet(width = 1024, height = 1536, rows = 6, cols = 5)
 
         val frames = sliceSpriteSheet(
             sheet,
-            SpriteSheet(rows = 5, columns = 4, frameMs = 120, frameWidth = 240, frameHeight = 300),
+            SpriteSheet(rows = 6, columns = 5, frameWidth = 240, frameHeight = 300),
         )
 
-        assertEquals(20, frames.size)
-        frames.forEach { frame ->
+        assertEquals(30, frames.size)
+        frames.forEachIndexed { index, frame ->
             assertEquals(240, frame.width)
             assertEquals(300, frame.height)
-            assertNotEquals(Color.WHITE, frame.getPixel(0, 0))
-            assertNotEquals(Color.WHITE, frame.getPixel(239, 299))
-            frame.recycle()
+            // Right of the band and in the subject: each frame must show its own cell only.
+            assertEquals("frame $index", cellColor(index), frame.getPixel((frame.width * 0.6f).roundToInt(), frame.height / 2))
+            assertEquals("frame $index", cellColor(index), frame.getPixel((frame.width * 0.2f).roundToInt(), frame.height / 2))
         }
-        sheet.recycle()
+    }
+
+    @Test
+    fun followsTheGridTheModelActuallyDrewWhenItDiffersFromTheConfig() {
+        // Configured 6×5 but the model drew 6×4: cutting at fifths would slice through faces.
+        val sheet = meme30Sheet(width = 1024, height = 1536, rows = 6, cols = 4)
+
+        val frames = sliceSpriteSheet(
+            sheet,
+            SpriteSheet(rows = 6, columns = 5, frameWidth = 240, frameHeight = 300),
+        )
+
+        assertEquals(24, frames.size)
+        frames.forEachIndexed { index, frame ->
+            assertEquals(240, frame.width)
+            assertEquals(300, frame.height)
+            assertEquals("frame $index", cellColor(index), frame.getPixel((frame.width * 0.6f).roundToInt(), frame.height / 2))
+        }
+    }
+
+    @Test
+    fun keepsCellProportionsWhenNoFrameSizeIsConfigured() {
+        // 300×200 cells (3:2).
+        val sheet = meme30Sheet(width = 1200, height = 1000, rows = 5, cols = 4)
+
+        val frames = sliceSpriteSheet(sheet, SpriteSheet(rows = 5, columns = 4))
+
+        assertEquals(20, frames.size)
+        frames.forEachIndexed { index, frame ->
+            assertEquals(1.5f, frame.width.toFloat() / frame.height, 0.02f)
+            assertEquals("frame $index", cellColor(index), frame.getPixel(frame.width * 3 / 5, frame.height / 2))
+        }
     }
 }
