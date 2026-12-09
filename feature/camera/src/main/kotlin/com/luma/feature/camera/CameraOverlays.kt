@@ -51,7 +51,7 @@ import kotlin.math.ln
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Blinking red dot + elapsed time, shown while a video or GIF clip records. */
+/** 录制中状态指示胶囊：闪烁的红点搭配等宽已录制时长，随设备方向保持正向。 */
 @Composable
 internal fun RecordingBadge(elapsedMs: Long, rotation: Float, modifier: Modifier = Modifier) {
     val blink by rememberInfiniteTransition(label = "recDot")
@@ -71,12 +71,14 @@ internal fun RecordingBadge(elapsedMs: Long, rotation: Float, modifier: Modifier
 }
 
 /**
- * Pinch-zoom indicator: a track from [minZoom] to [maxZoom] on a log scale (so 1x-2x gets as much
- * room as 2x-4x), a 1x tick, and the current value in a pill that stays upright.
+ * 双指捏合变焦指示条：
+ * 采用对数刻度映射 [minZoom] 到 [maxZoom]（使 1x-2x 与 2x-4x 拥有相同的滑动空间），
+ * 若支持超广角则标注 1x 刻度线，并在滑块上方以始终正向的胶囊展示当前倍率。
  */
 @Composable
 internal fun ZoomBar(zoom: Float, minZoom: Float, maxZoom: Float, rotation: Float, modifier: Modifier = Modifier) {
     val span = (ln(maxZoom) - ln(minZoom)).coerceAtLeast(0.0001f)
+    // 将倍率转换为对数比例 [0f, 1f]
     fun fraction(z: Float) = ((ln(z.coerceIn(minZoom, maxZoom)) - ln(minZoom)) / span).coerceIn(0f, 1f)
     val trackWidth = 220.dp
 
@@ -102,6 +104,7 @@ internal fun ZoomBar(zoom: Float, minZoom: Float, maxZoom: Float, rotation: Floa
             drawLine(Color.White.copy(alpha = 0.3f), Offset(0f, y), Offset(size.width, y), stroke, StrokeCap.Round)
             val x = size.width * fraction(zoom)
             drawLine(Color.White, Offset(0f, y), Offset(x, y), stroke, StrokeCap.Round)
+            // 当镜头支持广角（minZoom < 1）时，绘制 1.0x 基准刻度线
             if (minZoom < 1f) {
                 val oneX = size.width * fraction(1f)
                 drawLine(Color.White.copy(alpha = 0.8f), Offset(oneX, y - 5.dp.toPx()), Offset(oneX, y + 5.dp.toPx()), 1.5.dp.toPx())
@@ -111,6 +114,7 @@ internal fun ZoomBar(zoom: Float, minZoom: Float, maxZoom: Float, rotation: Floa
     }
 }
 
+/** 九宫格三分法辅助线叠层；全屏模式下 [inset] 会避开顶部栏和底部转盘区域。 */
 @Composable
 internal fun GridOverlay(modifier: Modifier, inset: Boolean) {
     Canvas(modifier) {
@@ -128,10 +132,9 @@ internal fun GridOverlay(modifier: Modifier, inset: Boolean) {
 }
 
 /**
- * Canvas-placed asset decorations from a workflow camera's [com.luma.core.workflow.PreviewPlan],
- * drawn over the same frame area as [GridOverlay]. Purely visual: no pointer input is attached, so
- * it never steals the preview's pinch-zoom gesture. An overlay whose asset file can't be resolved
- * (e.g. deleted from disk) is skipped rather than shown broken.
+ * 工作流相机的画布级素材装饰叠层，来源为 [com.luma.core.workflow.PreviewPlan]，
+ * 绘制在与 [GridOverlay] 相同的取景框区域内。纯视觉展示且不绑定任何触摸输入，
+ * 确保不会拦截取景器的双指缩放手势；若素材文件已被删除而无法解析，则静默跳过。
  */
 @Composable
 internal fun WorkflowOverlays(overlays: List<PreviewOverlay>, file: suspend (Long) -> File?, modifier: Modifier) {
@@ -149,6 +152,7 @@ internal fun WorkflowOverlays(overlays: List<PreviewOverlay>, file: suspend (Lon
     }
 }
 
+/** 单个工作流叠加素材渲染项，按锚点、缩放、旋转、透明度和混合模式定位绘制。 */
 @Composable
 private fun WorkflowOverlayItem(
     overlay: PreviewOverlay,
@@ -157,6 +161,7 @@ private fun WorkflowOverlayItem(
     frameHeight: Dp,
     modifier: Modifier,
 ) {
+    // 在 IO 线程异步解析素材文件路径
     val assetFile by produceState<File?>(null, overlay.assetId) {
         value = withContext(Dispatchers.IO) { file(overlay.assetId) }
     }
@@ -174,6 +179,7 @@ private fun WorkflowOverlayItem(
                     rotationZ = overlay.rotationDeg
                     alpha = overlay.opacity
                     blendMode = overlay.mode.toComposeBlendMode()
+                    // 启用离屏合成以确保 BlendMode 正确作用于下层预览
                     compositingStrategy = CompositingStrategy.Offscreen
                 },
         )
@@ -193,6 +199,7 @@ private fun WorkflowBlendMode.toComposeBlendMode(): ComposeBlendMode = when (thi
     WorkflowBlendMode.MULTIPLY -> ComposeBlendMode.Multiply
 }
 
+/** 水平仪叠层：外侧固定基准刻度线 + 随设备倾斜旋转的活动准星，接近水平（±1°）时高亮主题色。 */
 @Composable
 internal fun LevelOverlay(correction: Float, upright: Float, modifier: Modifier) {
     val tint = if (abs(correction) <= 1f) LocalLumaPalette.current.accent else Color.White
@@ -211,4 +218,4 @@ internal fun LevelOverlay(correction: Float, upright: Float, modifier: Modifier)
     }
 }
 
-/** Soft shadow so white labels stay readable over bright scenes. */
+/** 柔和文字阴影，确保白色标签在明亮取景画面上依然清晰可读。 */

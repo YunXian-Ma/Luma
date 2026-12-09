@@ -7,11 +7,14 @@ import com.luma.core.database.sql.query
 import com.luma.core.database.sql.queryOne
 import com.luma.core.model.camera.CameraAsset
 
+/** 相机素材表（`camera_asset`）的数据访问对象（DAO）。 */
 class CameraAssetDao(private val db: LumaDatabase) {
+    /** 按主键查询单个相机素材，不存在则返回 null。 */
     suspend fun get(id: Long): CameraAsset? = db.read { c ->
         c.queryOne("SELECT $CAMERA_ASSET_COLS FROM camera_asset WHERE camera_asset_id = ?", listOf(id)) { it.toCameraAsset() }
     }
 
+    /** 查询绑定到指定相机配置的首个素材，不存在则返回 null。 */
     suspend fun getForCameraProfile(profileId: Long): CameraAsset? = db.read { c ->
         c.queryOne(
             "SELECT $CAMERA_ASSET_COLS FROM camera_asset WHERE camera_profile_id = ? ORDER BY camera_asset_id LIMIT 1",
@@ -19,18 +22,19 @@ class CameraAssetDao(private val db: LumaDatabase) {
         ) { it.toCameraAsset() }
     }
 
-    /** Every file path a camera_asset row still references. */
+    /** 返回当前 `camera_asset` 表中仍在引用的所有本地存储路径集合。 */
     suspend fun knownPaths(): Set<String> = db.read { c ->
         c.query("SELECT storage_path FROM camera_asset") { it.getText(0) }.toSet()
     }
 
     /**
-     * Deletes camera_asset rows with no camera (still a draft asset or detached from a deleted
-     * camera) that are not a fresh draft (older than [cutoffMs]) and that no processing/failed
-     * work's camera_config_snapshot_json still references by assetId. Returns the storage paths
-     * of the rows removed so the caller can delete the files.
+     * 清理无主相机素材记录（草稿素材或已删除相机遗留的素材）：
+     * 仅删除不属于新鲜草稿（创建时间早于 [cutoffMs]）且未被任何处理中/失败创作任务的
+     * `camera_config_snapshot_json` 按 `assetId` 引用的行。
+     * 返回被删除行的 `storage_path` 列表，供调用方继续清理磁盘文件。
      */
     suspend fun deleteUnused(cutoffMs: Long): List<String> = db.write { c ->
+        // 使用 json_tree 检索状态为 1(PROCESSING) 或 3(FAILED) 的任务快照中是否仍引用该 assetId
         c.query(
             """DELETE FROM camera_asset
                WHERE camera_profile_id IS NULL

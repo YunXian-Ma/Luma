@@ -3,7 +3,7 @@ package com.luma.core.workflow
 import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.camera.EffectConfig
 
-/** A canvas-placed decoration, cheap enough to draw as a Compose overlay during framing. */
+/** 按画布定位的装饰叠加层，开销足够低，可在取景框实时预览时由 Compose 直接绘制。 */
 data class PreviewOverlay(
     val assetId: Long,
     val fit: AssetFit,
@@ -15,16 +15,17 @@ data class PreviewOverlay(
     val opacity: Float,
 )
 
-/** What the viewfinder can show cheaply: the color grade and any canvas-placed asset overlays. */
+/** 取景器可低成本实时展示的预览方案：包含调色矩阵配置与所有按画布定位的素材叠加层。 */
 data class PreviewPlan(val grade: EffectConfig, val overlays: List<PreviewOverlay>)
 
 /**
- * Framing only renders the parts that don't need subject segmentation: the first [GradeNode]'s
- * color matrix, and [BlendNode]s that place an [AssetNode] relative to the canvas.
+ * 取景阶段仅渲染无需主体分割的部分：首个 [GradeNode] 的色彩矩阵，
+ * 以及将 [AssetNode] 相对画布定位的 [BlendNode] 叠加层。
  */
 fun CameraWorkflow.previewPlan(): PreviewPlan {
     val nodeById = nodes.associateBy { it.id }
     val grade = nodes.filterIsInstance<GradeNode>().firstOrNull()?.effect ?: EffectConfig.Identity
+    // 仅提取基于画布定位且顶层输入为 AssetNode 的混合节点用于预览
     val overlays = nodes.filterIsInstance<BlendNode>()
         .filter { it.placement == Placement.CANVAS }
         .mapNotNull { blend ->
@@ -43,5 +44,5 @@ fun CameraWorkflow.previewPlan(): PreviewPlan {
     return PreviewPlan(grade, overlays)
 }
 
-/** Parses [CameraProfile.configJson] and builds its preview plan; null if it isn't a workflow camera. */
+/** 解析 [CameraProfile.configJson] 并构建预览方案；若非工作流相机则返回 null。 */
 fun CameraProfile.previewPlan(): PreviewPlan? = parseWorkflow(configJson)?.previewPlan()

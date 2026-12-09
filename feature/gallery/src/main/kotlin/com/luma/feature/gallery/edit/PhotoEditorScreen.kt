@@ -38,6 +38,10 @@ import com.luma.core.model.edit.EditBlurMode
 import com.luma.core.ui.localizedText
 import com.luma.feature.gallery.R
 
+/**
+ * 照片编辑器主页面：顶部提供返回、重置、原图对比与保存操作，中间为实时预览与交互叠加层，
+ * 底部根据当前页签切换裁剪、调色、滤镜、虚化与人像背景虚化控制面板。
+ */
 @Composable
 fun PhotoEditorScreen(
     graph: LumaGraph,

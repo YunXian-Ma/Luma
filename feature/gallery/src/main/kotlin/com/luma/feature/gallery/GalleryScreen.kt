@@ -46,12 +46,15 @@ import com.luma.feature.gallery.home.AlbumCard
 import com.luma.feature.gallery.home.AlbumNameDialog
 import com.luma.feature.gallery.home.NewAlbumCard
 
+/** 相册命名弹窗的请求类型：新建相册或重命名/删除已有用户相册。 */
 private sealed interface AlbumNameRequest {
     data object Create : AlbumNameRequest
     data class Rename(val id: Long, val name: String) : AlbumNameRequest
 }
 
-/** Album-first gallery: All, Recent and the user's albums as stacked cards. Tap an album to open it. */
+/**
+ * 以相册为主入口的图库首页：“全部”、“最近”及用户相册以堆叠卡片网格展示，点击进入相册，长按用户相册可重命名或删除。
+ */
 @Composable
 fun GalleryScreen(graph: LumaGraph, onOpenAlbum: (AlbumRef) -> Unit) {
     val vm: GalleryViewModel = viewModel(factory = GalleryViewModel.Factory(graph))
@@ -61,6 +64,7 @@ fun GalleryScreen(graph: LumaGraph, onOpenAlbum: (AlbumRef) -> Unit) {
     val albums by vm.albums.collectAsState()
     var nameRequest by remember { mutableStateOf<AlbumNameRequest?>(null) }
 
+    // 注册系统照片/视频选择器，选中后立即导入到本地私有存储
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             vm.import(uri) { r ->
@@ -97,6 +101,7 @@ fun GalleryScreen(graph: LumaGraph, onOpenAlbum: (AlbumRef) -> Unit) {
                 }
             }
             itemsIndexed(albums.orEmpty(), key = { _, a -> a.ref.routeArg() }) { _, a ->
+                // 仅用户自建相册支持长按重命名或删除，“全部”与“最近”为系统内置相册
                 val user = a.ref as? AlbumRef.User
                 AlbumCard(
                     summary = a,

@@ -35,9 +35,12 @@ import com.luma.core.model.edit.PhotoEditParams
 import com.luma.feature.gallery.R
 import kotlin.math.roundToInt
 
+/** 色彩调节子项枚举。 */
 internal enum class AdjustField { BRIGHTNESS, CONTRAST, SATURATION, TEMPERATURE, TINT }
+/** 几何校正滑块子项枚举（拉直、垂直透视、水平透视）。 */
 internal enum class GeometrySliderField { STRAIGHTEN, PERSPECTIVE_V, PERSPECTIVE_H }
 
+/** 裁剪与几何变换控制面板：包含 90° 旋转、水平翻转、比例预设及拉直/透视滑块。 */
 @Composable
 internal fun CropControls(
     params: PhotoEditParams,
@@ -108,6 +111,7 @@ internal fun CropControls(
     }
 }
 
+/** 色彩调节控制面板：切换亮度、对比度、饱和度、色温与色调并联动下方滑块。 */
 @Composable
 internal fun AdjustControls(
     params: PhotoEditParams,
@@ -166,6 +170,7 @@ internal fun AdjustControls(
     }
 }
 
+/** 滤镜控制面板：选择预设滤镜并调节滤镜强度。 */
 @Composable
 internal fun FilterControls(
     params: PhotoEditParams,
@@ -202,6 +207,7 @@ internal fun FilterControls(
     }
 }
 
+/** 虚化控制面板：切换关闭、局部虚化、径向虚化模式并调节虚化强度与清晰半径。 */
 @Composable
 internal fun BlurControls(
     params: PhotoEditParams,
@@ -242,6 +248,7 @@ internal fun BlurControls(
     }
 }
 
+/** 人像背景虚化控制面板：提供开关、人物检测状态提示以及虚化强度滑块。 */
 @Composable
 internal fun PortraitBlurControls(
     params: PhotoEditParams,
@@ -285,6 +292,7 @@ internal fun PortraitBlurControls(
     }
 }
 
+/** 编辑器底部功能页签切换栏。 */
 @Composable
 internal fun EditorTabBar(activeTab: EditorTab, onSelect: (EditorTab) -> Unit) {
     Row(
@@ -317,6 +325,7 @@ internal fun EditorTabBar(activeTab: EditorTab, onSelect: (EditorTab) -> Unit) {
     }
 }
 
+/** 编辑器通用的胶囊选项按钮。 */
 @Composable
 private fun OptionChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
@@ -332,6 +341,7 @@ private fun OptionChip(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+/** 带名称与实时数值显示的通用参数滑块。 */
 @Composable
 private fun LabeledSlider(
     label: String,

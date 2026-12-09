@@ -25,6 +25,7 @@ import com.luma.core.designsystem.LumaType
 import com.luma.feature.gallery.R
 import com.luma.core.ui.R as UiR
 
+/** 照片编辑器顶部操作栏：关闭、重置（有修改时显示）、原图对比切换及保存按钮。 */
 @Composable
 internal fun EditorTopBar(
     canReset: Boolean,

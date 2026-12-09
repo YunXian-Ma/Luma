@@ -16,7 +16,9 @@ import com.luma.core.model.media.OriginKind
 import com.luma.core.model.photoset.PhotoTimelineEntry
 import kotlinx.coroutines.flow.Flow
 
+/** 媒体资产表（`media_asset`）的数据访问对象（DAO）。 */
 class MediaAssetDao(private val db: LumaDatabase) {
+    /** 插入一条媒体资产记录并返回自增主键 ID。 */
     suspend fun insert(a: NewMediaAsset): Long = db.write { c ->
         c.insert(
             """INSERT INTO media_asset (media_kind, origin_kind, storage_path, thumbnail_path, mime_type,
@@ -25,10 +27,12 @@ class MediaAssetDao(private val db: LumaDatabase) {
         )
     }
 
+    /** 按主键查询单个媒体资产，不存在则返回 null。 */
     suspend fun get(id: Long): MediaAsset? = db.read { c ->
         c.queryOne("SELECT $MEDIA_COLS FROM media_asset WHERE media_asset_id = ?", listOf(id)) { it.toMedia() }
     }
 
+    /** 按时间倒序观察所有原始照片（相机拍摄或相册导入，且作为照片集原图）。 */
     fun observeOriginalPhotos(): Flow<List<PhotoTimelineEntry>> = db.observe { c ->
         val assetCols = "m.${MEDIA_COLS.replace(", ", ", m.")}"
         c.query(
@@ -43,10 +47,10 @@ class MediaAssetDao(private val db: LumaDatabase) {
         }
     }
 
-    /** One newest still image per photo set, regardless of camera/import/generated origin. */
-    /** One newest still image per photo set, regardless of camera/import/generated origin. */
+    /** 每个照片集取最新的一张静态图片（不区分拍摄、导入或生成来源），按时间倒序组成瞬间时间线。 */
     fun observeMomentPhotos(): Flow<List<PhotoTimelineEntry>> = db.observe { c ->
         val assetCols = "m.${MEDIA_COLS.replace(", ", ", m.")}"
+        // 对每个 photo_set 子查询最新一张 IMAGE 记录，再按拍摄/创建时间倒序排列
         c.query(
             """SELECT $assetCols, s.photo_set_id, COALESCE(m.captured_at, m.created_at)
                FROM photo_set s
@@ -63,13 +67,14 @@ class MediaAssetDao(private val db: LumaDatabase) {
         }
     }
 
+    /** 更新指定媒体资产的缩略图路径。 */
     suspend fun setThumbnail(id: Long, path: String) = db.write { c ->
         c.run("UPDATE media_asset SET thumbnail_path = ? WHERE media_asset_id = ?", listOf(path, id))
     }
 
     /**
-     * Removes the records among [ids] that no work links to (e.g. outputs of a work that failed
-     * before completing) and returns the ids actually removed.
+     * 在 [ids] 中删除没有任何任务关联的记录（例如任务在完成前失败所产生的临时输出），
+     * 并返回实际被删除的 ID 列表。
      */
     suspend fun deleteUnlinked(ids: List<Long>): List<Long> = db.write { c ->
         ids.filter { id ->
@@ -79,7 +84,7 @@ class MediaAssetDao(private val db: LumaDatabase) {
         }
     }
 
-    /** Every file path the library still references (originals, outputs, thumbnails). */
+    /** 返回媒体库当前仍引用的全部文件路径集合（包括原图、输出图和缩略图）。 */
     suspend fun knownPaths(): Set<String> = db.read { c ->
         c.query("SELECT storage_path, thumbnail_path FROM media_asset") { listOfNotNull(it.getText(0), it.textOrNull(1)) }
             .flatten().toSet()

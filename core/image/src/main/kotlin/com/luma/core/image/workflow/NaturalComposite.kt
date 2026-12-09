@@ -6,17 +6,15 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Places a person cutout over a background so it looks shot there rather than pasted on:
+ * 自然人像合成器：将抠出的人像主体融入新背景，使其看起来像实拍而非生硬贴图，包含 5 个步骤：
  *
- * 1. **Edge choke**: a smoothstep on the matte trims the faint halo of the original backdrop.
- * 2. **Edge decontamination**: semi-transparent edge pixels mostly carry the old background colour, so they
- *    take the person's own colour spread outwards by a Gaussian blur of the premultiplied cutout.
- * 3. **Colour match**: per-channel gains pull the person's average colour part way to the background's.
- * 4. **Light wrap**: the blurred background bleeds a little light over the person's inner edge.
- * 5. **Ground shadow**: a blurred, slightly lowered copy of the matte darkens the background behind them.
+ * 1. **边缘收紧（Edge choke）**：对遮罩做 smoothstep 收缩，剔除原背景残余的淡色光晕。
+ * 2. **边缘去污（Edge decontamination）**：半透明边缘像素往往混有旧背景色，利用预乘抠图的高斯模糊将人物自身颜色向外扩散替换。
+ * 3. **色彩匹配（Colour match）**：按通道计算增益，将人像平均色调向背景平均色调适度靠拢。
+ * 4. **环境光包裹（Light wrap）**：将模糊后的背景光少量渗入人像内边缘。
+ * 5. **地面/背景投影（Ground shadow）**：将遮罩下移并模糊，压暗人物后方的背景区域。
  *
- * Gaussian blurs (three box passes) run on a downscaled working copy; full-resolution pixels are read and
- * written one row at a time, so memory stays close to the size of the inputs.
+ * 所有高斯模糊（三次盒式滤波近似）均在降采样工作副本上运行；全分辨率像素逐行读写，从而将内存占用控制在输入图级别。
  */
 internal object NaturalComposite {
     private const val WORK_LONG_SIDE = 768
@@ -30,6 +28,7 @@ internal object NaturalComposite {
     private const val CHOKE_LOW = 0.1f
     private const val CHOKE_HIGH = 0.92f
 
+    /** 将 [subject] 按自然光照与边缘去污算法合成到 [base] 背景上，整体透明度由 [opacity] 控制。 */
     fun composite(base: Bitmap, subject: Bitmap, opacity: Float): Bitmap {
         val w = base.width
         val h = base.height
@@ -38,6 +37,7 @@ internal object NaturalComposite {
         val sh = (h * scale).roundToInt().coerceAtLeast(1)
         val short = min(sw, sh).toFloat()
 
+        // 在降采样副本上提取通道并计算模糊图，降低计算量与内存开销
         val smallBase = channels(Bitmap.createScaledBitmap(base, sw, sh, true), base)
         val smallSubject = channels(Bitmap.createScaledBitmap(subject, sw, sh, true), subject)
         val alpha = smallSubject[3]
@@ -58,6 +58,7 @@ internal object NaturalComposite {
         val maps = arrayOf(edgeAlpha, spread[0], spread[1], spread[2], wrapAlpha, blurredBase[0], blurredBase[1], blurredBase[2], shadow)
         val sampler = RowSampler(maps, sw, sh, w, h)
 
+        // 逐行扫描全分辨率像素进行合成，避免分配整张图的浮点缓冲
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val baseRow = IntArray(w)
         val subjectRow = IntArray(w)
@@ -86,7 +87,7 @@ internal object NaturalComposite {
                 var fr = ((sp shr 16) and 0xFF) / 255f
                 var fg = ((sp shr 8) and 0xFF) / 255f
                 var fb = (sp and 0xFF) / 255f
-                // Edge pixels borrow the person's own colour spread outward instead of the old backdrop.
+                // 半透明边缘像素借用向外扩散的人像自身颜色，消除旧背景残留白边/彩边
                 val spreadA = sampler.at(rows[0], x)
                 if (spreadA > 0.02f && rawA < 0.98f) {
                     val clean = 1f - rawA
@@ -97,6 +98,7 @@ internal object NaturalComposite {
                 fr *= gains[0]
                 fg *= gains[1]
                 fb *= gains[2]
+                // 依据模糊 Alpha 的边缘落差叠加背景环境光包裹
                 val wrap = ((1f - sampler.at(rows[4], x)) * 2f).coerceIn(0f, 1f) * WRAP_STRENGTH
                 fr += (sampler.at(rows[5], x) - fr) * wrap
                 fg += (sampler.at(rows[6], x) - fg) * wrap
@@ -108,7 +110,7 @@ internal object NaturalComposite {
         return out
     }
 
-    /** Per-channel gains moving the person's mean colour [COLOR_MATCH] of the way to the background's. */
+    /** 计算分通道色彩增益，将人像平均色向背景平均色拉近 [COLOR_MATCH] 比例。 */
     private fun colorGains(subject: Array<FloatArray>, base: Array<FloatArray>): FloatArray {
         val alpha = subject[3]
         val subjectSum = DoubleArray(3)
@@ -129,7 +131,7 @@ internal object NaturalComposite {
         }
     }
 
-    /** R, G, B and A of [bitmap] as 0..1 floats; [bitmap] is recycled unless it is [source]. */
+    /** 提取 [bitmap] 的归一化（0..1）R/G/B/A 四个浮点通道数组；若 [bitmap] 非原图则立即回收。 */
     private fun channels(bitmap: Bitmap, source: Bitmap): Array<FloatArray> {
         val n = bitmap.width * bitmap.height
         val pixels = IntArray(n)
@@ -141,18 +143,20 @@ internal object NaturalComposite {
         }
     }
 
+    /** 三次 Hermite 平滑阶跃函数，将 [v] 在 [low, high] 间平滑映射到 [0, 1]。 */
     private fun smoothstep(low: Float, high: Float, v: Float): Float {
         val t = ((v - low) / (high - low)).coerceIn(0f, 1f)
         return t * t * (3f - 2f * t)
     }
 
+    /** 将归一化 RGB 浮点值打包为不透明 ARGB 整型像素。 */
     private fun pack(r: Float, g: Float, b: Float): Int =
         (0xFF shl 24) or
             ((r.coerceIn(0f, 1f) * 255f).roundToInt() shl 16) or
             ((g.coerceIn(0f, 1f) * 255f).roundToInt() shl 8) or
             (b.coerceIn(0f, 1f) * 255f).roundToInt()
 
-    /** Bilinear upsampling of small maps, one full-resolution row at a time. */
+    /** 小图的双线性行采样器，逐行将多张降采样通道图上采样回全分辨率。 */
     private class RowSampler(private val maps: Array<FloatArray>, private val sw: Int, private val sh: Int, w: Int, private val h: Int) {
         private val x0 = IntArray(w)
         private val x1 = IntArray(w)
@@ -169,6 +173,7 @@ internal object NaturalComposite {
             }
         }
 
+        /** 对全分辨率第 [y] 行执行垂直方向的线性插值，并缓存到行缓冲区中。 */
         fun row(y: Int): Array<FloatArray> {
             val p = ((y + 0.5f) * sh / h - 0.5f).coerceIn(0f, (sh - 1).toFloat())
             val y0 = p.toInt()
@@ -184,12 +189,14 @@ internal object NaturalComposite {
             return rowBuffers
         }
 
+        /** 对当前已插值的行缓冲在全分辨率水平坐标 [x] 处执行水平线性插值。 */
         fun at(row: FloatArray, x: Int): Float = row[x0[x]] + (row[x1[x]] - row[x0[x]]) * fx[x]
     }
 }
 
-/** Gaussian blur approximated by three separable box passes. */
+/** 通过三次可分离盒式滤波（水平 + 垂直滑窗）近似实现的高斯模糊。 */
 internal object Gaussian {
+    /** 对单通道浮点图像 [src] 执行半径为 [radius] 的近似高斯模糊。 */
     fun blur(src: FloatArray, w: Int, h: Int, radius: Int): FloatArray {
         if (radius < 1) return src.copyOf()
         var a = src.copyOf()
@@ -201,6 +208,7 @@ internal object Gaussian {
         return a
     }
 
+    /** 水平方向滑动窗口均值滤波。 */
     private fun boxHorizontal(src: FloatArray, dst: FloatArray, w: Int, h: Int, r: Int) {
         val norm = 1f / (2 * r + 1)
         for (y in 0 until h) {
@@ -214,6 +222,7 @@ internal object Gaussian {
         }
     }
 
+    /** 垂直方向滑动窗口均值滤波。 */
     private fun boxVertical(src: FloatArray, dst: FloatArray, w: Int, h: Int, r: Int) {
         val norm = 1f / (2 * r + 1)
         for (x in 0 until w) {

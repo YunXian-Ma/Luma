@@ -27,6 +27,9 @@ import com.luma.core.model.camera.CapturePreferences
 import com.luma.core.model.camera.CaptureTimer
 import com.luma.core.model.camera.PhotoFraming
 
+/**
+ * 相机设置弹窗：用于配置画幅比例、九宫格辅助线、水平仪开关及定时倒计时。
+ */
 @Composable
 fun CameraSettingsDialog(
     preferences: CapturePreferences,
@@ -74,6 +77,7 @@ fun CameraSettingsDialog(
     )
 }
 
+/** 单选设置项行（画幅比例或定时秒数）。 */
 @Composable
 private fun CameraSettingChoice(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
@@ -86,6 +90,7 @@ private fun CameraSettingChoice(label: String, selected: Boolean, onClick: () ->
     }
 }
 
+/** 开关设置项行（九宫格、水平仪）。 */
 @Composable
 private fun CameraSettingToggle(label: String, enabled: Boolean, onToggle: (Boolean) -> Unit) {
     Row(

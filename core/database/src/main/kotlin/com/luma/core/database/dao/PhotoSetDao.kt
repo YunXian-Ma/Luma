@@ -18,9 +18,12 @@ import com.luma.core.model.photoset.PhotoSetItems
 import com.luma.core.model.photoset.PhotoSetSummary
 import kotlinx.coroutines.flow.Flow
 
+/** 照片集（`photo_set`）及其内容项的数据访问对象（DAO）。 */
 class PhotoSetDao(private val db: LumaDatabase) {
+    /** 观察指定照片集内的所有条目（原图与创作作品），按展示顺序排列。 */
     fun observeItems(setId: Long): Flow<List<PhotoSetItem>> = db.observe { it.setItems(setId) }
 
+    /** 观察“瞬间”视图所需的全部照片集摘要，取每个照片集中最新的一张静态图片作为代表。 */
     fun observeMoments(): Flow<List<Moment>> = db.observe { c ->
         c.query(
             """SELECT s.photo_set_id, COALESCE(latest.captured_at, latest.created_at, s.created_at),
@@ -35,7 +38,7 @@ class PhotoSetDao(private val db: LumaDatabase) {
         ) { Moment(it.getLong(0), it.getLong(1), it.textOrNull(2)) }
     }
 
-    /** Sets of [ref], newest activity first, each marked with the album it is filed in. */
+    /** 观察指定相册 [ref] 下的照片集摘要列表，按最新活跃时间倒序排列，并附带各自所属的用户相册 ID。 */
     fun observeSummaries(ref: AlbumRef): Flow<List<PhotoSetSummary>> = db.observe { c ->
         val cols = aliased(PHOTO_SET_COLS, "s")
         val order = "ORDER BY s.last_activity_at DESC, s.photo_set_id DESC"
@@ -50,11 +53,12 @@ class PhotoSetDao(private val db: LumaDatabase) {
                 listOf(ref.id),
             ) { it.toPhotoSet() }
         }
+        // 查询每个照片集当前归属的用户相册，填充摘要中的 albumId
         val albumOf = c.query("SELECT photo_set_id, album_id FROM album_photo_set") { it.getLong(0) to it.getLong(1) }.toMap()
         sets.map { PhotoSetItems.summarize(it, c.setItems(it.id)).copy(albumId = albumOf[it.id]) }
     }
 
-    /** Cover asset of each given set, newest activity first; sets without a cover are skipped. */
+    /** 查询指定照片集集合的封面媒体资产，按最新活跃时间倒序排列；无封面的照片集将被跳过。 */
     suspend fun coverAssets(ids: Set<Long>): List<MediaAsset> {
         if (ids.isEmpty()) return emptyList()
         val marks = ids.joinToString(",") { "?" }
@@ -67,27 +71,29 @@ class PhotoSetDao(private val db: LumaDatabase) {
         }
     }
 
-    /** Starts a set rooted at a freshly saved original. */
+    /** 以新保存的原图 [assetId] 为根节点创建一个照片集，并回填原图的 `photo_set_id`。 */
     suspend fun createForOriginal(assetId: Long): Long = db.write { c ->
         val id = c.insert("INSERT INTO photo_set (root_media_asset_id, cover_media_asset_id) VALUES (?, ?)", listOf(assetId, assetId))
         c.run("UPDATE media_asset SET photo_set_id = ? WHERE media_asset_id = ?", listOf(id, assetId))
         id
     }
 
-    /** Deletes only the original; works made from it stay in the set. Returns the asset whose file must go. */
+    /** 仅删除照片集的原图；基于该原图创作的作品仍保留在照片集中。返回需要删除磁盘文件的原图资产。 */
     suspend fun deleteOriginal(setId: Long): MediaAsset? = db.write { c ->
         val rootId = c.rootOf(setId) ?: return@write null
         val asset = c.mediaById(rootId)
         c.run("DELETE FROM creative_work_asset WHERE media_asset_id = ?", listOf(rootId))
         c.run("DELETE FROM media_asset WHERE media_asset_id = ?", listOf(rootId))
         c.run("UPDATE photo_set SET root_media_asset_id = NULL WHERE photo_set_id = ?", listOf(setId))
+        // 重新计算封面；若照片集中已无任何条目，refreshSet 会顺带清理空照片集
         c.refreshSet(setId)
         asset
     }
 
-    /** Deletes the whole set (original, works, outputs, album links). Returns the assets whose files must go. */
+    /** 删除整个照片集（包括原图、所有创作任务、输出资产以及相册关联）。返回需清理磁盘文件的资产列表。 */
     suspend fun deleteSet(setId: Long): List<MediaAsset> = db.write { c ->
         val assets = c.query("SELECT $MEDIA_COLS FROM media_asset WHERE photo_set_id = ?", listOf(setId)) { it.toMedia() }
+        // 清理所有关联表记录，确保不留孤立引用
         c.run(
             "DELETE FROM creative_work_asset WHERE creative_work_id IN (SELECT creative_work_id FROM creative_work WHERE photo_set_id = ?)",
             listOf(setId),

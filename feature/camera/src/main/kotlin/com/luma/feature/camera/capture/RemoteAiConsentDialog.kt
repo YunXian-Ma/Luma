@@ -7,6 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.luma.feature.camera.R
 
+/**
+ * 远程 AI 相机隐私授权确认弹窗：首次使用需要云端模型处理的相机前向用户征求同意。
+ */
 @Composable
 internal fun RemoteAiConsentDialog(
     onAccept: () -> Unit,

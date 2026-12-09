@@ -20,52 +20,61 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
+/**
+ * 相册详情页（AlbumScreen）的 ViewModel，管理照片集列表、多选状态以及移动、分享、删除、重命名相册等操作。
+ */
 class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewModel() {
-    /** Null until the first load. */
+    /** 当前相册下的照片集摘要列表；首次加载完成前为 null。 */
     val sets: StateFlow<List<PhotoSetSummary>?> =
         graph.photoSets.observeSummaries(ref).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val summaries: StateFlow<List<AlbumSummary>?> =
         graph.albums.observeSummaries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    /** 当前正在浏览的相册摘要信息。 */
     val album: StateFlow<AlbumSummary?> =
         summaries.map { list -> list?.firstOrNull { it.ref == ref } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    /** True once the user album being viewed no longer exists. */
+    /** 当正在浏览的用户相册被删除或已不存在时变为 true，用于通知界面自动退出。 */
     val albumGone: StateFlow<Boolean> =
         summaries.map { list -> ref is AlbumRef.User && list != null && list.none { it.ref == ref } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    /** User albums, for the move sheet. */
+    /** 所有用户自建相册列表，供“移动到相册”底部弹窗选择。 */
     val userAlbums: StateFlow<List<AlbumSummary>> =
         summaries.map { list -> list.orEmpty().filter { it.ref is AlbumRef.User } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _selecting = MutableStateFlow(false)
+    /** 是否处于批量多选模式。 */
     val selecting: StateFlow<Boolean> = _selecting.asStateFlow()
     private val picked = MutableStateFlow<Set<Long>>(emptySet())
 
-    /** Picked sets that are still in this album (a set moved away by another action drops out). */
+    /** 仍属于当前相册的已选照片集 ID 集合（通过与实时列表求交集，自动剔除已被其他操作移出的项）。 */
     val selectedIds: StateFlow<Set<Long>> =
         combine(sets, picked) { list, p -> p intersect list.orEmpty().map { it.set.id }.toSet() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
+    /** 长按某张卡片后进入多选模式并默认选中该项。 */
     fun startSelecting(id: Long) {
         _selecting.value = true
         picked.value = setOf(id)
     }
 
+    /** 切换指定照片集的选中状态。 */
     fun toggle(id: Long) = picked.update { if (id in it) it - id else it + id }
 
+    /** 全选当前相册中的所有照片集。 */
     fun selectAll() {
         picked.value = sets.value.orEmpty().map { it.set.id }.toSet()
     }
 
+    /** 退出多选模式并清空已选集合。 */
     fun clearSelection() {
         _selecting.value = false
         picked.value = emptySet()
     }
 
-    /** Files the selection into [albumId]; null takes it out of its album. */
+    /** 将选中的照片集移动到目标 [albumId]；传 null 表示将其从所属相册移出（仍保留在“全部”中）。 */
     fun moveTo(albumId: Long?, onResult: (LumaResult<Unit>) -> Unit) {
         val ids = selectedIds.value
         viewModelScope.launch {
@@ -75,7 +84,7 @@ class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewMode
         }
     }
 
-    /** Creates an album called [name] and files the selection into it. */
+    /** 新建名为 [name] 的相册并将当前选中的照片集移入其中。 */
     fun moveToNew(name: String, onResult: (LumaResult<Unit>) -> Unit) {
         val ids = selectedIds.value
         viewModelScope.launch {
@@ -90,7 +99,7 @@ class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewMode
         }
     }
 
-    /** Deletes the selected sets; [onResult] gets how many could not be deleted. */
+    /** 批量删除选中的照片集；[onResult] 回调删除失败的数量。 */
     fun deleteSelected(onResult: (failed: Int) -> Unit) {
         val ids = selectedIds.value
         viewModelScope.launch {
@@ -100,7 +109,7 @@ class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewMode
         }
     }
 
-    /** One image per selected set; null when none of them has anything to share (or sharing failed). */
+    /** 为每个选中的照片集提取一张封面图并构建系统分享 Intent；若无可分享内容或构建失败则返回 null。 */
     fun share(onResult: (Intent?) -> Unit) {
         val ids = selectedIds.value
         viewModelScope.launch {
@@ -116,17 +125,19 @@ class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewMode
         }
     }
 
+    /** 重命名当前用户相册。 */
     fun renameAlbum(name: String, onResult: (LumaResult<Unit>) -> Unit) {
         val id = (ref as? AlbumRef.User)?.id ?: return
         viewModelScope.launch { onResult(graph.albums.rename(id, name)) }
     }
 
-    /** [onResult] runs after the delete finished, so the screen closes only once the album is really gone. */
+    /** 删除当前用户相册；[onResult] 在删除完成后触发，确保界面在相册真正移除后再关闭。 */
     fun deleteAlbum(onResult: (LumaResult<Unit>) -> Unit) {
         val id = (ref as? AlbumRef.User)?.id ?: return
         viewModelScope.launch { onResult(graph.albums.delete(id)) }
     }
 
+    /** 用于向 [AlbumViewModel] 注入依赖与目标相册引用的工厂类。 */
     class Factory(private val graph: LumaGraph, private val ref: AlbumRef) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = AlbumViewModel(graph, ref) as T

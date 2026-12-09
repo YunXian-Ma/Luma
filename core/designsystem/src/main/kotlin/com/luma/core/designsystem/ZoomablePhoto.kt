@@ -52,9 +52,9 @@ private const val MAX_ZOOM = 5f
 private const val DOUBLE_TAP_ZOOM = 2.5f
 
 /**
- * Pinch-to-zoom (1x..5x), pan and double-tap zoom around the tapped point. Gestures are only consumed
- * while pinching or zoomed in, so at 1x a parent pager still swipes and a parent drag still works.
- * Zoom resets whenever [key] changes.
+ * 支持双指捏合缩放（1x..5x）、平移拖拽以及围绕点击点双击放大的容器。
+ * 仅在多指捏合或已处于放大状态时消费手势事件，因此在 1x 缩放时父级 Pager 仍可正常左右滑动、父级拖拽手势也不受影响。
+ * 每当 [key] 变化时自动重置缩放与偏移。
  */
 @Composable
 fun ZoomableBox(
@@ -68,12 +68,14 @@ fun ZoomableBox(
     var offset by remember(key) { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
 
+    // 将平移偏移量限制在当前缩放倍数下的可视边界内
     fun clamp(raw: Offset, atScale: Float): Offset {
         val maxX = size.width * (atScale - 1f) / 2f
         val maxY = size.height * (atScale - 1f) / 2f
         return Offset(raw.x.coerceIn(-maxX, maxX), raw.y.coerceIn(-maxY, maxY))
     }
 
+    // 使用弹簧动画平滑过渡到目标缩放与偏移
     fun animateTo(targetScale: Float, targetOffset: Offset) {
         val startScale = scale
         val startOffset = offset
@@ -94,6 +96,7 @@ fun ZoomableBox(
                         if (scale > 1.05f) {
                             animateTo(1f, Offset.Zero)
                         } else {
+                            // 以双击位置为中心放大，使点击点在放大后尽量保持在屏幕原位
                             val fromCenter = tap - Offset(size.width / 2f, size.height / 2f)
                             animateTo(DOUBLE_TAP_ZOOM, clamp(fromCenter - fromCenter * DOUBLE_TAP_ZOOM, DOUBLE_TAP_ZOOM))
                         }
@@ -112,7 +115,7 @@ fun ZoomableBox(
                             if (centroid.isSpecified) {
                                 val focus = centroid - Offset(size.width / 2f, size.height / 2f)
                                 val next = (scale * event.calculateZoom()).coerceIn(1f, MAX_ZOOM)
-                                // Keep the content point under the fingers in place while scaling, then follow the pan.
+                                // 缩放时保持双指中心点下的内容位置不动，再叠加平移增量
                                 val moved = focus - (focus - offset) * (next / scale) + event.calculatePan()
                                 scale = next
                                 offset = clamp(moved, next)
@@ -120,6 +123,7 @@ fun ZoomableBox(
                             event.changes.forEach { if (it.positionChanged()) it.consume() }
                         }
                     } while (event.changes.any { it.pressed })
+                    // 接近原始大小时自动吸附回 1x
                     if (scale < 1.02f) {
                         scale = 1f
                         offset = Offset.Zero
@@ -137,9 +141,9 @@ fun ZoomableBox(
 }
 
 /**
- * A photo sized to its own aspect ratio, so no letterbox bars or frame show around it. Opaque photos get
- * rounded corners and a soft shadow; [frameless] photos (transparent cutouts) float with neither, so their
- * empty areas simply aren't there. Pinch or double-tap zooms; a single tap calls [onTap].
+ * 按图片自身宽高比自适应排版的照片展示组件，避免出现黑边或多余外框。
+ * 不透明照片带有圆角和柔和投影；[frameless] 为 true 的透明抠图则无框无影、直接悬浮。
+ * 支持双指缩放、双击放大与单击回调 [onTap]。
  */
 @Composable
 fun FramedPhoto(
@@ -151,6 +155,7 @@ fun FramedPhoto(
     val context = LocalContext.current
     val painter = rememberAsyncImagePainter(ImageRequest.Builder(context).data(file).crossfade(true).build())
     val state by painter.state.collectAsState()
+    // 从已加载的 Painter 中读取图片真实宽高比
     val ratio = (state as? AsyncImagePainter.State.Success)?.painter?.intrinsicSize
         ?.takeIf { it.isSpecified && it.width > 0f && it.height > 0f }
         ?.let { it.width / it.height }
@@ -160,6 +165,7 @@ fun FramedPhoto(
         val frame = if (ratio == null) {
             Modifier.fillMaxSize()
         } else {
+            // 根据图片与容器宽高比关系决定优先适配高度还是宽度
             Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < containerRatio)
         }
         Box(

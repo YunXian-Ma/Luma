@@ -33,6 +33,9 @@ import com.luma.core.designsystem.NewBadge
 import com.luma.core.model.work.GalleryBadge
 import com.luma.feature.camera.R
 
+/**
+ * 拍摄页顶部工具栏：左侧为带角标和 Genie 动画落点坐标追踪的相册入口，右侧为相机设置按钮。
+ */
 @Composable
 internal fun CaptureTopBar(
     topOffset: Dp,
@@ -59,6 +62,7 @@ internal fun CaptureTopBar(
                     scaleX = genie.targetScale
                     scaleY = genie.targetScale
                 }
+                // 持续上报相册图标在根坐标系下的位置，作为 Genie 动画终点
                 .onGloballyPositioned { coords ->
                     coords.boundsInRoot().let { b ->
                         genie.target = GenieBox(b.left, b.top, b.width, b.height)
@@ -80,6 +84,7 @@ internal fun CaptureTopBar(
     }
 }
 
+/** 定时拍摄倒计时居中提示胶囊，点击可随时取消倒计时。 */
 @Composable
 internal fun CountdownOverlay(
     countdown: Int,

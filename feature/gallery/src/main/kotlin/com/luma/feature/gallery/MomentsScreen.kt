@@ -65,6 +65,9 @@ import java.util.Locale
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
+/**
+ * 时光合集（Moments）主页面：自动将照片按“年度”、“周末”与“连续拍摄时段”聚类展示，点击卡片可进入对应合集详情。
+ */
 @Composable
 fun MomentsScreen(
     graph: LumaGraph,
@@ -84,6 +87,7 @@ fun MomentsScreen(
             }
     }.collectAsStateWithLifecycle(initialValue = null)
     val photos = (state as? LumaResult.Ok)?.value.orEmpty()
+    // 根据本地时区将照片聚合成年度、周末与连续时段三类时光合集
     val moments = remember(photos, zone) { groupTimeMoments(photos, zone) }
     val years = moments.filter { it.kind == TimeMomentKind.YEAR }
     val weekends = moments.filter { it.kind == TimeMomentKind.WEEKEND }
@@ -153,6 +157,7 @@ fun MomentsScreen(
     }
 }
 
+/** 时光合集分组小标题。 */
 @Composable
 private fun MomentSectionTitle(title: Int) {
     val palette = LocalLumaPalette.current
@@ -164,6 +169,7 @@ private fun MomentSectionTitle(title: Int) {
     )
 }
 
+/** 数据加载失败时展示的错误提示与重试按钮。 */
 @Composable
 private fun RetryMessage(message: String, retry: () -> Unit) {
     val palette = LocalLumaPalette.current
@@ -182,6 +188,7 @@ private fun RetryMessage(message: String, retry: () -> Unit) {
     }
 }
 
+/** 年度时光合集的大幅横卡，跨两列展示。 */
 @Composable
 private fun AnnualMomentCard(graph: LumaGraph, moment: TimeMoment, label: String, onClick: () -> Unit) {
     val palette = LocalLumaPalette.current
@@ -197,6 +204,7 @@ private fun AnnualMomentCard(graph: LumaGraph, moment: TimeMoment, label: String
     }
 }
 
+/** 周末时光合集的双列卡片。 */
 @Composable
 private fun WeekendMomentCard(graph: LumaGraph, moment: TimeMoment, label: String, onClick: () -> Unit) {
     val palette = LocalLumaPalette.current
@@ -212,6 +220,7 @@ private fun WeekendMomentCard(graph: LumaGraph, moment: TimeMoment, label: Strin
     }
 }
 
+/** 连续拍摄时段合集卡片，左侧展示最多 3 张横向预览图，右侧显示时段标题与数量。 */
 @Composable
 private fun ContinuousMomentCard(graph: LumaGraph, moment: TimeMoment, label: String, onClick: () -> Unit) {
     val palette = LocalLumaPalette.current
@@ -240,6 +249,7 @@ private fun ContinuousMomentCard(graph: LumaGraph, moment: TimeMoment, label: St
     }
 }
 
+/** 合集卡片底部的标题与照片数量标签。 */
 @Composable
 private fun MomentCardLabel(label: String, count: String, modifier: Modifier = Modifier) {
     val palette = LocalLumaPalette.current
@@ -249,6 +259,7 @@ private fun MomentCardLabel(label: String, count: String, modifier: Modifier = M
     }
 }
 
+/** 合集封面图容器，带有默认图片占位符。 */
 @Composable
 internal fun MomentCover(graph: LumaGraph, photo: PhotoTimelineEntry, modifier: Modifier = Modifier) {
     val palette = LocalLumaPalette.current
@@ -261,6 +272,7 @@ internal fun MomentCover(graph: LumaGraph, photo: PhotoTimelineEntry, modifier: 
     }
 }
 
+/** 时光合集页面共用的本地化日期与时间格式化器集合。 */
 internal data class MomentDateFormats(
     val dates: DateTimeFormatter,
     val times: DateTimeFormatter,
@@ -268,6 +280,7 @@ internal data class MomentDateFormats(
     val years: DateTimeFormatter,
 )
 
+/** 根据当前区域设置与时区创建 [MomentDateFormats]。 */
 internal fun momentDateFormats(locale: Locale, zone: ZoneId) = MomentDateFormats(
     dates = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale),
     times = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).withZone(zone),
@@ -275,6 +288,7 @@ internal fun momentDateFormats(locale: Locale, zone: ZoneId) = MomentDateFormats
     years = DateTimeFormatter.ofPattern("yyyy").withLocale(locale).withZone(zone),
 )
 
+/** 按合集类型（年度/周末/连续时段）生成对应的本地化展示标题。 */
 internal fun formatMomentLabel(moment: TimeMoment, zone: ZoneId, formats: MomentDateFormats): String {
     val start = Instant.ofEpochMilli(moment.startTime).atZone(zone)
     val end = Instant.ofEpochMilli(moment.endTime).atZone(zone)

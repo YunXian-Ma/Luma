@@ -67,8 +67,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
- * Camera Bag & Lens Dock screen: orchestrates category paging, lens mounting,
- * drag-to-dock placement, and the organizer bottom sheet.
+ * 相机包与镜头底座管理页：
+ * 协调分类横向分页、镜头装卸、长按拖拽放入底部镜头底座（Dock）以及底座排序整理弹窗。
  */
 @Composable
 fun CamerasScreen(graph: LumaGraph) {
@@ -99,6 +99,7 @@ fun CamerasScreen(graph: LumaGraph) {
     var unlocking by remember { mutableStateOf<CameraProfile?>(null) }
     var downloadingCameraId by remember { mutableStateOf<Long?>(null) }
 
+    // 拖拽未进行时同步持久化顺序到本地临时列表，避免拖拽过程中被流刷新打断
     LaunchedEffect(stored) { if (draggedId == null) order = stored }
 
     fun onFailure(error: LumaError) {
@@ -108,14 +109,17 @@ fun CamerasScreen(graph: LumaGraph) {
 
     val onDial = remember(order) { order.filter { it.isEnabled && it.isUnlocked } }
     val dialPositions = remember(onDial) { onDial.withIndex().associate { (idx, cam) -> cam.id to idx + 1 } }
+    // 手指进入底部底座外扩 24px 命中区时高亮提示可放置
     val hoveringDock = draggedId != null && dragPointerInRoot != null &&
         dockBounds?.inflate(24f)?.contains(dragPointerInRoot!!) == true
 
+    // 根据指针横坐标与底座各槽位中心点对比，计算应插入的目标相机 ID（null 表示追加到末尾）
     fun dockInsertTargetId(pointerX: Float): Long? {
         val sorted = onDial.mapNotNull { cam -> dockSlotCenters[cam.id]?.let { cx -> cam.id to cx } }
         return sorted.firstOrNull { (_, cx) -> pointerX < cx }?.first
     }
 
+    // 切换镜头在转盘上的启用状态；未解锁镜头则先弹出解锁对话框
     fun toggleMount(camera: CameraProfile) {
         if (!camera.isUnlocked) {
             unlocking = camera
@@ -125,6 +129,7 @@ fun CamerasScreen(graph: LumaGraph) {
         vm.setApplied(camera, !camera.isEnabled, ::onFailure)
     }
 
+    // 将镜头设为默认（移动至列表首位并启用）
     fun makeDefault(camera: CameraProfile) {
         if (!camera.isUnlocked) {
             unlocking = camera
@@ -141,6 +146,7 @@ fun CamerasScreen(graph: LumaGraph) {
         }
     }
 
+    // 结束长按拖拽：若松手位置落在底座区域内，则启用并插入到对应槽位顺序
     fun dropCard() {
         val id = draggedId
         val pointer = dragPointerInRoot
@@ -297,6 +303,7 @@ fun CamerasScreen(graph: LumaGraph) {
                 .padding(bottom = dockBottomPadding),
         )
 
+        // 悬浮在最上层的拖拽跟手幽灵卡片，悬停到底座上方时缩小预览
         if (draggedCamera != null && draggedWidthPx > 0f) {
             val basePos = cardRoots[draggedCamera.id]?.first ?: Offset.Zero
             val widthDp = with(density) { draggedWidthPx.toDp() }

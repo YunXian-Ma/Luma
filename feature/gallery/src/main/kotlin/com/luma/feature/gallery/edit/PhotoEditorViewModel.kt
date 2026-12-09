@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 照片编辑器底部功能页签。 */
 enum class EditorTab {
     CROP,
     ADJUST,
@@ -33,6 +34,7 @@ enum class EditorTab {
     PORTRAIT,
 }
 
+/** 人像背景虚化的人体分割检测状态。 */
 enum class PortraitBlurState {
     IDLE,
     DETECTING,
@@ -40,6 +42,10 @@ enum class PortraitBlurState {
     NO_PERSON,
 }
 
+/**
+ * 照片编辑页（PhotoEditorScreen）的 ViewModel。
+ * 维护非破坏性编辑参数 [PhotoEditParams]、实时预览渲染调度、人像抠图遮罩缓存以及高分辨率导出保存流程。
+ */
 class PhotoEditorViewModel(
     private val graph: LumaGraph,
     private val setId: Long,
@@ -47,24 +53,31 @@ class PhotoEditorViewModel(
 ) : ViewModel() {
 
     private val _params = MutableStateFlow(PhotoEditParams())
+    /** 当前编辑参数快照。 */
     val params: StateFlow<PhotoEditParams> = _params.asStateFlow()
 
     private val _activeTab = MutableStateFlow(EditorTab.ADJUST)
+    /** 当前激活的编辑页签。 */
     val activeTab: StateFlow<EditorTab> = _activeTab.asStateFlow()
 
     private val _previewBitmap = MutableStateFlow<Bitmap?>(null)
+    /** 应用当前参数渲染后的预览位图。 */
     val previewBitmap: StateFlow<Bitmap?> = _previewBitmap.asStateFlow()
 
     private val _originalBitmap = MutableStateFlow<Bitmap?>(null)
+    /** 未经任何修改的原始预览位图，用于长按/点击对比原图。 */
     val originalBitmap: StateFlow<Bitmap?> = _originalBitmap.asStateFlow()
 
     private val _loadFailed = MutableStateFlow(false)
+    /** 源文件读取或解码是否失败。 */
     val loadFailed: StateFlow<Boolean> = _loadFailed.asStateFlow()
 
     private val _saving = MutableStateFlow(false)
+    /** 是否正在执行全分辨率渲染与保存。 */
     val saving: StateFlow<Boolean> = _saving.asStateFlow()
 
     private val _portraitState = MutableStateFlow(PortraitBlurState.IDLE)
+    /** 人像分割遮罩的检测状态。 */
     val portraitState: StateFlow<PortraitBlurState> = _portraitState.asStateFlow()
 
     private var sourceFile: File? = null
@@ -78,6 +91,7 @@ class PhotoEditorViewModel(
         loadSource()
     }
 
+    /** 在 IO 线程加载目标图片并降采样到预览尺寸，完成后触发首帧渲染。 */
     private fun loadSource() {
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
@@ -97,6 +111,7 @@ class PhotoEditorViewModel(
         }
     }
 
+    /** 切换编辑页签；进入人像虚化页签时若未开启虚化则自动启用人像背景虚化模式。 */
     fun selectTab(tab: EditorTab) {
         _activeTab.value = tab
         if (tab == EditorTab.PORTRAIT && _params.value.blurMode != EditBlurMode.PORTRAIT_BG) {
@@ -105,6 +120,7 @@ class PhotoEditorViewModel(
         scheduleRender()
     }
 
+    /** 更新编辑参数；若处于人像背景虚化模式则同步检查遮罩缓存，随后调度重新渲染。 */
     fun updateParams(transform: (PhotoEditParams) -> PhotoEditParams) {
         _params.update(transform)
         val current = _params.value
@@ -114,6 +130,7 @@ class PhotoEditorViewModel(
         scheduleRender()
     }
 
+    /** 切换裁剪宽高比，并按当前旋转后画布尺寸居中计算归一化裁剪框。 */
     fun setCropAspect(aspect: CropAspect) {
         val src = basePreview ?: return
         val turns = (_params.value.rotationQuarterTurns % 4 + 4) % 4
@@ -143,6 +160,7 @@ class PhotoEditorViewModel(
         }
     }
 
+    /** 顺时针旋转 90 度，并重置裁剪框为全幅以免比例错位。 */
     fun rotate90() {
         updateParams {
             it.copy(
@@ -155,24 +173,29 @@ class PhotoEditorViewModel(
         }
     }
 
+    /** 切换水平镜像翻转。 */
     fun toggleFlip() {
         updateParams { it.copy(flipHorizontal = !it.flipHorizontal) }
     }
 
+    /** 选择滤镜预设。 */
     fun selectFilter(preset: EditFilterPreset) {
         updateParams { it.copy(filterPreset = preset) }
     }
 
+    /** 切换虚化模式（关闭/局部/径向/人像背景）。 */
     fun setBlurMode(mode: EditBlurMode) {
         updateParams { it.copy(blurMode = mode) }
     }
 
+    /** 重置所有编辑参数到初始状态并刷新预览。 */
     fun reset() {
         _params.value = PhotoEditParams()
         _portraitState.value = if (cachedMatte != null) PortraitBlurState.READY else PortraitBlurState.IDLE
         scheduleRender()
     }
 
+    /** 生成用于判断人像分割遮罩是否可复用的几何变换缓存键。 */
     private fun geometryKey(p: PhotoEditParams, includeCrop: Boolean): String = buildString {
         append(p.rotationQuarterTurns).append('|')
         append(p.flipHorizontal).append('|')
@@ -187,6 +210,7 @@ class PhotoEditorViewModel(
         }
     }
 
+    /** 确保当前几何参数下的人像分割遮罩已就绪；若几何参数未变则直接复用缓存。 */
     private fun ensurePortraitMatte(p: PhotoEditParams) {
         val base = basePreview ?: return
         val includeCrop = _activeTab.value != EditorTab.CROP
@@ -227,10 +251,12 @@ class PhotoEditorViewModel(
         }
     }
 
+    /** 防抖调度预览渲染（16ms 合并高频滑块拖动），并在裁剪页签时保留完整画面供用户拖拽边框。 */
     private fun scheduleRender() {
         val base = basePreview ?: return
         val currentParams = _params.value
         val inCropTab = _activeTab.value == EditorTab.CROP
+        // 处于裁剪页签时渲染未裁剪的全图，配合叠加层上的可拖拽裁剪框使用
         val renderParams = if (inCropTab) {
             currentParams.copy(cropLeft = 0f, cropTop = 0f, cropRight = 1f, cropBottom = 1f)
         } else {
@@ -251,12 +277,14 @@ class PhotoEditorViewModel(
             }
             val previous = _previewBitmap.value
             _previewBitmap.value = rendered
+            // 及时回收不再使用的旧预览位图，避免连续调参时内存暴涨
             if (previous != null && previous !== base && previous !== rendered) {
                 previous.recycle()
             }
         }
     }
 
+    /** 以高分辨率（最长边 3072px）重新渲染完整效果并保存为当前照片集中的新作品。 */
     fun save(onResult: (LumaResult<Long>) -> Unit) {
         if (_saving.value) return
         val file = sourceFile ?: return
@@ -305,6 +333,7 @@ class PhotoEditorViewModel(
         cachedMatte = null
     }
 
+    /** 用于向 [PhotoEditorViewModel] 注入依赖与待编辑照片信息的工厂类。 */
     class Factory(
         private val graph: LumaGraph,
         private val setId: Long,

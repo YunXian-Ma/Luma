@@ -18,12 +18,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Height the floating library bar covers at the bottom; scrolling screens add it as bottom padding. */
+/** 底部悬浮图库导航栏占用的高度；可滚动页面需以此值作为底部内边距，避免内容被遮挡。 */
 val LocalBottomBarInset = compositionLocalOf { 0.dp }
 
 /**
- * Frosted-glass surface: a translucent fill, a bright edge that fades towards the bottom and a soft
- * shadow. It stays readable on [GlassBackdrop] without blurring what is behind it.
+ * 磨砂玻璃表面修饰符：包含半透明填充、顶部高光向下渐隐的边框以及柔和阴影。
+ * 在无需实时背景模糊的前提下，能够在 [GlassBackdrop] 上保持良好的可读性。
  */
 @Composable
 fun Modifier.glass(shape: Shape, elevation: Dp = 6.dp, fill: Color = LocalLumaPalette.current.glass): Modifier {
@@ -35,7 +35,9 @@ fun Modifier.glass(shape: Shape, elevation: Dp = 6.dp, fill: Color = LocalLumaPa
         .border(1.dp, Brush.verticalGradient(listOf(palette.glassEdge, palette.glassEdge.copy(alpha = 0.25f))), shape)
 }
 
-/** Soft mint, sky and peach light pools on a pale gradient, so glass has something to pick up. */
+/**
+ * 浅色渐变背景配合柔和的薄荷绿、天蓝与蜜桃色光斑，为上层磨砂玻璃控件提供丰富的色彩透出感。
+ */
 @Composable
 fun GlassBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val palette = LocalLumaPalette.current
@@ -43,6 +45,7 @@ fun GlassBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope.(
         modifier.fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFFF1F7F5), palette.background, Color(0xFFE8EFF6))))
             .drawBehind {
+                // 在指定相对位置绘制径向渐变光斑
                 fun pool(color: Color, cx: Float, cy: Float, radius: Float) = drawCircle(
                     Brush.radialGradient(listOf(color, Color.Transparent), center = Offset(size.width * cx, size.height * cy), radius = radius),
                     radius, Offset(size.width * cx, size.height * cy),

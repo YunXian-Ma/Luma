@@ -15,7 +15,7 @@ import com.luma.core.model.Limits
 import com.luma.feature.gallery.R
 import com.luma.core.ui.R as UiR
 
-/** Create or rename a user album; [onDelete] adds a delete action when editing. */
+/** 创建或重命名用户相册的弹窗；当传入 [onDelete] 时（编辑模式）会在左侧显示删除按钮。 */
 @Composable
 internal fun AlbumNameDialog(
     title: String,

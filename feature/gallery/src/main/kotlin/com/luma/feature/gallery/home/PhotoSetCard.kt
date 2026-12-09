@@ -42,8 +42,8 @@ private val Step = 11.dp
 private val TileHeight = 150.dp
 
 /**
- * One photo set as a pile of up to three photos: newest in front (bottom-left), older ones
- * peeking toward the top-right.
+ * 照片集卡片：将最多 3 张照片以堆叠形式呈现，最新的一张位于最前（左下角），较早的照片向右上角依次露边。
+ * 支持多选模式角标、处理中/未读角标、数量徽章以及最近活动时间展示。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -56,7 +56,7 @@ internal fun PhotoSetCard(
     selected: Boolean = false,
 ) {
     val palette = LocalLumaPalette.current
-    // A set whose only work failed has no previews; show one blank tile so it can still be opened or deleted.
+    // 若照片集仅包含失败的创作任务，则没有可预览的图片；展示一张空白卡片以便用户打开查看或删除
     val tiles: List<MediaAsset?> = summary.previews.ifEmpty { listOf(null) }
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(TileHeight + Step * 2 + 24.dp)

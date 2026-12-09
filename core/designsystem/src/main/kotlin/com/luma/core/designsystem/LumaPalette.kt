@@ -4,28 +4,28 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** Semantic colours of the library screens. */
+/** 图库及工作室页面的语义化调色板。 */
 @Immutable
 data class LumaPalette(
     val background: Color,
-    /** Soft glow in the top corner of the background; keep the alpha low. */
+    /** 背景角落的柔和光晕，保持低透明度。 */
     val backgroundTint: Color,
     val card: Color,
-    /** Translucent surface for cards that float over [GlassBackdrop]. */
+    /** 悬浮在 [GlassBackdrop] 之上的半透明玻璃卡片表面。 */
     val glass: Color,
-    /** Bright edge that sells the glass; drawn with a fade from top to bottom. */
+    /** 营造玻璃质感的亮色边缘，从上到下渐变淡出。 */
     val glassEdge: Color,
     val accent: Color,
     val ink: Color,
     val mute: Color,
-    /** Shadow colour under cards; keep the alpha low. */
+    /** 卡片下方的环境阴影颜色，保持低透明度。 */
     val spot: Color,
     val nightTop: Color,
     val nightMid: Color,
     val nightBottom: Color,
 )
 
-/** The only palette: airy paper tones with a fresh teal accent; surfaces are frosted glass over a soft gradient. */
+/** 唯一的全局调色板：通透的纸张底色搭配清新的青绿点缀，表面为柔和渐变之上的磨砂玻璃效果。 */
 val StudioPalette = LumaPalette(
     background = Color(0xFFEDF3F1),
     backgroundTint = Color.Transparent,
@@ -41,4 +41,5 @@ val StudioPalette = LumaPalette(
     nightBottom = Color(0xFF173F4A),
 )
 
+/** 提供当前 [LumaPalette] 的 CompositionLocal。 */
 val LocalLumaPalette = staticCompositionLocalOf { StudioPalette }

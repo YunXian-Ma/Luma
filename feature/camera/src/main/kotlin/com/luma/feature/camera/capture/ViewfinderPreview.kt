@@ -35,13 +35,16 @@ import com.luma.core.image.EffectRenderer
 import com.luma.core.model.camera.EffectConfig
 import com.luma.feature.camera.R
 
+/** 沿 ContextWrapper 链向上查找宿主 Activity，用于配置前置屏幕补光窗口。 */
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
 
-/** Live CameraX viewfinder with pinch-to-zoom and real-time color matrix grading. */
+/**
+ * 实时 CameraX 取景预览组件：支持双指捏合变焦与基于色彩矩阵的实时滤镜调色。
+ */
 @Composable
 internal fun ViewfinderPreview(
     controller: LifecycleCameraController,
@@ -58,6 +61,7 @@ internal fun ViewfinderPreview(
         },
         factory = { context ->
             PreviewView(context).apply {
+                // 使用 COMPATIBLE (TextureView) 模式以便应用硬件层 ColorMatrix 滤镜并支持截取预览帧
                 implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 scaleType = PreviewView.ScaleType.FILL_CENTER
                 this.controller = controller
@@ -66,6 +70,7 @@ internal fun ViewfinderPreview(
             }
         },
         update = { view ->
+            // 当存在效果配置时启用硬件离屏层并应用颜色矩阵，否则恢复默认渲染模式
             val paint = effectConfig?.let {
                 Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix(EffectRenderer.colorMatrix(it))) }
             }
@@ -74,7 +79,7 @@ internal fun ViewfinderPreview(
     )
 }
 
-/** Permission request placeholder displayed when camera access has not been granted. */
+/** 未授予相机权限时显示的居中授权引导占位视图。 */
 @Composable
 internal fun CameraPermissionPrompt(
     uprightRotation: Float,

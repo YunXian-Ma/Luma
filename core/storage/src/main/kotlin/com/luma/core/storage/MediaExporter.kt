@@ -14,10 +14,10 @@ import kotlinx.coroutines.withContext
 import com.luma.core.common.LumaError
 import com.luma.core.common.fail
 
-/** Exports finished works into the public gallery (Pictures/Luma, Movies/Luma) or shares them. */
+/** 负责将完成的作品导出到系统公共相册（Pictures/Luma、Movies/Luma）或生成系统分享 Intent。 */
 class MediaExporter(private val context: Context) {
 
-    /** Copies [file] into MediaStore; the app-private source is left untouched. */
+    /** 将 [file] 复制到 MediaStore 公共相册；应用私有目录中的源文件保持不变。 */
     suspend fun saveToGallery(file: File, mimeType: String, displayName: String): Uri = withContext(Dispatchers.IO) {
         val isVideo = mimeType.startsWith("video/")
         val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -27,6 +27,7 @@ class MediaExporter(private val context: Context) {
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             if (Build.VERSION.SDK_INT >= 29) {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/Luma")
+                // Android 10+ 写入期间先标记为 pending，避免未写完的条目暴露给系统相册
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
         }
@@ -39,15 +40,18 @@ class MediaExporter(private val context: Context) {
                 resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             }
         } catch (e: Exception) {
+            // 写入失败时清理残留的 MediaStore 占位记录
             resolver.delete(uri, null, null)
             throw e
         }
         uri
     }
 
+    /** 通过 FileProvider 为应用私有文件生成可跨进程只读分享的 content:// URI。 */
     fun shareUri(file: File): Uri =
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 
+    /** 构造单文件或多文件分享的系统选择器 Intent。 */
     fun shareIntent(files: List<File>, mimeType: String): Intent {
         val uris = ArrayList(files.map(::shareUri))
         val intent = if (uris.size == 1) {

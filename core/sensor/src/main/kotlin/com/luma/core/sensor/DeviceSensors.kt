@@ -21,8 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * How the device is physically held while the UI stays locked to portrait: 0, 90, 180 or 270
- * degrees clockwise from natural portrait (accelerometer-based, like the system camera).
+ * 在 UI 锁定竖屏的同时，监听设备实际的物理握持方向：以自然竖屏为基准顺时针 0、90、180 或 270 度
+ * （基于加速度计/方向传感器，与系统相机行为一致）。
  */
 @Composable
 fun rememberDeviceRotation(): State<Int> {
@@ -41,8 +41,8 @@ fun rememberDeviceRotation(): State<Int> {
 }
 
 /**
- * Rotation (degrees, for graphicsLayer.rotationZ) that keeps text and icons upright for the user;
- * animates along the shortest path when the phone is turned.
+ * 计算用于 `graphicsLayer.rotationZ` 的旋转角度（单位：度），使文字和图标在用户视角下始终保持正向；
+ * 当手机旋转时沿最短角度路径平滑过渡。
  */
 @Composable
 fun rememberUprightRotation(): Float {
@@ -54,6 +54,10 @@ fun rememberUprightRotation(): Float {
     return anim.value
 }
 
+/**
+ * 监听用于相机水平仪的倾斜校正角度（相对最近 90 度象限的偏移，单位：度）；
+ * 设备平放或方向未知时返回 null。
+ */
 @Composable
 fun rememberLevelCorrection(): Float? {
     val context = LocalContext.current
@@ -70,7 +74,7 @@ fun rememberLevelCorrection(): Float? {
     return angle
 }
 
-/** Ambient light in lux, or null when the device has no light sensor or no reading yet. */
+/** 监听环境光传感器照度（单位：lux）；若设备无光线传感器或尚未读到数据则返回 null。 */
 @Composable
 fun rememberAmbientLux(): Float? {
     val context = LocalContext.current

@@ -1,9 +1,8 @@
 package com.luma.core.common
 
 /**
- * Language-neutral failure reasons. Core layers throw [LumaException] with one of these; the UI
- * turns them into localized text, and failed works persist [name] so the reason can be shown in
- * whatever language is active later.
+ * 与语言无关的错误码枚举。核心层抛出携带该枚举的 [LumaException]，UI 层再将其转为本地化文本；
+ * 失败的创作任务会持久化保存 [name]，以便后续无论切换为何种语言都能正确展示失败原因。
  */
 enum class LumaError {
     UNKNOWN,
@@ -31,18 +30,21 @@ enum class LumaError {
     ;
 
     companion object {
-        /** Maps a persisted error_message back to a code; null for legacy free-text messages. */
+        /** 将持久化的 error_message 字符串还原为枚举；对于历史自由文本消息返回 null。 */
         fun fromStored(stored: String?): LumaError? = entries.firstOrNull { it.name == stored }
     }
 }
 
+/** 携带标准 [LumaError] 错误码的业务异常。 */
 class LumaException(val error: LumaError, cause: Throwable? = null) : Exception(error.name, cause)
 
+/** 抛出指定错误码的 [LumaException]。 */
 fun fail(error: LumaError): Nothing = throw LumaException(error)
 
+/** 校验 [condition] 为真，否则抛出对应 [LumaError]。 */
 inline fun ensure(condition: Boolean, error: LumaError) {
     if (!condition) fail(error)
 }
 
-/** The code to persist or show for any throwable. */
+/** 获取任意异常对应的 [LumaError]，非 [LumaException] 一律归为 [LumaError.UNKNOWN]。 */
 val Throwable.lumaError: LumaError get() = (this as? LumaException)?.error ?: LumaError.UNKNOWN

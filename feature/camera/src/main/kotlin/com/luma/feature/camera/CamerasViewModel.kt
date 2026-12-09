@@ -13,13 +13,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/**
+ * 相机包管理页的 ViewModel：提供全量相机与分类流，并封装装卸、排序及相机包解锁操作。
+ */
 class CamerasViewModel(private val graph: LumaGraph) : ViewModel() {
     val cameras: StateFlow<List<CameraProfile>> =
         graph.cameras.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val categories: StateFlow<List<CameraCategory>> =
         graph.cameras.observeCategories().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Runs [action]; [onFailure] gets the reason when it did not go through. */
+    /** 执行仓库变更并在失败时通过 [onFailure] 回调错误原因。 */
     private fun launchChange(
         onFailure: (LumaError) -> Unit,
         onSuccess: () -> Unit = {},
@@ -33,9 +36,11 @@ class CamerasViewModel(private val graph: LumaGraph) : ViewModel() {
         }
     }
 
+    /** 设置指定相机是否在快门转盘上启用。 */
     fun setApplied(camera: CameraProfile, applied: Boolean, onFailure: (LumaError) -> Unit) =
         launchChange(onFailure) { graph.cameras.setEnabled(camera.id, applied) }
 
+    /** 将相机启用（如尚未启用）并按给定 ID 列表重排顺序。 */
     fun addToDialAt(camera: CameraProfile, orderedIds: List<Long>, onFailure: (LumaError) -> Unit) =
         launchChange(onFailure) {
             if (!camera.isEnabled) {
@@ -45,9 +50,11 @@ class CamerasViewModel(private val graph: LumaGraph) : ViewModel() {
             graph.cameras.reorder(orderedIds)
         }
 
+    /** 触发指定相机包的解锁/下载流程。 */
     fun unlock(camera: CameraProfile, onFailure: (LumaError) -> Unit, onSuccess: () -> Unit) =
         launchChange(onFailure, onSuccess) { graph.cameraPackUnlocker.unlock(camera) }
 
+    /** 持久化相机列表的新排序。 */
     fun reorder(orderedIds: List<Long>, onFailure: (LumaError) -> Unit) =
         launchChange(onFailure) { graph.cameras.reorder(orderedIds) }
 

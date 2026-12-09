@@ -26,12 +26,15 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Luma 设计系统内置的矢量图标枚举。 */
 enum class LumaIcon {
     Gallery, Photo, More, Flip, Flash, FlashOff, Plus, Minus, Close, Back, Share, Save, Grid, Add, Play, Retry, Check,
     Camera, Moments, Person, Settings, Edit,
 }
 
-/** Small stroke icon set drawn on Canvas so the app needs no icon font or extra dependency. */
+/**
+ * 基于 Canvas 手绘的轻量级线性图标集，无需引入额外图标字体或矢量资源依赖。
+ */
 @Composable
 fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, size: Dp = LumaDims.Icon) {
     Canvas(modifier.size(size)) {
@@ -50,7 +53,7 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
                 drawRoundRect(tint, Offset(w * 0.54f, h * 0.54f), Size(r, r), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), stroke)
             }
             LumaIcon.Photo -> {
-                // Prototype camera-page gallery icon: rounded frame, sun, hill line (24-unit grid).
+                // 原型相机页相册入口图标：圆角相框、太阳与山丘折线（基于 24 单位网格）。
                 val u = w / 24f
                 drawRoundRect(tint, Offset(3 * u, 4 * u), Size(18 * u, 16 * u), androidx.compose.ui.geometry.CornerRadius(3 * u), Stroke(width = 1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawCircle(tint, 2 * u, Offset(9 * u, 10 * u), style = Stroke(width = 1.8f * u))
@@ -118,6 +121,7 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
                 drawArc(tint, 180f, 180f, false, Offset(w * 0.17f, h * 0.58f), Size(w * 0.66f, h * 0.5f), style = stroke)
             }
             LumaIcon.Settings -> {
+                // 使用 32 个极坐标采样点绘制 8 齿齿轮外轮廓
                 val teeth = Path().apply {
                     for (i in 0 until 32) {
                         val angle = (i - 0.5) * PI / 16
@@ -148,7 +152,7 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
     }
 }
 
-/** 40dp circular icon button used on dark surfaces (`.ibtn` in the prototype). */
+/** 深色界面上使用的 40dp 圆形图标按钮（对应原型中的 `.ibtn`）。 */
 @Composable
 fun LumaIconButton(
     icon: LumaIcon,

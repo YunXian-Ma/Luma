@@ -34,13 +34,14 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * JSON image-generation adapter for endpoints that accept reference images in `extra_body.image`.
- * This extension is intentionally isolated from the provider-neutral [ImageModelClient] contract.
+ * 适用于在 `extra_body.image` 字段中接收参考图的 JSON 图像生成客户端适配器。
+ * 该扩展实现与提供方无关的 [ImageModelClient] 契约保持隔离。
  */
 class InlineReferenceImageClient(
     private val settings: ModelEndpointSettings,
     engine: HttpClientEngine? = null,
 ) : ImageModelClient, Closeable {
+    // 图像生成通常耗时较长，设置 30 秒连接超时与 300 秒读写/请求超时
     private val client = HttpClient(engine ?: OkHttp.create()) {
         install(HttpTimeout) {
             connectTimeoutMillis = 30_000
@@ -50,8 +51,13 @@ class InlineReferenceImageClient(
     }
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * 向 `/images/generations` 发送图像生成/编辑请求，解析返回的 Base64 或 URL 图像，
+     * 并在需要时按请求的目标宽高进行缩放。
+     */
     override suspend fun generate(request: ImageGenerationRequest): Bitmap = try {
         withContext(Dispatchers.IO) {
+            // 构造 OpenAI 兼容格式的 JSON 请求体；存在参考图时放入 extra_body.image
             val body = buildJsonObject {
                 put("model", settings.model)
                 put("prompt", request.prompt)
@@ -66,6 +72,7 @@ class InlineReferenceImageClient(
                     })
                 }
             }
+            // 发送 POST 请求并附带 Bearer Token 鉴权头
             val response = client.post(settings.baseUrl.trimEnd('/') + "/images/generations") {
                 header(HttpHeaders.Authorization, "Bearer ${settings.apiKey}")
                 contentType(ContentType.Application.Json)
@@ -78,6 +85,7 @@ class InlineReferenceImageClient(
             }
             val data = json.decodeFromString<ImageResponseBody>(response.bodyAsText()).data.firstOrNull()
                 ?: fail(LumaError.AI_SERVICE_FAILED)
+            // 优先解码内联 Base64 数据；若仅返回 URL 则二次发起 GET 下载字节
             val bytes = when {
                 !data.b64Json.isNullOrBlank() -> Base64.decode(data.b64Json, Base64.DEFAULT)
                 !data.url.isNullOrBlank() -> client.get(data.url).bodyAsBytes()
@@ -87,6 +95,7 @@ class InlineReferenceImageClient(
             if (!request.resizeToTarget || (bitmap.width == request.width && bitmap.height == request.height)) {
                 bitmap
             } else {
+                // 缩放到目标尺寸后回收原始大尺寸 Bitmap，避免内存峰值过高
                 Bitmap.createScaledBitmap(bitmap, request.width, request.height, true).also { scaled ->
                     if (scaled !== bitmap) bitmap.recycle()
                 }
@@ -101,8 +110,10 @@ class InlineReferenceImageClient(
         fail(LumaError.AI_SERVICE_FAILED)
     }
 
+    /** 关闭底层 Ktor HTTP 客户端。 */
     override fun close() = client.close()
 
+    /** 根据目标宽高比映射为服务端支持的标准尺寸档位（横版/竖版/方形）。 */
     private fun sizeFor(width: Int, height: Int): String {
         val aspect = width.toFloat() / height
         return when {
@@ -113,9 +124,11 @@ class InlineReferenceImageClient(
     }
 }
 
+/** 图像生成接口响应外层结构。 */
 @Serializable
 private data class ImageResponseBody(val data: List<ImageResponseData> = emptyList())
 
+/** 单条生成结果数据，可能包含 Base64 字符串或图片下载 URL。 */
 @Serializable
 private data class ImageResponseData(
     @SerialName("b64_json") val b64Json: String? = null,

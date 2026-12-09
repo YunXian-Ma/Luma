@@ -21,9 +21,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** "Something new" marker: a small accent dot with a soft pulse. */
+/** “新内容”角标：带有柔和脉冲缩放动画的强调色圆点。 */
 @Composable
 fun NewBadge(modifier: Modifier = Modifier, badgeSize: Dp = 30.dp) {
+    // 无限循环缩放动画，营造轻柔的呼吸脉冲提示
     val pulse by rememberInfiniteTransition(label = "newBadge")
         .animateFloat(0.85f, 1.15f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "newBadgePulse")
     Box(
@@ -37,10 +38,11 @@ fun NewBadge(modifier: Modifier = Modifier, badgeSize: Dp = 30.dp) {
     )
 }
 
-/** "Still generating" marker: a thin rotating arc. */
+/** “生成中”状态指示器：外圈底环配合持续旋转的细圆弧。 */
 @Composable
 fun BusyBadge(modifier: Modifier = Modifier, badgeSize: Dp = 24.dp) {
     val accent = LocalLumaPalette.current.accent
+    // 持续 360 度线性旋转角度
     val angle by rememberInfiniteTransition(label = "busyBadge")
         .animateFloat(0f, 360f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "busyAngle")
     Canvas(modifier.size(badgeSize)) {

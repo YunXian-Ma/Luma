@@ -11,15 +11,16 @@ import com.luma.core.model.camera.EffectConfig
 import kotlin.random.Random
 
 /**
- * CPU renderer for parameter cameras. [colorMatrix] is shared with the live preview
- * (Compose ColorFilter), so preview and saved photos use the same colour math.
+ * 参数型相机的 CPU 滤镜渲染器。[colorMatrix] 与实时取景预览（Compose ColorFilter）共用，
+ * 从而保证预览效果与最终保存成片使用完全一致的色彩数学模型。
  */
 object EffectRenderer {
 
-    /** 4x5 row-major colour matrix: contrast, brightness, saturation, temperature and fade. */
+    /** 生成 4×5 行主序颜色矩阵，依次串联饱和度、色温、对比度/亮度与褪色（Fade）效果。 */
     fun colorMatrix(c: EffectConfig): FloatArray {
         val sat = ColorMatrix().apply { setSaturation(c.saturation) }
         val contrast = c.contrast
+        // 对比度以中间灰 127.5 为支点缩放，并叠加亮度与褪色黑场抬升偏移
         val translate = (1f - contrast) * 127.5f + c.brightness * 255f + c.fade * 28f
         val con = ColorMatrix(
             floatArrayOf(
@@ -55,7 +56,7 @@ object EffectRenderer {
         return m.array
     }
 
-    /** Returns a new bitmap; the source (original) is never modified. */
+    /** 将滤镜配置应用到 [src] 并返回新的 ARGB_8888 位图；绝不修改原图。 */
     fun apply(src: Bitmap, config: EffectConfig, seed: Long = 7L): Bitmap {
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -68,6 +69,7 @@ object EffectRenderer {
         return out
     }
 
+    /** 通过径向渐变在四角叠加暗角（Vignette）。 */
     private fun drawVignette(canvas: Canvas, w: Int, h: Int, strength: Float) {
         val radius = kotlin.math.hypot(w / 2f, h / 2f)
         val alpha = (strength * 200).toInt().coerceIn(0, 255)
@@ -82,6 +84,7 @@ object EffectRenderer {
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
     }
 
+    /** 按固定随机种子为全图像素添加胶片颗粒噪点。 */
     private fun drawGrain(bmp: Bitmap, amount: Float, seed: Long) {
         val w = bmp.width
         val h = bmp.height

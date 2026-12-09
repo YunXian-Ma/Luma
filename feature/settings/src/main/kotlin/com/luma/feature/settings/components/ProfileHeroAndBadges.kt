@@ -49,6 +49,7 @@ import com.luma.core.model.work.StudioStats
 import com.luma.feature.settings.R
 import java.util.Calendar
 
+/** 个人页成就勋章数据模型。 */
 internal class ProfileBadge(
     val emoji: String,
     val title: Int,
@@ -57,10 +58,13 @@ internal class ProfileBadge(
     val earned: Boolean,
 )
 
-/** A darkroom: red safelight glow, lens rings and the photographer's tally in big serif numbers. */
+/**
+ * 暗房主题顶部头图卡片：包含红色安全灯光晕、镜头同心圆装饰，以及大号衬线体摄影统计数字。
+ */
 @Composable
 internal fun DarkroomHero(stats: StudioStats, owned: Int, total: Int) {
     val palette = LocalLumaPalette.current
+    // 根据当前小时数展示对应时段问候语
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 5..10 -> R.string.profile_greeting_morning
         in 11..17 -> R.string.profile_greeting_afternoon
@@ -73,6 +77,7 @@ internal fun DarkroomHero(stats: StudioStats, owned: Int, total: Int) {
             .clip(RoundedCornerShape(26.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF1A2E2B), palette.nightMid, Color(0xFF14262E))))
             .drawBehind {
+                // 左上角暗房安全灯红光与右上角镜头光学环纹
                 drawCircle(
                     Brush.radialGradient(listOf(Color(0x66E5533F), Color.Transparent), Offset(size.width * 0.08f, size.height * 0.05f), size.width * 0.55f),
                     size.width * 0.55f, Offset(size.width * 0.08f, size.height * 0.05f),
@@ -107,6 +112,7 @@ internal fun DarkroomHero(stats: StudioStats, owned: Int, total: Int) {
     }
 }
 
+/** 单项统计数字与标签列。 */
 @Composable
 private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -115,12 +121,13 @@ private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** 统计项之间的半透明竖向分割线。 */
 @Composable
 private fun StatDivider() {
     Box(Modifier.width(1.dp).height(28.dp).background(Color.White.copy(alpha = 0.15f)))
 }
 
-/** Medals on a horizontal shelf: earned ones glow in their colour, the rest wait in grey. */
+/** 横向滚动的勋章陈列架：已解锁的勋章呈现专属主题色光晕，未解锁的保持低饱和灰态。 */
 @Composable
 internal fun BadgeWall(badges: List<ProfileBadge>) {
     val palette = LocalLumaPalette.current

@@ -31,6 +31,7 @@ import com.luma.core.model.camera.CameraProfile
 import com.luma.core.ui.localizedName
 import com.luma.feature.camera.R
 
+/** 相机包页面顶部标题栏：展示已解锁相机数量统计与“仅看已解锁”过滤开关。 */
 @Composable
 internal fun BagHeader(
     owned: Int,
@@ -71,6 +72,7 @@ internal fun BagHeader(
     }
 }
 
+/** 横向滚动的相机分类标签栏（“全部” + 各相机分类及数量统计）。 */
 @Composable
 internal fun CategoryTabs(
     categories: List<CameraCategory>,
@@ -108,6 +110,7 @@ internal fun CategoryTabs(
     }
 }
 
+/** 单个分类筛选胶囊按钮。 */
 @Composable
 private fun CategoryPill(
     label: String,

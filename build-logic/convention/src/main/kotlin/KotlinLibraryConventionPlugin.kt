@@ -7,7 +7,7 @@ import org.gradle.kotlin.dsl.dependencies
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 
-/** Pure Kotlin/JVM module (no Android framework) for domain logic. */
+/** 纯 Kotlin/JVM 模块约定插件（不依赖 Android 框架），用于领域层等纯 Kotlin 代码。 */
 class KotlinLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("org.jetbrains.kotlin.jvm")

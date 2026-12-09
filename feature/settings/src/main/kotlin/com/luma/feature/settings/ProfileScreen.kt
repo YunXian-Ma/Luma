@@ -59,13 +59,18 @@ import com.luma.feature.settings.components.StorageCard
 import com.luma.feature.settings.components.paperCard
 import kotlinx.coroutines.launch
 
-/** Taps on the version pill that open the hidden model lab, like Android's developer options. */
+/** 类似 Android 开发者选项：在规定时间窗口内连续点击版本胶囊 7 次即可打开隐藏模型实验室。 */
 private const val LAB_TAPS = 7
 private const val LAB_TAP_WINDOW_MS = 1_500L
 
 private val Amber = Color(0xFFE2A93B)
 private val Coral = Color(0xFFE8735F)
 
+/**
+ * 个人/设置页主界面：
+ * 展示暗房统计头图、成就勋章墙、语言与远程 AI 授权设置、本地存储占用分析、分享与隐私说明，
+ * 以及带隐藏模型实验室入口的关于卡片。
+ */
 @Composable
 fun ProfileScreen(graph: LumaGraph) {
     val context = LocalContext.current
@@ -86,9 +91,11 @@ fun ProfileScreen(graph: LumaGraph) {
     var labOpen by remember { mutableStateOf(false) }
     var taps by remember { mutableIntStateOf(0) }
     var lastTap by remember { mutableLongStateOf(0L) }
+    // 进入页面时异步计算一次存储空间分布
     LaunchedEffect(Unit) { usage = graph.store.usage() }
 
     val owned = cameras.count { it.isUnlocked }
+    // 根据摄影作品与相机解锁进度动态点亮勋章
     val badges = listOf(
         ProfileBadge("📸", R.string.badge_first_shot, R.string.badge_first_shot_hint, palette.accent, stats.photos >= 1),
         ProfileBadge("💯", R.string.badge_hundred, R.string.badge_hundred_hint, Coral, stats.photos >= 100),
@@ -99,6 +106,7 @@ fun ProfileScreen(graph: LumaGraph) {
         ProfileBadge("🏆", R.string.badge_complete, R.string.badge_complete_hint, Color(0xFFC9932B), cameras.isNotEmpty() && owned == cameras.size),
     )
 
+    // 统计版本号连续点击次数，接近阈值时给出剩余步数提示
     fun onVersionTap() {
         val now = SystemClock.uptimeMillis()
         taps = if (now - lastTap > LAB_TAP_WINDOW_MS) 1 else taps + 1
@@ -114,6 +122,7 @@ fun ProfileScreen(graph: LumaGraph) {
         }
     }
 
+    // 清理应用临时缓存及 Coil 内存/磁盘缓存，并刷新存储统计
     fun cleanCaches() {
         scope.launch {
             val before = usage?.total ?: graph.store.usage().total
@@ -248,7 +257,7 @@ fun ProfileScreen(graph: LumaGraph) {
     }
 }
 
-/** A four-point sparkle, the mark of anything AI-generated. */
+/** 四角星芒图形，用作所有 AI 生成功能或内容的视觉标识。 */
 @Composable
 internal fun Sparkle(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {

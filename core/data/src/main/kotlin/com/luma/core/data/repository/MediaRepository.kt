@@ -19,18 +19,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
+/** 媒体资产仓库：管理原图、导入素材及生成产物的元信息注册、缩略图生成、文件解析与孤儿清理。 */
 class MediaRepository(
     private val dao: MediaAssetDao,
     private val store: LumaFileStore,
     private val sets: PhotoSetDao,
 ) {
+    /** 按 ID 查询媒体资产元信息。 */
     suspend fun get(id: Long): MediaAsset? = dao.get(id)
+
+    /** 持续观察“原图”时间线条目。 */
     fun observeOriginalPhotos(): Flow<List<PhotoTimelineEntry>> = dao.observeOriginalPhotos()
+
+    /** 持续观察“瞬间/时刻”时间线条目。 */
     fun observeMomentPhotos(): Flow<List<PhotoTimelineEntry>> = dao.observeMomentPhotos()
+
+    /** 将相对存储路径解析为本地 [File]。 */
     fun file(path: String): File = store.resolve(path)
+
+    /** 获取指定媒体资产对应的本地 [File]。 */
     fun file(asset: MediaAsset): File = store.resolve(asset.storagePath)
 
-    /** Registers a file already inside app storage (camera capture or generated output). */
+    /** 将已位于应用私有存储中的文件（相机拍摄或后台生成产物）提取宽高/时长/缩略图并注册到数据库。 */
     suspend fun register(
         relativePath: String,
         kind: MediaKind,
@@ -59,6 +69,7 @@ class MediaRepository(
         dao.get(id)!!
     }
 
+    /** 为图片或视频生成 JPEG 缩略图并保存到缩略图目录。 */
     private fun makeThumbnail(file: File, kind: MediaKind): String? = runCatching {
         val bmp = when (kind) {
             MediaKind.VIDEO -> VideoFrames.extract(file, listOf(0L), 384).firstOrNull()
@@ -69,7 +80,7 @@ class MediaRepository(
         rel
     }.getOrNull()
 
-    /** Copies a system-picker Uri into app-private storage and records it. Never keeps the content:// Uri. */
+    /** 将系统选择器返回的 Uri 完整拷贝至应用私有存储并建档；绝不持久化临时 content:// Uri。 */
     suspend fun importFromPicker(uri: Uri): LumaResult<MediaAsset> = runLuma {
         val imported = store.importUri(uri)
         val kind = when {
@@ -82,7 +93,7 @@ class MediaRepository(
         dao.get(asset.id)!!
     }
 
-    /** Drops records and files of [assets] that no work links to (outputs of a work that did not complete). */
+    /** 丢弃未被任何创作任务引用的临时资产记录及磁盘文件（用于失败或取消任务的回滚）。 */
     suspend fun discard(assets: List<MediaAsset>) = withContext(Dispatchers.IO) {
         if (assets.isEmpty()) return@withContext
         val removed = dao.deleteUnlinked(assets.map { it.id }).toSet()
@@ -92,7 +103,7 @@ class MediaRepository(
         }
     }
 
-    /** Deletes files no record points to (e.g. left over when a delete was interrupted). Recent files are skipped. */
+    /** 清理没有任何数据库记录引用的孤立文件（例如删除中断遗留）；跳过 1 小时内新建的文件以免误删。 */
     suspend fun cleanOrphanFiles(extraKnown: Set<String> = emptySet()) = withContext(Dispatchers.IO) {
         val known = dao.knownPaths()
         OrphanFiles.select(store.storedFiles(minAgeMs = 3_600_000), known, extraKnown).forEach(store::delete)

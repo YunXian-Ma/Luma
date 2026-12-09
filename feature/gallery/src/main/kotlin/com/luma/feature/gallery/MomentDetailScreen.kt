@@ -57,6 +57,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import com.luma.core.ui.R as UiR
 
+/**
+ * 单个时光合集的详情页：以 3 列网格展示该合集内的所有照片，点击单张照片可打开对应的照片集并定位到该图。
+ */
 @Composable
 fun MomentDetailScreen(
     graph: LumaGraph,
@@ -81,6 +84,7 @@ fun MomentDetailScreen(
             }
     }.collectAsStateWithLifecycle(initialValue = null)
     val photos = (state as? LumaResult.Ok)?.value.orEmpty()
+    // 从全量合集中匹配当前 momentKey；若照片已被删空则 unavailable 为 true
     val moment = remember(photos, zone, momentKey) {
         groupTimeMoments(photos, zone).firstOrNull { it.key == momentKey }
     }
@@ -157,6 +161,7 @@ fun MomentDetailScreen(
     }
 }
 
+/** 合集详情页中的单张照片网格缩略图。 */
 @Composable
 private fun MomentDetailPhoto(
     graph: LumaGraph,

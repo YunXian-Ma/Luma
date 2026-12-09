@@ -4,9 +4,12 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import java.io.File
 
+/** 视频元信息读取与按时间轴抽帧工具。 */
 object VideoFrames {
+    /** 视频基础元数据：时长（毫秒）与宽高像素。 */
     data class Info(val durationMs: Long, val width: Int, val height: Int)
 
+    /** 读取视频文件的时长与分辨率信息。 */
     fun info(file: File): Info {
         val r = MediaMetadataRetriever()
         try {
@@ -23,9 +26,8 @@ object VideoFrames {
     }
 
     /**
-     * Extracts the nearest frame for each timestamp (milliseconds). When the decoder refuses an exact
-     * seek the nearest key frame is used, and failing that the previous frame is repeated, so the
-     * result keeps one frame per timestamp and the playback timing stays even.
+     * 按时间戳列表（毫秒）抽取最接近的帧。若解码器拒绝精确 seek，则退回至最近关键帧；
+     * 若关键帧也获取失败，则复制上一帧补位，保证输出帧数与时间戳一一对应且播放节奏均匀。
      */
     fun extract(file: File, timesMs: List<Long>, maxSide: Int = 1080): List<Bitmap> {
         val r = MediaMetadataRetriever()
@@ -48,7 +50,7 @@ object VideoFrames {
         }
     }
 
-    /** Evenly spaced timestamps from [startMs] to [endMs] using [intervalMs], capped at [maxCount]. */
+    /** 按固定步长 [intervalMs] 在 `[startMs, endMs]` 区间生成均匀分布的时间戳，最多不超过 [maxCount] 帧。 */
     fun intervalTimes(startMs: Long, endMs: Long, intervalMs: Long, maxCount: Int = 60): List<Long> {
         val step = intervalMs.coerceAtLeast(100)
         val out = ArrayList<Long>()

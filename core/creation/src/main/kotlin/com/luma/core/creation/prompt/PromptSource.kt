@@ -1,10 +1,10 @@
 package com.luma.core.creation.prompt
 
-/** Reads prompt templates from `prompts/`; all paths are relative to that directory. */
+/** 从 `prompts/` 目录读取提示词模板的数据源接口；所有路径均相对于该目录。 */
 interface PromptSource {
-    /** Returns the raw template text at [path], e.g. `"camera_architect/system.v1.md"`. */
+    /** 返回 [path] 处的原始模板文本，例如 `"camera_architect/system.v1.md"`。 */
     fun read(path: String): String
 
-    /** Lists the direct child file names of [dir] (no recursion), e.g. `"camera_architect/tools"`. */
+    /** 列出 [dir] 下的直接子文件名（不递归），例如 `"camera_architect/tools"`。 */
     fun list(dir: String): List<String>
 }

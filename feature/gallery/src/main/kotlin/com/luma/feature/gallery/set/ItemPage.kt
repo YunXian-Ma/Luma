@@ -68,8 +68,8 @@ import com.luma.core.ui.R as UiR
 private val CardShape = RoundedCornerShape(24.dp)
 
 /**
- * One item of the set, flung upward to delete. Photos hug their own aspect ratio with no frame (cutouts
- * float with no backing at all), pinch to zoom in place, and open full screen on a tap.
+ * 照片集中的单页内容容器，支持向上拖拽/甩动删除。
+ * 照片按自身宽高比无边框展示（PNG 抠图悬浮无底板），支持双指缩放与单击全屏查看。
  */
 @Composable
 internal fun ItemPage(
@@ -84,6 +84,7 @@ internal fun ItemPage(
     val scope = rememberCoroutineScope()
     val latestOnDelete by rememberUpdatedState(onDelete)
     val offsetY = remember { Animatable(0f) }
+    // 切换条目或复用页面时重置垂直位移
     LaunchedEffect(item.key) { offsetY.snapTo(0f) }
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -98,6 +99,7 @@ internal fun ItemPage(
                     alpha = 1f - (-offsetY.value / travel).coerceIn(0f, 1f) * 0.7f
                 }
                 .pointerInput(item.key, travel) {
+                    // 仅允许向上拖拽（offsetY <= 0）；松手时若超过 22% 高度则飞出屏幕并触发删除，否则回弹
                     detectVerticalDragGestures(
                         onDragEnd = {
                             scope.launch {
@@ -122,6 +124,7 @@ internal fun ItemPage(
     }
 }
 
+/** 根据条目状态（处理中、失败、切图拼版、视频、图片）渲染对应的内容视图。 */
 @Composable
 private fun ItemContent(
     item: PhotoSetItem,
@@ -161,7 +164,7 @@ private fun ItemContent(
     }
 }
 
-/** Grid result shown as the board you would post; tap a tile to look at it alone. */
+/** 九宫格/切图拼版作品的整体预览板，点击任意单格可进入全屏分页查看。 */
 @Composable
 private fun GridBoard(tiles: List<File>, onOpenTiles: (List<File>, Int) -> Unit) {
     val cols = ceil(sqrt(tiles.size.toDouble())).toInt().coerceAtLeast(1)
@@ -180,6 +183,7 @@ private fun GridBoard(tiles: List<File>, onOpenTiles: (List<File>, Int) -> Unit)
     }
 }
 
+/** 视频条目展示区：默认显示封面帧与播放按钮，点击后切换为原生 VideoView 播放。 */
 @Composable
 private fun VideoContent(asset: MediaAsset, file: (MediaAsset) -> File, videoFile: (MediaAsset) -> File) {
     var playing by remember(asset.id) { mutableStateOf(false) }

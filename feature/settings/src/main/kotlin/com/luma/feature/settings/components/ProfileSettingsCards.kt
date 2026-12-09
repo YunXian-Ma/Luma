@@ -62,6 +62,7 @@ private val CardShape = RoundedCornerShape(22.dp)
 private val Amber = Color(0xFFE2A93B)
 private val Coral = Color(0xFFE8735F)
 
+/** 为容器应用统一的纸张卡片阴影、圆角与背景色。 */
 @Composable
 internal fun Modifier.paperCard(): Modifier {
     val palette = LocalLumaPalette.current
@@ -70,6 +71,7 @@ internal fun Modifier.paperCard(): Modifier {
         .background(palette.card)
 }
 
+/** 设置分组的衬线体标题与右侧可选角标文本。 */
 @Composable
 internal fun SectionHeader(title: String, trailing: String? = null) {
     val palette = LocalLumaPalette.current
@@ -84,6 +86,7 @@ internal fun SectionHeader(title: String, trailing: String? = null) {
     }
 }
 
+/** 带淡色圆角方框底衬的 Emoji 图标块。 */
 @Composable
 internal fun EmojiTile(emoji: String, tint: Color) {
     Box(Modifier.size(38.dp).background(tint.copy(alpha = 0.13f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
@@ -91,6 +94,7 @@ internal fun EmojiTile(emoji: String, tint: Color) {
     }
 }
 
+/** 通用设置列表行：左侧 Emoji 图标块、中间标题与当前值、右侧右箭头。 */
 @Composable
 internal fun SettingRow(emoji: String, tint: Color, title: String, value: String, onClick: () -> Unit) {
     val palette = LocalLumaPalette.current
@@ -108,6 +112,7 @@ internal fun SettingRow(emoji: String, tint: Color, title: String, value: String
     }
 }
 
+/** 右侧小箭头指示器。 */
 @Composable
 private fun Chevron(color: Color) {
     Canvas(Modifier.size(14.dp)) {
@@ -120,12 +125,13 @@ private fun Chevron(color: Color) {
     }
 }
 
+/** 与图标左边缘对齐的列表行分割线。 */
 @Composable
 internal fun RowDivider() {
     Box(Modifier.padding(start = 66.dp, end = 16.dp).fillMaxWidth().height(1.dp).background(LocalLumaPalette.current.spot))
 }
 
-/** Where Luma's space goes, as one stacked bar, plus a button that sweeps out the cache. */
+/** 本地存储空间卡片：以堆叠进度条展示各类文件占用，并提供一键清理缓存按钮。 */
 @Composable
 internal fun StorageCard(usage: StorageUsage?, onClean: () -> Unit) {
     val palette = LocalLumaPalette.current
@@ -180,7 +186,9 @@ internal fun StorageCard(usage: StorageUsage?, onClean: () -> Unit) {
     }
 }
 
-/** Every shipped language listed by its own name, plus "follow system"; driven by locales_config. */
+/**
+ * 底部语言选择弹窗：按各语言自身名称及“跟随系统”列出所有已配置语言，数据由 `locales_config` 驱动。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LanguageSheet(
@@ -218,6 +226,7 @@ internal fun LanguageSheet(
     }
 }
 
+/** 单条语言单选行，选中时在右侧显示主题色对勾圆标。 */
 @Composable
 private fun LanguageOptionRow(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalLumaPalette.current
@@ -239,7 +248,7 @@ private fun LanguageOptionRow(title: String, subtitle: String?, selected: Boolea
     }
 }
 
-/** The app's card: icon, name and a version pill that quietly counts taps towards the lab. */
+/** 关于卡片：展示应用图标、名称及版本号胶囊（连续点击版本号可解锁模型实验室）。 */
 @Composable
 internal fun AboutCard(version: String, onVersionTap: () -> Unit) {
     val palette = LocalLumaPalette.current

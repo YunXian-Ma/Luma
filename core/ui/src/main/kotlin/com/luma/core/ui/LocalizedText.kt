@@ -13,6 +13,7 @@ import com.luma.core.model.camera.CameraProfile
 import com.luma.core.model.work.WorkKind
 import com.luma.core.model.work.WorkWithAssets
 
+/** 将 [WorkKind] 映射为对应的字符串资源 ID。 */
 @StringRes
 private fun WorkKind.nameRes(): Int = when (this) {
     WorkKind.CAMERA_PHOTO -> R.string.work_kind_photo
@@ -27,13 +28,16 @@ private fun WorkKind.nameRes(): Int = when (this) {
 
 private val Context.language: String get() = resources.configuration.locales[0].language
 
-/** The camera's label in the UI language from its labels_json record, falling back to the stored name. */
+/** 从相机的 `labels_json` 中读取当前 UI 语言的名称，缺失时回退到存储的基础名称。 */
 fun CameraProfile.localizedName(context: Context): String = labelFor(context.language)?.name ?: name
 
+/** 从相机的 `labels_json` 中读取当前 UI 语言的描述，缺失时回退到存储的基础描述。 */
 fun CameraProfile.localizedDescription(context: Context): String? = labelFor(context.language)?.description ?: description
 
+/** 获取创作类型 [WorkKind] 的本地化名称。 */
 fun WorkKind.localizedName(context: Context): String = context.getString(nameRes())
 
+/** 将 [LumaError] 错误码转换为面向用户的本地化提示文案。 */
 fun LumaError.localizedText(context: Context): String = when (this) {
     LumaError.UNKNOWN -> context.getString(R.string.error_unknown)
     LumaError.UNSUPPORTED_WORK -> context.getString(R.string.error_unsupported_work)
@@ -59,33 +63,38 @@ fun LumaError.localizedText(context: Context): String = when (this) {
     LumaError.AI_RESPONSE_INVALID -> context.getString(R.string.error_ai_response_invalid)
 }
 
+/** Compose 作用域内获取相机的本地化名称。 */
 @Composable
 fun CameraProfile.localizedName(): String {
     val language = LocalConfiguration.current.locales[0].language
     return labelFor(language)?.name ?: name
 }
 
+/** Compose 作用域内获取相机分类的本地化名称。 */
 @Composable
 fun CameraCategory.localizedName(): String {
     val language = LocalConfiguration.current.locales[0].language
     return labelFor(language)?.name ?: key
 }
 
+/** Compose 作用域内获取相机的本地化描述。 */
 @Composable
 fun CameraProfile.localizedDescription(): String? {
     val language = LocalConfiguration.current.locales[0].language
     return labelFor(language)?.description ?: description
 }
 
+/** Compose 作用域内获取创作类型的本地化名称。 */
 @Composable
 fun WorkKind.localizedName(): String = stringResource(nameRes())
 
+/** Compose 作用域内获取 [LumaError] 的本地化提示文案。 */
 @Composable
 fun LumaError.localizedText(): String = localizedText(LocalContext.current)
 
 /**
- * Work title: built-in cameras are localized, custom cameras keep their snapshot name (even if
- * the camera was deleted later), and studio works fall back to the work kind.
+ * 获取作品展示标题：内置相机按当前语言本地化；自定义相机保留拍摄时的名称快照
+ * （即使后续相机被删除也能正确显示）；工作室创作则回退为作品类型名称。
  */
 @Composable
 fun WorkWithAssets.localizedTitle(cameras: List<CameraProfile>): String {
@@ -94,7 +103,7 @@ fun WorkWithAssets.localizedTitle(cameras: List<CameraProfile>): String {
     return camera?.localizedName() ?: work.cameraNameSnapshot ?: work.kind.localizedName()
 }
 
-/** Text for creative_work.error_message: a stored code, or legacy free text shown as-is. */
+/** 解析 `creative_work.error_message` 的展示文案：优先按 [LumaError] 错误码翻译，历史自由文本则原样展示。 */
 @Composable
 fun storedErrorText(stored: String?): String {
     val code = LumaError.fromStored(stored)

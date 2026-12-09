@@ -60,7 +60,10 @@ import com.luma.feature.gallery.home.AlbumNameDialog
 import com.luma.feature.gallery.home.PhotoSetCard
 import com.luma.core.ui.R as UiR
 
-/** The photo sets of one album (or All / Recent). Long-press a card to select; then move, share or delete. */
+/**
+ * 单个相册（含“全部”与“最近”）的照片集网格页面。
+ * 长按卡片进入多选模式，可对选中的照片集执行移动、分享或批量删除操作。
+ */
 @Composable
 fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: (Long) -> Unit) {
     val vm: AlbumViewModel = viewModel(key = "album-${ref.routeArg()}", factory = AlbumViewModel.Factory(graph, ref))
@@ -78,7 +81,7 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
     var showNewAlbum by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    // Leave once, whether the album vanished or the user deleted it from the dialog.
+    // 确保只触发一次退出回调（无论是相册被外部移除还是用户在弹窗中删除）
     var closed by remember { mutableStateOf(false) }
     val close: () -> Unit = {
         if (!closed) {
@@ -87,6 +90,7 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
         }
     }
     LaunchedEffect(albumGone) { if (albumGone) close() }
+    // 多选模式下按系统返回键优先退出多选，而不是直接离开页面
     BackHandler(enabled = selecting) { vm.clearSelection() }
 
     val title = album?.localizedName().orEmpty()
@@ -275,6 +279,7 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
     }
 }
 
+/** 多选底部悬浮操作栏中的单个胶囊按钮。 */
 @Composable
 private fun ActionPill(label: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
     Text(

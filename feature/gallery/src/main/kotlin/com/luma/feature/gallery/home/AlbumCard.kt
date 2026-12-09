@@ -40,7 +40,9 @@ private val TileShape = RoundedCornerShape(16.dp)
 private val Step = 10.dp
 private val TileHeight = 128.dp
 
-/** One album as a pile of up to three covers leaning toward the top-right, with its name and set count below. */
+/**
+ * 相册卡片：将最多 3 张封面以右上角倾斜堆叠的方式呈现，下方显示相册名称和照片集数量。
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AlbumCard(
@@ -50,11 +52,12 @@ internal fun AlbumCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     val palette = LocalLumaPalette.current
-    // An empty album (or one whose sets have no cover yet) shows a single placeholder tile.
+    // 空相册（或下属照片集尚未生成封面）时展示一张默认占位卡片
     val covers: List<MediaAsset?> = summary.covers.ifEmpty { listOf(null) }
     Column(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(TileHeight + Step * 2)) {
             val tileWidth = maxWidth - Step * 2
+            // 从最底层的封面开始绘制，确保第 0 张（最新封面）叠在最前方的左下角
             covers.indices.reversed().forEach { depth ->
                 val asset = covers[depth]
                 Box(
@@ -91,7 +94,7 @@ internal fun AlbumCard(
     }
 }
 
-/** Last grid cell: create a new album. */
+/** 网格末尾的“新建相册”入口卡片。 */
 @Composable
 internal fun NewAlbumCard(onClick: () -> Unit) {
     val palette = LocalLumaPalette.current

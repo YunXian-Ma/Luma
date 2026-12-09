@@ -22,7 +22,7 @@ import java.util.Locale
 
 private const val MAX_DOTS = 10
 
-/** Brass pill for the current page; falls back to "3 / 24" for long sets. */
+/** 分页指示器：页数不超过 10 时以黄铜色胶囊高亮当前页，超过 10 页时回退为“3 / 24”数字文本。 */
 @Composable
 internal fun PageDots(count: Int, current: Int, modifier: Modifier = Modifier) {
     if (count <= 1) return

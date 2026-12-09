@@ -20,34 +20,40 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** 将本地 Bitmap 编码为可供远程图像模型使用的 Data URL（可选保留透明通道）。 */
 fun interface WorkflowImageInputEncoder {
+    /** 将位图编码为不透明的 Data URL（通常为 JPEG）。 */
     suspend fun dataUrl(bitmap: Bitmap): String
 
+    /** 将位图编码为保留 Alpha 透明通道的 Data URL（通常为 PNG）。 */
     suspend fun dataUrlWithAlpha(bitmap: Bitmap): String = dataUrl(bitmap)
 }
 
-/** A model-ready data URL plus the pixel size it was encoded at and, for templates, a tiny luminance grid. */
+/** 已编码为模型输入格式的图像数据，包含 Data URL、编码时的像素尺寸以及可选的模板亮度指纹网格。 */
 class EncodedImage(val dataUrl: String, val width: Int, val height: Int, val fingerprint: FloatArray? = null)
 
+/** 根据资源 ID 加载并编码工作流参考图的数据源。 */
 fun interface WorkflowAssetImageSource {
     suspend fun image(assetId: Long): EncodedImage
 }
 
-/** An installed AI scene prompt, addressed by a reference asset id or a prompt-only pack key. */
+/** 已安装的 AI 场景提示词数据源，可通过参考图资源 ID 或纯提示词包 Key 查询。 */
 fun interface AIReferencePromptSource {
+    /** 根据参考图资源 ID 获取对应的场景提示词。 */
     fun promptFor(assetId: Long): String?
 
-    /** Prompt-only AI cameras load their scene prompt by pack key instead of a reference-image asset ID. */
+    /** 纯提示词 AI 相机不依赖参考图资源 ID，而是通过相机包 Key 加载场景提示词。 */
     fun promptForPack(cameraKey: String): String? = null
 }
 
+/** 相机工作流图像渲染器接口，将拍摄原图按工作流配置渲染为成片。 */
 interface WorkflowImageRenderer {
     suspend fun render(source: Bitmap, workflow: CameraWorkflow): Bitmap
 }
 
 /**
- * AI camera renderer: the workflow data selects the user-image treatment, optional reference image input,
- * prompt source, and optional output grid.
+ * 远程 AI 相机渲染器：根据工作流配置选择用户原图的预处理方式（整图/人像抠图/人脸裁剪）、
+ * 可选参考图输入、场景提示词来源以及输出尺寸/雪碧图网格布局，并调用图像生成模型。
  */
 class RemoteWorkflowImageRenderer(
     private val imageClient: ImageModelClient,
@@ -63,6 +69,7 @@ class RemoteWorkflowImageRenderer(
         val templateId = workflow.referenceImageAssetId
         val promptPackKey = workflow.promptPackKey
         val sprite = workflow.sprite
+        // 1. 按优先级解析场景提示词：纯提示词包 > 参考图资源映射 > 工作流内嵌生成提示词
         val scene = when {
             promptPackKey != null -> scenePrompts.promptForPack(promptPackKey)
                 ?.takeIf(String::isNotBlank) ?: fail(LumaError.ASSET_FAILED)
@@ -70,12 +77,14 @@ class RemoteWorkflowImageRenderer(
                 ?.takeIf(String::isNotBlank) ?: workflow.generationPrompt.orEmpty()
             else -> workflow.generationPrompt.orEmpty()
         }
+        // 2. 根据 aiInputMode 提取用户主体图像（整图、人像抠图或人脸裁剪）并编码为 Data URL
         val identity = identityImage(source, workflow.aiInputMode)
         val template = if (workflow.shouldIncludeReferenceImage) {
             assetImages.image(templateId ?: fail(LumaError.AI_RESPONSE_INVALID))
         } else {
             null
         }
+        // 3. 计算模型支持的目标输出尺寸（优先匹配模板宽高比，其次雪碧图布局，最后原图宽高比）
         val (width, height) = when {
             template != null -> supportedModelSize(template.width, template.height)
             sprite != null -> {
@@ -94,6 +103,7 @@ class RemoteWorkflowImageRenderer(
             sprite != null -> prompts.aiAnimationPrompt(scene, sprite)
             else -> prompts.aiIdentityPrompt(scene)
         }
+        // 无参考模板图时直接单图生成并返回结果
         if (template == null) {
             return imageClient.generate(
                 ImageGenerationRequest(
@@ -106,6 +116,7 @@ class RemoteWorkflowImageRenderer(
             )
         }
 
+        // 有参考模板图时执行带“模板原样回传检测”的生成与重试
         repeat(ECHO_RETRIES + 1) { attempt ->
             val result = imageClient.generate(
                 ImageGenerationRequest(
@@ -115,13 +126,14 @@ class RemoteWorkflowImageRenderer(
                     referenceImageDataUrls = listOf(identity, template.dataUrl),
                 ),
             )
-            // Models sometimes hand the template straight back instead of swapping anyone in.
+            // 模型有时会直接把模板图原封不动吐回来而未替换人物，检测到回传时回收旧图并带强化提示词重试
             if (!isTemplateEcho(result, template.fingerprint)) return result
             result.recycle()
         }
         fail(LumaError.AI_RESPONSE_INVALID)
     }
 
+    /** 根据输入模式提取用户身份参考图：整图、人像抠图或人脸裁剪（未检测到人脸时回退到人像抠图）。 */
     private suspend fun identityImage(source: Bitmap, mode: AIInputMode): String = when (mode) {
         AIInputMode.FULL_PHOTO -> imageEncoder.dataUrl(source)
         AIInputMode.PERSON_CUTOUT -> cutoutImage(source)
@@ -134,12 +146,14 @@ class RemoteWorkflowImageRenderer(
                 try {
                     imageEncoder.dataUrl(face)
                 } finally {
+                    // 裁剪出的独立位图用完立即回收，避免大图中途占用原生内存
                     if (face !== source) face.recycle()
                 }
             }
         }
     }
 
+    /** 对人像进行主体抠图并编码为带透明通道的 PNG Data URL，编码后回收临时抠图位图。 */
     private suspend fun cutoutImage(source: Bitmap): String {
         val cutout = PortraitCutout.cut(source, subjectSegmenter)
         try {
@@ -150,7 +164,7 @@ class RemoteWorkflowImageRenderer(
     }
 }
 
-/** A grid of average luminance (0..1), enough to tell "the same picture" from "a redrawn picture". */
+/** 计算位图的 32×32 平均亮度网格（值域 0..1），用于区分“原样回传的同一张图”和“重新绘制的结果图”。 */
 internal fun luminanceFingerprint(bitmap: Bitmap): FloatArray {
     val small = Bitmap.createScaledBitmap(bitmap, FINGERPRINT_SIDE, FINGERPRINT_SIDE, true)
     try {
@@ -158,6 +172,7 @@ internal fun luminanceFingerprint(bitmap: Bitmap): FloatArray {
         small.getPixels(pixels, 0, FINGERPRINT_SIDE, 0, 0, FINGERPRINT_SIDE, FINGERPRINT_SIDE)
         return FloatArray(pixels.size) { i ->
             val p = pixels[i]
+            // 使用 ITU-R BT.601 亮度公式 Y = 0.299R + 0.587G + 0.114B 归一化到 [0, 1]
             (0.299f * ((p shr 16) and 0xFF) + 0.587f * ((p shr 8) and 0xFF) + 0.114f * (p and 0xFF)) / 255f
         }
     } finally {
@@ -166,8 +181,8 @@ internal fun luminanceFingerprint(bitmap: Bitmap): FloatArray {
 }
 
 /**
- * True when [result] is the template returned unchanged: every cell stays within re-encoding noise. A real
- * swap redraws at least the faces, so some cells always move well past [ECHO_MAX_CELL_DELTA].
+ * 判断 [result] 是否是模板图被原样返回：如果每个网格单元的亮度差都在重编码噪声阈值 [ECHO_MAX_CELL_DELTA] 内，
+ * 则判定为未发生实质重绘（真正的换脸/重绘至少会在人物区域产生明显亮度变化）。
  */
 internal fun isTemplateEcho(result: Bitmap, templateFingerprint: FloatArray?): Boolean {
     if (templateFingerprint == null) return false
@@ -175,6 +190,7 @@ internal fun isTemplateEcho(result: Bitmap, templateFingerprint: FloatArray?): B
     return fingerprint.indices.all { kotlin.math.abs(fingerprint[it] - templateFingerprint[it]) < ECHO_MAX_CELL_DELTA }
 }
 
+/** 将任意宽高比映射到图像生成模型支持的标准尺寸档位（横图 / 竖图 / 方图）。 */
 private fun supportedModelSize(width: Int, height: Int): Pair<Int, Int> {
     val aspect = width.toFloat() / height
     return when {
@@ -184,7 +200,7 @@ private fun supportedModelSize(width: Int, height: Int): Pair<Int, Int> {
     }
 }
 
-/** JPEG-encodes photos and templates, PNG-encodes transparent cutouts, for model input. */
+/** 本地工作流图像编码器：为普通照片/模板编码 JPEG，为透明抠图编码 PNG，供图像模型作为参考输入。 */
 class LocalWorkflowImageEncoder(
     private val assetFile: suspend (Long) -> File?,
 ) : WorkflowImageInputEncoder, WorkflowAssetImageSource {
@@ -211,6 +227,7 @@ class LocalWorkflowImageEncoder(
     }
 }
 
+/** 将位图按最大边长缩放并压缩为 Base64 Data URL，同时确保缩放生成的临时位图被及时回收。 */
 internal suspend fun encodeWorkflowInputImage(
     bitmap: Bitmap,
     preserveAlpha: Boolean,
@@ -231,6 +248,7 @@ internal suspend fun encodeWorkflowInputImage(
     }
 }
 
+/** 若位图最长边超过 [maxSide]，按等比缩小至不超过 [maxSide]；否则直接复用原位图引用。 */
 private fun resizeWorkflowInput(bitmap: Bitmap, maxSide: Int): Bitmap {
     val longest = maxOf(bitmap.width, bitmap.height)
     if (longest <= maxSide) return bitmap
@@ -245,7 +263,7 @@ private fun resizeWorkflowInput(bitmap: Bitmap, maxSide: Int): Bitmap {
 
 private const val WORKFLOW_INPUT_MAX_SIDE = 1024
 
-/** Templates carry small text and fine detail the model must reproduce, so they travel larger. */
+/** 模板图常包含文字与精细构图需要模型复现，因此允许以更高分辨率（1536px）传输。 */
 private const val TEMPLATE_INPUT_MAX_SIDE = 1536
 private const val JPEG_QUALITY = 90
 private const val FINGERPRINT_SIDE = 32

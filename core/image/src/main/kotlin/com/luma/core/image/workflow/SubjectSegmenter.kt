@@ -2,8 +2,8 @@ package com.luma.core.image.workflow
 
 import android.graphics.Bitmap
 
-/** Finds the person in a photo. Implementations throw `LumaException(NO_PERSON)` when there is nobody. */
+/** 主体/人像分割器接口：从照片中识别人物前景；未检测到人物时抛出 `LumaException(NO_PERSON)`。 */
 fun interface SubjectSegmenter {
-    /** A bitmap the size of [photo] whose alpha channel is the subject mask. */
+    /** 返回与 [photo] 同尺寸的 ARGB 位图，其 Alpha 通道即为主体前景遮罩。 */
     fun matte(photo: Bitmap): Bitmap
 }

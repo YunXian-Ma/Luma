@@ -8,9 +8,11 @@ import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.media.OriginKind
 
+/** `media_asset` 表查询列清单（与 [toMedia] 索引顺序严格对应）。 */
 internal const val MEDIA_COLS =
     "media_asset_id, media_kind, origin_kind, storage_path, thumbnail_path, mime_type, width_px, height_px, duration_ms, file_size_bytes, captured_at, created_at, photo_set_id"
 
+/** 将当前 SQLite 结果行映射为 [MediaAsset] 领域模型；[o] 为多表联查时的列起始偏移量。 */
 internal fun SQLiteStatement.toMedia(o: Int = 0) = MediaAsset(
     id = getLong(o),
     kind = MediaKind.from(getLong(o + 1).toInt()),

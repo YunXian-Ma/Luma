@@ -46,7 +46,10 @@ import com.luma.feature.camera.R
 
 private val DockShape = RoundedCornerShape(28.dp)
 
-/** Floating translucent bottom Lens Dock; acts as a drag target and opens the full organizer sheet. */
+/**
+ * 底部悬浮半透明镜头底座（Lens Dock）：
+ * 展示当前已装入快门转盘的镜头缩略图，兼作拖拽放置目标，点击可打开完整排序整理面板。
+ */
 @Composable
 internal fun FloatingLensDock(
     cameras: List<CameraProfile>,
@@ -97,10 +100,12 @@ internal fun FloatingLensDock(
             ) {
                 itemsIndexed(cameras, key = { _, cam -> cam.id }) { index, cam ->
                     val first = index == 0
+                    // 首位为默认镜头，略大并以黄铜色外框突出显示
                     CameraCover(
                         cam,
                         Modifier
                             .size(if (first) 40.dp else 34.dp)
+                            // 上报每个槽位中心 X 坐标，用于计算拖拽插入位置
                             .onGloballyPositioned { coords ->
                                 val b = coords.boundsInRoot()
                                 onSlotCenterChanged(cam.id, (b.left + b.right) / 2f)

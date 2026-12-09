@@ -71,17 +71,16 @@ private const val DOUBLE_TAP_MS = 250L
 private const val MIN_OFFSET = -0.35f
 private const val MAX_OFFSET_MARGIN = 0.65f
 
-/** Distance from the top of the selector area to the arc's centre line (half the active disc). */
+/** 选择器区域顶部到弧形中心线（即激活快门圆盘中心）的垂直距离。 */
 val ArcCenterY: Dp = LumaDims.ArcActiveOuter / 2
 
 private enum class Outcome { Up, Drag, Cancel }
 
 /**
- * Prototype camera dial (`#arc`): items sit on a 300dp circle at 15 degree steps and the centred
- * item grows into the shutter. Drag moves a fractional offset that eases to the nearest item on
- * release; tap a side item to centre it. On the shutter: tap to shoot, double-tap to flip the
- * lens, hold to record.
- * The area's top edge must sit [ArcCenterY] above the arc centre line.
+ * 原型弧形相机转盘（`#arc`）：各相机项分布在半径 300dp、步进 15° 的圆弧上，居中的项会放大并融入快门环。
+ * 拖动会更新浮点偏移量，松手后吸附回最近一项；点击两侧项可将其居中。
+ * 在居中快门上：单击拍照、双击切换前后摄、长按开始录像。
+ * 调用方需确保该区域顶部位于弧线中心上方 [ArcCenterY] 处。
  */
 @Composable
 fun ArcCameraSelector(
@@ -108,6 +107,7 @@ fun ArcCameraSelector(
     val slotCount = cameras.size
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
+    // 非拖动状态下，将浮点位置平滑动画至当前选中的整数索引
     LaunchedEffect(selectedIndex, dragging) {
         if (!dragging) {
             animate(pos, selectedIndex.toFloat(), animationSpec = tween(450, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))) { v, _ -> pos = v }
@@ -121,6 +121,7 @@ fun ArcCameraSelector(
             val centerY = ArcCenterY.toPx()
             val maxOffset = slotCount - MAX_OFFSET_MARGIN
 
+            // 根据圆弧几何位置命中测试，返回触点所在的相机索引
             fun hitIndex(p: Offset): Int? {
                 var best: Int? = null
                 var bestDist = Float.MAX_VALUE
@@ -163,7 +164,7 @@ fun ArcCameraSelector(
                 }
 
                 when (outcome) {
-                    // Timed out while still pressed on the shutter: long press starts recording.
+                    // 在快门上按住超时未抬起：触发长按录像
                     null -> {
                         currentLong()
                         while (true) {
@@ -173,7 +174,7 @@ fun ArcCameraSelector(
                     }
                     Outcome.Up -> when {
                         !onShutter -> hit?.let { currentOnSelect(it) }
-                        // Stopping a recording must not wait for the double-tap window.
+                        // 停止录像时需立即响应，不等待双击判定窗口
                         currentRecording -> currentTap()
                         else -> {
                             val second = withTimeoutOrNull(DOUBLE_TAP_MS) { awaitFirstDown(requireUnconsumed = false) }
@@ -228,6 +229,7 @@ fun ArcCameraSelector(
     }
 }
 
+/** 绘制转盘上的单个相机圆盘项，依据距中心偏移 [d] 计算弧线位移、缩放与透明度。 */
 @Composable
 private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording: Boolean, iconRotation: Float, modifier: Modifier) {
     val ad = min(abs(d), 3f)
@@ -262,8 +264,8 @@ private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording:
                 .border(1.dp, lerp(LumaColors.CamBorder, Color.White.copy(alpha = 0.54f), t), LumaShapes.Circle),
             contentAlignment = Alignment.Center,
         ) {
-            // The cover stays the same when a camera becomes active; it only settles inside the shutter ring.
-            // It counter-turns the arc tilt and follows the phone's orientation so the artwork stays upright.
+            // 相机激活时封面本身保持不变，仅缩进快门环内部；
+            // 反向抵消弧线倾角并叠加设备旋转角，使图标与封面在用户视角下保持正向。
             CameraCover(
                 camera,
                 Modifier.size(lerp(LumaDims.ArcItem, LumaDims.ArcActiveCore, t))
@@ -276,7 +278,7 @@ private fun ArcItem(camera: CameraProfile, d: Float, radiusPx: Float, recording:
     }
 }
 
-/** Bezel ring and recording dot drawn around the active (centre) dial cover. */
+/** 绘制激活（居中）相机外围的快门环边框与录像呼吸红点。 */
 @Composable
 private fun ShutterFace(recording: Boolean, modifier: Modifier) {
     val pulse by rememberInfiniteTransition(label = "recPulse")
@@ -287,7 +289,7 @@ private fun ShutterFace(recording: Boolean, modifier: Modifier) {
             val coreR = LumaDims.ArcActiveCore.toPx() / 2
             val ringOuterR = LumaDims.ArcActiveRing.toPx() / 2
             val ringW = 5.dp.toPx()
-            // A soft inner shade lifts the cover off the ring like a lens element.
+            // 柔和的内阴影使中心封面像镜头镜片一样与外环产生层次感
             drawCircle(
                 Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.22f)), center = c, radius = coreR),
                 coreR, c,

@@ -82,10 +82,14 @@ import com.luma.core.ui.R as UiR
 private const val HINTS = "luma_hints"
 private const val KEY_SWIPE_HINT = "set_swipe_up_seen"
 
+/** 判断底部弧形相机拨盘是否应该显示：需存在可用相机且初始指定资产不处于等待或不可用状态。 */
 internal fun shouldShowPhotoSetDial(cameraCount: Int, initialSelectionPending: Boolean, initialAssetUnavailable: Boolean): Boolean =
     cameraCount > 0 && !initialSelectionPending && !initialAssetUnavailable
 
-/** One photo set: swipe between items, fling up to delete, re-create with a compatible camera, share top-right. */
+/**
+ * 照片集详情页：支持左右滑动切换同集作品、向上甩动删除（带撤销条）、使用底部兼容相机拨盘二次创作，
+ * 以及右上角菜单中的编辑、保存到系统相册与分享。
+ */
 @Composable
 fun PhotoSetScreen(
     graph: LumaGraph,
@@ -103,10 +107,10 @@ fun PhotoSetScreen(
     val undoVisible by vm.undoVisible.collectAsState()
     val items = loaded.orEmpty()
 
-    // The last item was deleted (and the undo window closed): the set is gone. A deleted initial
-    // selection is released, so closing the now-empty set is also allowed.
+    // 当最后一条作品被删除且撤销窗口关闭时，照片集已为空，自动退出页面；
+    // 若用户主动删除了通过 initialAssetId 定位的条目，会释放定位锁并同样允许空集退出。
     var closed by remember { mutableStateOf(false) }
-    // Pager lambdas can outlive a recomposition; always read the latest list through this state.
+    // Pager 的 pageCount/key lambda 可能跨重组持有旧引用，通过 rememberUpdatedState 始终读取最新列表
     val itemsState = rememberUpdatedState(items)
     val pager = rememberPagerState(pageCount = { itemsState.value.size })
     var initialAssetSelection by remember(initialAssetId) {
@@ -114,6 +118,7 @@ fun PhotoSetScreen(
             initialAssetId?.let(InitialAssetSelection::Pending) ?: InitialAssetSelection.NotRequested,
         )
     }
+    // 当列表加载或变更时解析 initialAssetId 所在页码，并在首次就绪时静默滚动过去
     LaunchedEffect(loaded, initialAssetId) {
         val previous = initialAssetSelection
         val resolved = previous.resolve(loaded)
@@ -143,6 +148,7 @@ fun PhotoSetScreen(
     var dialFocusIndex by remember { mutableIntStateOf(0) }
     var dialDragging by remember { mutableStateOf(false) }
     var cameraLabelVisible by remember { mutableStateOf(true) }
+    // 发起二创前先置为 true，待新生成的作品插入列表顶部时自动平滑滚动到第 0 页
     var jumpToFirst by remember { mutableStateOf(false) }
 
     LaunchedEffect(items.firstOrNull()?.key) {
@@ -154,6 +160,7 @@ fun PhotoSetScreen(
     LaunchedEffect(current?.key) { current?.let(vm::markViewed) }
 
     val source = current?.let { PhotoSetItems.primaryAsset(it) }
+    // 仅筛选支持当前媒体类型（图片/视频）进行再创作的相机
     val dialCameras = remember(cameras, source?.kind) {
         source?.let { s -> cameras.filter { RecreateRules.canRecreate(it, s.kind) } }.orEmpty()
     }
@@ -289,7 +296,7 @@ fun PhotoSetScreen(
                     val cam = dialCameras.getOrNull(dialIndex)
                     val item = current
                     if (cam != null && item != null) {
-                        // Set before the insert lands so the new item at the top is scrolled to.
+                        // 在插入数据库前提前标记，确保新作品落库出现在第 0 页时立即滚动过去
                         jumpToFirst = true
                         vm.recreate(item, cam) { r ->
                             when (r) {
@@ -323,6 +330,7 @@ fun PhotoSetScreen(
     viewing?.let { photo -> PhotoViewer(photo) { viewing = null } }
 }
 
+/** 首次进入照片集时展示的“向上滑动可删除”浮动引导箭头。 */
 @Composable
 private fun SwipeHint(modifier: Modifier) {
     val label = stringResource(R.string.set_swipe_hint)

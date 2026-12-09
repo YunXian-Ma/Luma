@@ -63,6 +63,9 @@ private const val AD_SECONDS = 3
 private val SealRed = Color(0xFFD8453B)
 private val SealDeep = Color(0xFF9E2A24)
 
+/**
+ * 镜头详情弹窗：展示镜头大图、名称、说明，并提供“设为默认”与“装上/卸下转盘”快捷操作。
+ */
 @Composable
 internal fun LensDetailDialog(
     camera: CameraProfile,
@@ -145,6 +148,10 @@ internal fun LensDetailDialog(
     }
 }
 
+/**
+ * 相机包解锁弹窗：播放 3 秒模拟解锁进度动画（封面从灰阶逐渐恢复色彩、火漆印章放大淡出），
+ * 随后触发异步下载/解锁回调。
+ */
 @Composable
 internal fun UnlockDialog(
     camera: CameraProfile,
@@ -236,6 +243,7 @@ internal fun UnlockDialog(
     }
 }
 
+/** 齿轮花边红蜡火漆印章图形，用于未解锁相机的解锁仪式感提示。 */
 @Composable
 private fun WaxSeal(label: String, modifier: Modifier = Modifier) {
     Box(modifier.size(64.dp).graphicsLayer { rotationZ = -12f }, contentAlignment = Alignment.Center) {

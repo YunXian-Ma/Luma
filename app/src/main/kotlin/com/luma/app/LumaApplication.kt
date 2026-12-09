@@ -40,7 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** Manual dependency container: one database, one file store, repositories shared by all features. */
+/** 手动依赖注入容器：统一持有单一数据库、私有文件存储及供所有 Feature 共享的 Repository 实例。 */
 class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val preferences by lazy { LumaPreferences(this) }
@@ -82,6 +82,7 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // 1. 初始化数据库、文件存储与各层 DAO / Repository
         val db = LumaDatabase.open(this)
         store = LumaFileStore(this)
         val assetDao = CameraAssetDao(db)
@@ -108,6 +109,7 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         albums = AlbumRepository(AlbumDao(db))
         assets = AssetManager(assetDao, store)
 
+        // 2. 装配本地工作流引擎、主体分割器及远程 AI 渲染管线，并注入给 WorkManager Worker
         val prompts = Prompts(AssetPromptSource(this))
         val remoteConsentEnabled = { remoteAiAvailable && preferences.remoteAiConsent.value }
         val imageClient = SettingsBackedImageModelClient(
@@ -143,11 +145,11 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
             remoteProcessingEnabled = remoteConsentEnabled,
         )
         appScope.launch {
-            // Housekeeping must never take the app down; a failed step simply runs again next start.
+            // 3. 后台例行清理与恢复任务绝不能导致应用崩溃；单步失败将在下次启动时重试
             runCatching { store.clearTemp() }
             runCatching { works.recoverInterrupted() }
             runCatching { assets.cleanUnused() }
-            // Bundled packs change with the app; re-install unlocked ones so new templates and prompts apply.
+            // 应用升级可能更新内置相机包，启动时重装已解锁的包以应用最新模板与提示词
             runCatching { cameraResourcePackInstaller.refreshInstalled(cameraDao.unlockedPackKeys()) }
             runCatching { media.cleanOrphanFiles(assetDao.knownPaths()) }
         }

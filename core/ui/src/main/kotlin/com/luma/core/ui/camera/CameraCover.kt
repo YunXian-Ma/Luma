@@ -29,9 +29,10 @@ import com.luma.core.ui.R
 import com.luma.core.workflow.CameraWorkflowMode
 import com.luma.core.workflow.parseWorkflow
 
-/** Two-stop gradient behind a camera's glyph; [deep] also tints the glyph on the shutter. */
+/** 相机图标背后的双色渐变色值；[deep] 同时用于深色底衬渐变。 */
 internal data class CoverColors(val light: Color, val deep: Color)
 
+/** 各相机类型对应的默认渐变配色预设。 */
 internal object Cover {
     val Native = CoverColors(Color(0xFF63D6C0), Color(0xFF1F8F86))
     val Portrait = CoverColors(Color(0xFFB69CFF), Color(0xFF6A4FE0))
@@ -42,6 +43,7 @@ internal object Cover {
     val Sticker = CoverColors(Color(0xFFFFC58A), Color(0xFFE36A45))
 }
 
+/** 根据相机工作流模式、内置 Key 或相机类型解析封面渐变配色。 */
 internal fun CameraProfile.coverColors(
     mode: CameraWorkflowMode? = parseWorkflow(configJson)?.mode,
 ): CoverColors = when (mode) {
@@ -61,7 +63,7 @@ internal fun CameraProfile.coverColors(
         }
     }
 }
-/** The glyph that stands for a camera: the four icons of docs/prototype/icons.png. */
+/** 根据相机类型或工作流模式返回代表该相机的矢量图标资源（对应 `docs/prototype/icons.png`）。 */
 @DrawableRes
 internal fun CameraProfile.iconRes(
     mode: CameraWorkflowMode? = parseWorkflow(configJson)?.mode,
@@ -83,10 +85,10 @@ internal fun CameraProfile.iconRes(
 }
 
 /**
- * Full-bleed camera artwork: the record's preview image (so even locked cameras tease their result) or a
- * soft gradient in the camera's colour with a white glyph, clipped by the caller. [iconRotation] turns only
- * the glyph so it stays upright when the phone is held sideways; [saturation] 0..1 drains the colour (locked
- * cameras); [glyphBadge] adds the small type glyph over preview images, which large posters leave out.
+ * 铺满容器的相机封面组件：优先展示相机记录自带的预览图（未解锁相机也可借此预览效果），
+ * 若无预览图则绘制相机专属渐变背景与白色图标，裁剪形状由调用方控制。
+ * [iconRotation] 仅旋转图标本身使其随手机横竖保持正向；[saturation]（0..1）用于降低未解锁相机的饱和度；
+ * [glyphBadge] 控制是否在预览图底部叠加小类型角标（大尺寸海报场景可关闭）。
  */
 @Composable
 fun CameraCover(
@@ -114,7 +116,7 @@ fun CameraCover(
                 modifier = Modifier.fillMaxSize(),
             )
             if (glyphBadge) {
-                // A tinted floor keeps the small type glyph readable over busy artwork.
+                // 底部叠加同色系半透明渐变遮罩，保证复杂背景图上的白色类型图标清晰可读
                 Canvas(Modifier.fillMaxSize()) {
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, colors.deep.copy(alpha = 0.85f)), startY = size.height * 0.55f))
                 }
@@ -134,7 +136,7 @@ fun CameraCover(
             val deep = colors.deep.desaturate(saturation)
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(Brush.linearGradient(listOf(light, deep), Offset.Zero, Offset(size.width, size.height)))
-                // A faint highlight in the top-left corner gives the flat colour some depth.
+                // 左上角叠加微弱高光，为纯色渐变增加立体层次感
                 drawCircle(
                     Brush.radialGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent), Offset(size.width * 0.28f, size.height * 0.22f), size.minDimension * 0.7f),
                     size.minDimension * 0.7f, Offset(size.width * 0.28f, size.height * 0.22f),
@@ -150,6 +152,7 @@ fun CameraCover(
     }
 }
 
+/** 按指定饱和度（0..1）将颜色向灰度插值去饱和。 */
 private fun Color.desaturate(saturation: Float): Color {
     if (saturation >= 1f) return this
     val gray = red * 0.299f + green * 0.587f + blue * 0.114f
