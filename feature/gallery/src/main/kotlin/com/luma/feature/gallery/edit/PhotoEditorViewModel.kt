@@ -113,11 +113,15 @@ class PhotoEditorViewModel(
 
     /** 切换编辑页签；进入人像虚化页签时若未开启虚化则自动启用人像背景虚化模式。 */
     fun selectTab(tab: EditorTab) {
+        val previous = _activeTab.value
         _activeTab.value = tab
         if (tab == EditorTab.PORTRAIT && _params.value.blurMode != EditBlurMode.PORTRAIT_BG) {
             updateParams { it.copy(blurMode = EditBlurMode.PORTRAIT_BG) }
+        } else if ((previous == EditorTab.CROP) != (tab == EditorTab.CROP)) {
+            // 只有进出裁剪页时，预览才需要切换全图与裁剪结果。
+            if (_params.value.blurMode == EditBlurMode.PORTRAIT_BG) ensurePortraitMatte(_params.value)
+            scheduleRender()
         }
-        scheduleRender()
     }
 
     /** 更新编辑参数；若处于人像背景虚化模式则同步检查遮罩缓存，随后调度重新渲染。 */

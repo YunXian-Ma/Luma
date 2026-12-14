@@ -2,20 +2,23 @@ package com.luma.feature.gallery.edit
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -134,12 +137,7 @@ fun PhotoEditorScreen(
             }
         }
 
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .padding(top = 12.dp, bottom = 10.dp),
-        ) {
+        EditorControlPanel(activeTab, vm::selectTab) {
             when (activeTab) {
                 EditorTab.CROP -> CropControls(
                     params = params,
@@ -175,9 +173,26 @@ fun PhotoEditorScreen(
                     onUpdateParams = vm::updateParams,
                 )
             }
-
-            Spacer(Modifier.height(10.dp))
-            EditorTabBar(activeTab = activeTab, onSelect = vm::selectTab)
         }
+    }
+}
+
+/** 工具区只随可用高度变化，短屏和大字体下让控件内部滚动，保留预览和页签。 */
+@Composable
+private fun EditorControlPanel(activeTab: EditorTab, onSelect: (EditorTab) -> Unit, controls: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .padding(top = 12.dp, bottom = 6.dp),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val panelHeight = minOf(172.dp, maxHeight * 0.42f)
+            key(activeTab) {
+                Column(Modifier.fillMaxWidth().height(panelHeight).verticalScroll(rememberScrollState())) {
+                    controls()
+                }
+            }
+        }
+        EditorTabBar(activeTab = activeTab, onSelect = onSelect)
     }
 }

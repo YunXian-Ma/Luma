@@ -5,12 +5,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -22,7 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luma.core.designsystem.LumaColors
@@ -195,15 +202,14 @@ internal fun FilterControls(
                 OptionChip(label, selected = params.filterPreset == preset) { onSelectPreset(preset) }
             }
         }
-        if (params.filterPreset != EditFilterPreset.ORIGINAL) {
-            LabeledSlider(
-                label = stringResource(R.string.editor_intensity),
-                value = params.filterIntensity,
-                range = 0f..1f,
-                display = "${(params.filterIntensity * 100).roundToInt()}%",
-                onValueChange = { v -> onUpdateParams { it.copy(filterIntensity = v) } },
-            )
-        }
+        LabeledSlider(
+            label = stringResource(R.string.editor_intensity),
+            value = params.filterIntensity,
+            range = 0f..1f,
+            display = "${(params.filterIntensity * 100).roundToInt()}%",
+            enabled = params.filterPreset != EditFilterPreset.ORIGINAL,
+            onValueChange = { v -> onUpdateParams { it.copy(filterIntensity = v) } },
+        )
     }
 }
 
@@ -214,8 +220,9 @@ internal fun BlurControls(
     onSelectMode: (EditBlurMode) -> Unit,
     onUpdateParams: ((PhotoEditParams) -> PhotoEditParams) -> Unit,
 ) {
+    val enabled = params.blurMode == EditBlurMode.LOCAL || params.blurMode == EditBlurMode.RADIAL
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OptionChip(stringResource(R.string.editor_blur_off), params.blurMode == EditBlurMode.NONE) {
                 onSelectMode(EditBlurMode.NONE)
             }
@@ -226,24 +233,24 @@ internal fun BlurControls(
                 onSelectMode(EditBlurMode.RADIAL)
             }
         }
-        if (params.blurMode == EditBlurMode.LOCAL || params.blurMode == EditBlurMode.RADIAL) {
+        LabeledSlider(
+            label = stringResource(R.string.editor_blur_strength),
+            value = params.blurStrength,
+            range = 0f..1f,
+            display = "${(params.blurStrength * 100).roundToInt()}%",
+            enabled = enabled,
+            onValueChange = { v -> onUpdateParams { it.copy(blurStrength = v) } },
+        )
+        LabeledSlider(
+            label = stringResource(R.string.editor_blur_radius),
+            value = params.blurRadius,
+            range = 0.08f..0.65f,
+            display = "${(params.blurRadius * 100).roundToInt()}%",
+            enabled = params.blurMode == EditBlurMode.LOCAL,
+            onValueChange = { v -> onUpdateParams { it.copy(blurRadius = v) } },
+        )
+        if (enabled) {
             Text(stringResource(R.string.editor_blur_hint), style = LumaType.Tiny, color = Color.White.copy(alpha = 0.65f))
-            LabeledSlider(
-                label = stringResource(R.string.editor_blur_strength),
-                value = params.blurStrength,
-                range = 0f..1f,
-                display = "${(params.blurStrength * 100).roundToInt()}%",
-                onValueChange = { v -> onUpdateParams { it.copy(blurStrength = v) } },
-            )
-            if (params.blurMode == EditBlurMode.LOCAL) {
-                LabeledSlider(
-                    label = stringResource(R.string.editor_blur_radius),
-                    value = params.blurRadius,
-                    range = 0.08f..0.65f,
-                    display = "${(params.blurRadius * 100).roundToInt()}%",
-                    onValueChange = { v -> onUpdateParams { it.copy(blurRadius = v) } },
-                )
-            }
         }
     }
 }
@@ -259,14 +266,21 @@ internal fun PortraitBlurControls(
     val active = params.blurMode == EditBlurMode.PORTRAIT_BG
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.editor_portrait_enable), style = LumaType.Body, color = Color.White)
-            Spacer(Modifier.weight(1f))
+            Text(stringResource(R.string.editor_portrait_enable), modifier = Modifier.weight(1f), style = LumaType.Body, color = Color.White)
             Switch(
                 checked = active,
                 onCheckedChange = onToggle,
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = LumaColors.Brass),
             )
         }
+        LabeledSlider(
+            label = stringResource(R.string.editor_blur_strength),
+            value = params.blurStrength,
+            range = 0f..1f,
+            display = "${(params.blurStrength * 100).roundToInt()}%",
+            enabled = active,
+            onValueChange = { v -> onUpdateParams { it.copy(blurStrength = v) } },
+        )
         when (portraitState) {
             PortraitBlurState.DETECTING -> Text(
                 stringResource(R.string.editor_portrait_detecting),
@@ -280,15 +294,6 @@ internal fun PortraitBlurControls(
             )
             else -> Unit
         }
-        if (active) {
-            LabeledSlider(
-                label = stringResource(R.string.editor_blur_strength),
-                value = params.blurStrength,
-                range = 0f..1f,
-                display = "${(params.blurStrength * 100).roundToInt()}%",
-                onValueChange = { v -> onUpdateParams { it.copy(blurStrength = v) } },
-            )
-        }
     }
 }
 
@@ -296,8 +301,7 @@ internal fun PortraitBlurControls(
 @Composable
 internal fun EditorTabBar(activeTab: EditorTab, onSelect: (EditorTab) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).selectableGroup(),
     ) {
         val tabs = listOf(
             EditorTab.CROP to R.string.editor_tab_crop,
@@ -308,19 +312,21 @@ internal fun EditorTabBar(activeTab: EditorTab, onSelect: (EditorTab) -> Unit) {
         )
         tabs.forEach { (tab, labelRes) ->
             val selected = tab == activeTab
-            Text(
-                stringResource(labelRes),
-                style = LumaType.Button.copy(
-                    fontSize = 13.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                ),
-                color = if (selected) LumaColors.Brass else Color.White.copy(alpha = 0.65f),
-                modifier = Modifier
-                    .clip(LumaShapes.Pill)
-                    .background(if (selected) Color.White.copy(alpha = 0.12f) else Color.Transparent)
-                    .clickable { onSelect(tab) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-            )
+            Box(
+                Modifier.weight(1f).height(48.dp).clip(LumaShapes.Pill)
+                    .selectable(selected, role = Role.Tab) { if (!selected) onSelect(tab) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(labelRes),
+                    style = LumaType.Button.copy(fontSize = 13.sp),
+                    color = if (selected) LumaColors.Brass else Color.White.copy(alpha = 0.65f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.background(if (selected) Color.White.copy(alpha = 0.12f) else Color.Transparent, LumaShapes.Pill)
+                        .padding(horizontal = 6.dp, vertical = 7.dp),
+                )
+            }
         }
     }
 }
@@ -348,15 +354,20 @@ private fun LabeledSlider(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     display: String,
+    enabled: Boolean = true,
     onValueChange: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = LumaType.Tiny, color = Color.White.copy(alpha = 0.8f))
-            Spacer(Modifier.weight(1f))
-            Text(display, style = LumaType.Tiny.copy(fontWeight = FontWeight.SemiBold), color = LumaColors.Brass)
-        }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        val muted = Color.White.copy(alpha = 0.38f)
+        Text(
+            label,
+            modifier = Modifier.weight(0.24f),
+            style = LumaType.Tiny,
+            color = if (enabled) Color.White.copy(alpha = 0.8f) else muted,
+        )
         Slider(
+            modifier = Modifier.weight(0.60f),
+            enabled = enabled,
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             valueRange = range,
@@ -364,7 +375,17 @@ private fun LabeledSlider(
                 thumbColor = LumaColors.Brass,
                 activeTrackColor = LumaColors.Brass,
                 inactiveTrackColor = Color.White.copy(alpha = 0.2f),
+                disabledThumbColor = muted,
+                disabledActiveTrackColor = Color.White.copy(alpha = 0.18f),
+                disabledInactiveTrackColor = Color.White.copy(alpha = 0.10f),
             ),
+        )
+        Text(
+            display,
+            modifier = Modifier.weight(0.16f),
+            style = LumaType.Tiny.copy(fontWeight = FontWeight.SemiBold),
+            textAlign = TextAlign.End,
+            color = if (enabled) LumaColors.Brass else muted,
         )
     }
 }
