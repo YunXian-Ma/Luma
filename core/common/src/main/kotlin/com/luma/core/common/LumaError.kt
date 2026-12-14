@@ -36,7 +36,7 @@ enum class LumaError {
 }
 
 /** 携带标准 [LumaError] 错误码的业务异常。 */
-class LumaException(val error: LumaError, cause: Throwable? = null) : Exception(error.name, cause)
+open class LumaException(val error: LumaError, cause: Throwable? = null) : Exception(error.name, cause)
 
 /** 抛出指定错误码的 [LumaException]。 */
 fun fail(error: LumaError): Nothing = throw LumaException(error)

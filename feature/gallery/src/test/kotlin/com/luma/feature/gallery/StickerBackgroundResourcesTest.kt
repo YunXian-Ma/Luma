@@ -133,7 +133,7 @@ class StickerBackgroundResourcesTest {
                 nodes = listOf(
                     SubjectNode(id = "subject"),
                     AssetNode(id = "background", assetId = 1L, fit = AssetFit.COVER),
-                    BlendNode(id = "output", inputs = listOf("background", "subject")),
+                    BlendNode(id = "output", inputs = listOf("background", "subject"), harmonize = false),
                 ),
                 output = "output",
                 mode = CameraWorkflowMode.LOCAL_STICKER,

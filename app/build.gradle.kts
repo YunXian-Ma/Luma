@@ -107,7 +107,7 @@ android {
         release {
             isMinifyEnabled = false
             isDebuggable = false
-            signingConfig = lumaSigning ?: signingConfigs.getByName("debug")
+            signingConfig = lumaSigning
         }
     }
 }

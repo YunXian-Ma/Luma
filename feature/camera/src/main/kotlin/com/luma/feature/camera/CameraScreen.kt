@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -142,6 +143,7 @@ fun CameraScreen(
 ) {
     val vm: CameraViewModel = viewModel(factory = CameraViewModel.Factory(graph))
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val scope = rememberCoroutineScope()
     val cameras by vm.cameras.collectAsState()
@@ -295,14 +297,14 @@ fun CameraScreen(
     var pendingWork by remember { mutableStateOf<Pair<Long, String>?>(null) }
     LaunchedEffect(pendingWork) {
         val (id, name) = pendingWork ?: return@LaunchedEffect
-        if (vm.awaitFinished(id) == WorkStatus.FAILED) toast.show(ctx.getString(R.string.camera_generate_failed, name))
+        if (vm.awaitFinished(id) == WorkStatus.FAILED) toast.show(resources.getString(R.string.camera_generate_failed, name))
         pendingWork = null
     }
 
     fun onCaptured(result: CaptureResult?, cam: CameraProfile) {
         val workId = result?.workId
         when {
-            result == null -> toast.show(ctx.getString(R.string.camera_save_failed))
+            result == null -> toast.show(resources.getString(R.string.camera_save_failed))
             workId != null -> pendingWork = workId to cam.localizedName(ctx)
         }
     }
@@ -322,13 +324,13 @@ fun CameraScreen(
                     }
 
                     override fun onError(exception: ImageCaptureException) {
-                        toast.show(ctx.getString(R.string.camera_capture_failed))
+                        toast.show(resources.getString(R.string.camera_capture_failed))
                     }
                 },
             )
         } catch (e: IllegalStateException) {
             Log.w("LumaCamera", "Camera was not ready for a photo", e)
-            toast.show(ctx.getString(R.string.camera_capture_failed))
+            toast.show(resources.getString(R.string.camera_capture_failed))
         }
     }
 
@@ -337,17 +339,18 @@ fun CameraScreen(
         val cam = camera ?: return
         if (recording != null) return
         if (!granted) {
-            toast.show(ctx.getString(R.string.camera_permission_needed))
+            toast.show(resources.getString(R.string.camera_permission_needed))
             return
         }
         val temp = vm.newTempFile("mp4")
-        val hasAudio = !gifClip &&
+        val audioConfig = if (!gifClip &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) androidx.camera.view.video.AudioConfig.create(true) else androidx.camera.view.video.AudioConfig.AUDIO_DISABLED
         recordingMs = 0
         if (gifClip) gifSampler.start()
         val active = controller.startRecording(
             FileOutputOptions.Builder(temp).build(),
-            androidx.camera.view.video.AudioConfig.create(hasAudio),
+            audioConfig,
             mainExecutor,
         ) { event ->
             if (event is VideoRecordEvent.Finalize) {
@@ -357,10 +360,10 @@ fun CameraScreen(
                 when {
                     event.hasError() -> {
                         clip?.frames?.forEach { it.recycle() }
-                        toast.show(ctx.getString(if (gifClip) R.string.camera_gif_failed else R.string.camera_record_failed))
+                        toast.show(resources.getString(if (gifClip) R.string.camera_gif_failed else R.string.camera_record_failed))
                     }
                     clip != null -> { playGenie(); vm.onGifClip(temp, cam, clip.frames, clip.delaysMs) { r -> onCaptured(r, cam) } }
-                    else -> { playGenie(); vm.onVideo(temp) { r -> if (r == null) toast.show(ctx.getString(R.string.camera_save_failed)) } }
+                    else -> { playGenie(); vm.onVideo(temp) { r -> if (r == null) toast.show(resources.getString(R.string.camera_save_failed)) } }
                 }
             }
         }
@@ -386,8 +389,8 @@ fun CameraScreen(
         when {
             recording != null -> recording?.stop()
             countdown > 0 -> cancelCountdown()
-            !granted -> toast.show(ctx.getString(R.string.camera_permission_needed))
-            aiCaptureGate == RemoteAiCaptureGate.UNAVAILABLE -> toast.show(ctx.getString(R.string.camera_ai_unavailable))
+            !granted -> toast.show(resources.getString(R.string.camera_permission_needed))
+            aiCaptureGate == RemoteAiCaptureGate.UNAVAILABLE -> toast.show(resources.getString(R.string.camera_ai_unavailable))
             aiCaptureGate == RemoteAiCaptureGate.CONSENT_REQUIRED -> showRemoteAiConsent = true
             camera != null && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) -> {
                 val seconds = preferences.timer.seconds
@@ -411,7 +414,7 @@ fun CameraScreen(
     fun flipLens() {
         if (recording != null) return
         frontCamera = !frontCamera
-        toast.show(ctx.getString(if (frontCamera) R.string.camera_front else R.string.camera_back))
+        toast.show(resources.getString(if (frontCamera) R.string.camera_front else R.string.camera_back))
     }
 
     DarkCameraSurface(black = true) {
@@ -474,7 +477,7 @@ fun CameraScreen(
                 onOpenGallery = onOpenGallery,
                 onOpenSettings = {
                     if (isRecording) {
-                        toast.show(ctx.getString(R.string.camera_settings_stop_recording))
+                        toast.show(resources.getString(R.string.camera_settings_stop_recording))
                     } else {
                         cancelCountdown()
                         settingsOpen = true
@@ -552,7 +555,7 @@ fun CameraScreen(
                 onAccept = {
                     scope.launch {
                         if (graph.updateRemoteAiConsent(true)) showRemoteAiConsent = false
-                        else toast.show(ctx.getString(R.string.camera_remote_consent_unavailable))
+                        else toast.show(resources.getString(R.string.camera_remote_consent_unavailable))
                     }
                 },
                 onDismiss = { showRemoteAiConsent = false },

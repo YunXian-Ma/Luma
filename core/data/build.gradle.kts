@@ -12,9 +12,9 @@ android {
 
 dependencies {
     api(project(":core:model"))
-    api(project(":core:database"))
+    implementation(project(":core:database"))
     api(project(":core:storage"))
-    api(project(":core:media"))
+    implementation(project(":core:media"))
     api(project(":core:image"))
     api(project(":core:creation"))
     api(project(":core:common"))

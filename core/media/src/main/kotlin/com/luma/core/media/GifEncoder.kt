@@ -12,7 +12,7 @@ import com.squareup.gifencoder.GifEncoder as SquareGifEncoder
  * Floyd-Steinberg 抖动，以保持渐变与肤色自然平滑（自定义高速量化与抖动实现见 `FastGifPalette.kt`）。
  * 所有帧尺寸须为 [width] x [height]，不符时会自动缩放。编码属于 CPU 密集型操作，请在后台线程调用。
  */
-class GifEncoder(file: File, private val width: Int, private val height: Int, loop: Boolean) {
+class GifEncoder(file: File, private val width: Int, private val height: Int, loop: Boolean) : java.io.Closeable {
     private val out = BufferedOutputStream(file.outputStream())
     // 循环次数 0 表示无限循环；该库无法省略循环扩展头以实现纯单次播放，故非循环模式设为播放 2 次（repeat=1）
     private val encoder = SquareGifEncoder(out, width, height, if (loop) 0 else 1)
@@ -42,6 +42,8 @@ class GifEncoder(file: File, private val width: Int, private val height: Int, lo
             out.close()
         }
     }
+
+    override fun close() = out.close()
 
     private companion object {
         const val MIN_DELAY_MS = 20

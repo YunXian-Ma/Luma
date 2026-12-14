@@ -1,5 +1,12 @@
 package com.luma.feature.gallery.set
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.ContextCompat
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
@@ -47,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -100,6 +108,7 @@ fun PhotoSetScreen(
 ) {
     val vm: PhotoSetViewModel = viewModel(key = "set-$setId", factory = PhotoSetViewModel.Factory(graph, setId))
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val palette = LocalLumaPalette.current
     val loaded by vm.items.collectAsState()
@@ -141,6 +150,31 @@ fun PhotoSetScreen(
         null
     } else {
         items.getOrNull(pager.currentPage.coerceAtMost((items.size - 1).coerceAtLeast(0)))
+    }
+    var pendingExport by rememberSaveable(setId) { mutableStateOf<String?>(null) }
+    var exportAuthorized by rememberSaveable(setId) { mutableStateOf(false) }
+    fun saveItem(item: PhotoSetItem) {
+        vm.save(item) { result ->
+            toast.show(when (result) {
+                is LumaResult.Ok -> resources.getString(R.string.set_saved)
+                is LumaResult.Err -> resources.getString(R.string.set_save_failed, result.error.localizedText(ctx))
+            })
+        }
+    }
+    val requestWrite = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        exportAuthorized = granted
+        if (!granted) {
+            pendingExport = null
+            toast.show(resources.getString(R.string.set_export_permission_needed))
+        }
+    }
+    LaunchedEffect(exportAuthorized, loaded, pendingExport) {
+        if (exportAuthorized && loaded != null) {
+            val item = items.firstOrNull { it.key == pendingExport }
+            exportAuthorized = false
+            pendingExport = null
+            item?.let(::saveItem)
+        }
     }
     var tiles by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
     var viewing by remember { mutableStateOf<File?>(null) }
@@ -206,14 +240,13 @@ fun PhotoSetScreen(
                     ShareMenu(
                         onSave = {
                             current?.let { item ->
-                                vm.save(item) { r ->
-                                    toast.show(
-                                        when (r) {
-                                            is LumaResult.Ok -> ctx.getString(R.string.set_saved)
-                                            is LumaResult.Err -> ctx.getString(R.string.set_save_failed, r.error.localizedText(ctx))
-                                        },
-                                    )
-                                }
+                                if (Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(
+                                        ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    pendingExport = item.key
+                                    requestWrite.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                } else saveItem(item)
                             }
                         },
                         onShare = { current?.let(vm::shareIntent)?.let(ctx::startActivity) },
@@ -300,7 +333,7 @@ fun PhotoSetScreen(
                         jumpToFirst = true
                         vm.recreate(item, cam) { r ->
                             when (r) {
-                                is LumaResult.Ok -> toast.show(ctx.getString(R.string.set_recreating, cam.localizedName(ctx)))
+                                is LumaResult.Ok -> toast.show(resources.getString(R.string.set_recreating, cam.localizedName(ctx)))
                                 is LumaResult.Err -> {
                                     jumpToFirst = false
                                     toast.show(r.error.localizedText(ctx))

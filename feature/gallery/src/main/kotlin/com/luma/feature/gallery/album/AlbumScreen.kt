@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.Text
@@ -34,6 +38,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +62,7 @@ import com.luma.core.ui.localizedName
 import com.luma.core.ui.localizedText
 import com.luma.feature.gallery.R
 import com.luma.feature.gallery.home.AlbumNameDialog
+import com.luma.feature.gallery.home.PhotoSetCardHeight
 import com.luma.feature.gallery.home.PhotoSetCard
 import com.luma.core.ui.R as UiR
 
@@ -68,9 +74,19 @@ import com.luma.core.ui.R as UiR
 fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: (Long) -> Unit) {
     val vm: AlbumViewModel = viewModel(key = "album-${ref.routeArg()}", factory = AlbumViewModel.Factory(graph, ref))
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val palette = LocalLumaPalette.current
-    val sets by vm.sets.collectAsState()
+    val membership by vm.membership.collectAsState()
+    val cards by vm.cards.collectAsState()
+    val list = remember(membership) { membership?.map { it.first } }
+    val grid = rememberLazyGridState()
+    LaunchedEffect(grid) {
+        snapshotFlow {
+            val visible = grid.layoutInfo.visibleItemsInfo
+            (grid.firstVisibleItemIndex - 1) to ((visible.lastOrNull()?.index ?: 1) - 1)
+        }.collect { (first, last) -> vm.showRange(first, last) }
+    }
     val album by vm.album.collectAsState()
     val albumGone by vm.albumGone.collectAsState()
     val userAlbums by vm.userAlbums.collectAsState()
@@ -94,12 +110,11 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
     BackHandler(enabled = selecting) { vm.clearSelection() }
 
     val title = album?.localizedName().orEmpty()
-    val list = sets
-    val anyFiled = list.orEmpty().any { it.set.id in selected && it.albumId != null }
+    val anyFiled = membership.orEmpty().any { (id, albumId) -> albumId != null && id in selected }
     val onMoved: (LumaResult<Unit>) -> Unit = { r ->
         toast.show(
             when (r) {
-                is LumaResult.Ok -> ctx.getString(R.string.album_moved)
+                is LumaResult.Ok -> resources.getString(R.string.album_moved)
                 is LumaResult.Err -> r.error.localizedText(ctx)
             },
         )
@@ -118,6 +133,7 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
     ) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
+            state = grid,
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (selecting) 104.dp else 32.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -167,7 +183,12 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
                 }
             }
             if (list != null) {
-                itemsIndexed(list, key = { _, s -> s.set.id }) { _, s ->
+                itemsIndexed(list, key = { _, id -> id }) { _, id ->
+                    val s = cards[id]
+                    if (s == null) {
+                        Spacer(Modifier.height(PhotoSetCardHeight))
+                        return@itemsIndexed
+                    }
                     PhotoSetCard(
                         summary = s,
                         resolve = graph.store::resolve,
@@ -195,7 +216,7 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
                 ActionPill(stringResource(R.string.album_action_move), palette.ink, hasSelection) { showMove = true }
                 ActionPill(stringResource(R.string.album_action_share), palette.ink, hasSelection) {
                     vm.share { intent ->
-                        if (intent == null) toast.show(ctx.getString(R.string.album_share_empty)) else ctx.startActivity(intent)
+                        if (intent == null) toast.show(resources.getString(R.string.album_share_empty)) else ctx.startActivity(intent)
                     }
                 }
                 ActionPill(stringResource(R.string.album_action_delete), LumaColors.ErrorCoral, hasSelection) { confirmDelete = true }
@@ -244,7 +265,7 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
             onConfirm = {
                 confirmDelete = false
                 vm.deleteSelected { failed ->
-                    if (failed > 0) toast.show(ctx.getString(R.string.sets_deleted_partial, failed))
+                    if (failed > 0) toast.show(resources.getString(R.string.sets_deleted_partial, failed))
                 }
             },
             onDismiss = { confirmDelete = false },

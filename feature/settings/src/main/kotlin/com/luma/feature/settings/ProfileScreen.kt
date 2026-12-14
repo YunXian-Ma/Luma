@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -74,6 +75,7 @@ private val Coral = Color(0xFFE8735F)
 @Composable
 fun ProfileScreen(graph: LumaGraph) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val palette = LocalLumaPalette.current
     val toast = LocalLumaToast.current
     val scope = rememberCoroutineScope()
@@ -116,9 +118,9 @@ fun ProfileScreen(graph: LumaGraph) {
             left <= 0 -> {
                 taps = 0
                 labOpen = true
-                toast.show(context.getString(R.string.profile_lab_open))
+                toast.show(resources.getString(R.string.profile_lab_open))
             }
-            left <= 4 -> toast.show(context.getString(R.string.profile_lab_steps, left))
+            left <= 4 -> toast.show(resources.getString(R.string.profile_lab_steps, left))
         }
     }
 
@@ -135,8 +137,8 @@ fun ProfileScreen(graph: LumaGraph) {
             usage = after
             val freed = (before - after.total).coerceAtLeast(0)
             toast.show(
-                if (freed > 0) context.getString(R.string.profile_storage_cleaned, Formatter.formatShortFileSize(context, freed))
-                else context.getString(R.string.profile_storage_nothing),
+                if (freed > 0) resources.getString(R.string.profile_storage_cleaned, Formatter.formatShortFileSize(context, freed))
+                else resources.getString(R.string.profile_storage_nothing),
             )
         }
     }
@@ -186,7 +188,7 @@ fun ProfileScreen(graph: LumaGraph) {
                     onCheckedChange = { enabled ->
                         scope.launch {
                             if (!graph.updateRemoteAiConsent(enabled)) {
-                                toast.show(context.getString(R.string.profile_ai_save_failed))
+                                toast.show(resources.getString(R.string.profile_ai_save_failed))
                             }
                         }
                     },

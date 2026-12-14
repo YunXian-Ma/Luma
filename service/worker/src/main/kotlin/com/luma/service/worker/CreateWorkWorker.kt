@@ -18,8 +18,11 @@ class CreateWorkWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val processor = WorkerDependencies.processor
         if (id < 0 || processor == null) return Result.failure()
         // 首次/二次失败允许 WorkManager 自动重试，超过两次后标记为最终失败
-        return runCatching { processor.process(id) }
-            .fold(onSuccess = { Result.success() }, onFailure = { if (runAttemptCount < 2) Result.retry() else Result.failure() })
+        return when (processor.process(id, canRetry = runAttemptCount < 2)) {
+            WorkProcessor.Outcome.SUCCESS -> Result.success()
+            WorkProcessor.Outcome.RETRY -> Result.retry()
+            WorkProcessor.Outcome.FAILURE -> Result.failure()
+        }
     }
 
     companion object {

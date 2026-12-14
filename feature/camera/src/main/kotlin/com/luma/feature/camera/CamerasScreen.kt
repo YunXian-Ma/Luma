@@ -39,6 +39,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -74,6 +75,7 @@ import kotlinx.coroutines.launch
 fun CamerasScreen(graph: LumaGraph) {
     val vm: CamerasViewModel = viewModel(factory = CamerasViewModel.Factory(graph))
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val haptics = LocalHapticFeedback.current
     val palette = LocalLumaPalette.current
@@ -379,7 +381,7 @@ fun CamerasScreen(graph: LumaGraph) {
                     },
                     onSuccess = {
                         downloadingCameraId = null
-                        toast.show(ctx.getString(R.string.camera_unlock_done, camera.localizedName(ctx)))
+                        toast.show(resources.getString(R.string.camera_unlock_done, camera.localizedName(ctx)))
                         unlocking = null
                     },
                 )

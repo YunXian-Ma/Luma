@@ -108,4 +108,5 @@
     <string name="editor_portrait_detecting">正在识别人物区域…</string>
     <string name="editor_portrait_no_person">未识别到人物区域</string>
 
+    <string name="set_export_permission_needed">保存到系统相册需要存储权限。</string>
 </resources>

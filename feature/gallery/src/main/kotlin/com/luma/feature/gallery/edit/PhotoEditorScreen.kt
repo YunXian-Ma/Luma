@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,7 @@ fun PhotoEditorScreen(
         factory = PhotoEditorViewModel.Factory(graph, setId, assetId),
     )
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val palette = LocalLumaPalette.current
     val params by vm.params.collectAsState()
@@ -95,11 +97,11 @@ fun PhotoEditorScreen(
                 vm.save { result ->
                     when (result) {
                         is LumaResult.Ok -> {
-                            toast.show(ctx.getString(R.string.editor_saved))
+                            toast.show(resources.getString(R.string.editor_saved))
                             onSaved()
                         }
                         is LumaResult.Err -> {
-                            toast.show(ctx.getString(R.string.editor_save_failed, result.error.localizedText(ctx)))
+                            toast.show(resources.getString(R.string.editor_save_failed, result.error.localizedText(ctx)))
                         }
                     }
                 }

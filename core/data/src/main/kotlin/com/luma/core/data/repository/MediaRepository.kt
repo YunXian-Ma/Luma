@@ -72,7 +72,7 @@ class MediaRepository(
     /** 为图片或视频生成 JPEG 缩略图并保存到缩略图目录。 */
     private fun makeThumbnail(file: File, kind: MediaKind): String? = runCatching {
         val bmp = when (kind) {
-            MediaKind.VIDEO -> VideoFrames.extract(file, listOf(0L), 384).firstOrNull()
+            MediaKind.VIDEO -> VideoFrames.firstFrame(file, 384)
             else -> BitmapLoader.thumbnail(file)
         } ?: return null
         val (rel, out) = store.newFile(StoreDir.THUMBNAILS, "jpg")

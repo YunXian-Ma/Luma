@@ -19,6 +19,26 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(sdk = [35])
 class MediaPipeSubjectSegmenterTest {
     @Test
+    fun largePhotoUsesBoundedInferenceAndKeepsOriginalPixelDetail() {
+        val segmenter = MediaPipeSubjectSegmenter(SelfieInference { input ->
+            assertEquals(1024, input.width)
+            assertEquals(16, input.height)
+            SelfieConfidences(FloatArray(input.width * input.height), FloatArray(input.width * input.height))
+        })
+        val photo = Bitmap.createBitmap(2048, 32, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.RED)
+            setPixel(1001, 15, Color.BLUE)
+        }
+        val matte = segmenter.matte(photo)
+        assertEquals(photo.width, matte.width)
+        assertEquals(photo.height, matte.height)
+        assertEquals(Color.BLUE, matte.getPixel(1001, 15))
+        assertEquals(Color.RED, matte.getPixel(1002, 15))
+        matte.recycle()
+        photo.recycle()
+    }
+
+    @Test
     fun selfieMulticlassUsesNonBackgroundConfidence() {
         val backgroundConfidence = floatArrayOf(1f, 0.25f, 0.8f, 0f)
 

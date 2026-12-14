@@ -2,6 +2,10 @@ package com.luma.core.image.workflow
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.ByteBufferExtractor
@@ -41,8 +45,33 @@ class MediaPipeSubjectSegmenter internal constructor(
     constructor(context: Context, modelAssetPath: String) :
         this(MediaPipeSelfieInference(context.applicationContext, modelAssetPath))
 
-    override fun matte(photo: Bitmap): Bitmap =
-        PortraitCutout.confidenceMaskToMatte(photo, selfieMulticlassPersonConfidence(infer(photo).background))
+    override fun matte(photo: Bitmap): Bitmap {
+        val longest = max(photo.width, photo.height)
+        val input = if (longest <= MAX_MATTE_SIDE) photo else {
+            val scale = MAX_MATTE_SIDE.toFloat() / longest
+            Bitmap.createScaledBitmap(photo, (photo.width * scale).roundToInt().coerceAtLeast(1),
+                (photo.height * scale).roundToInt().coerceAtLeast(1), true)
+        }
+        try {
+            val matte = PortraitCutout.confidenceMaskToMatte(input, selfieMulticlassPersonConfidence(infer(input).background))
+            if (input === photo) return matte
+            // Keep original RGB detail for callers that use the matte itself as a cutout.
+            return try {
+                Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888).also { output ->
+                    val canvas = Canvas(output)
+                    canvas.drawBitmap(photo, null, Rect(0, 0, output.width, output.height), null)
+                    val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+                    }
+                    canvas.drawBitmap(matte, null, Rect(0, 0, output.width, output.height), paint)
+                }
+            } finally {
+                matte.recycle()
+            }
+        } finally {
+            if (input !== photo) input.recycle()
+        }
+    }
 
     override fun faceBounds(photo: Bitmap): Rect? = faceCropBounds(infer(photo).faceSkin, photo.width, photo.height)
 
@@ -56,6 +85,7 @@ class MediaPipeSubjectSegmenter internal constructor(
     }
 
     companion object {
+        private const val MAX_MATTE_SIDE = 1024
         const val MODEL_ASSET_PATH = "selfie_multiclass_256x256.tflite"
     }
 }

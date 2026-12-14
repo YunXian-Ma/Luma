@@ -36,7 +36,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -74,7 +74,7 @@ internal fun ModelLab(
     onSave: suspend (ModelEndpointSettings) -> Boolean,
     onClose: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val palette = LocalLumaPalette.current
     val scope = rememberCoroutineScope()
@@ -93,10 +93,10 @@ internal fun ModelLab(
         }
         scope.launch {
             if (onSave(next)) {
-                toast.show(context.getString(R.string.profile_model_saved))
+                toast.show(resources.getString(R.string.profile_model_saved))
                 onClose()
             } else {
-                toast.show(context.getString(R.string.profile_model_save_failed))
+                toast.show(resources.getString(R.string.profile_model_save_failed))
             }
         }
     }

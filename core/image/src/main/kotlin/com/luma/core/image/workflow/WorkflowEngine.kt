@@ -39,6 +39,7 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
         val nodesById = workflow.nodes.associateBy { it.id }
         var firstSubjectBounds: RectF? = null
 
+        val remainingUses = workflow.nodes.flatMap { it.inputs }.groupingBy { it }.eachCount().toMutableMap()
         for (node in workflow.nodes) {
             layers[node.id] = when (node) {
                 is SubjectNode -> {
@@ -61,6 +62,11 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
 
                 is GradeNode -> EffectRenderer.apply(layers.getValue(node.inputs[0]), node.effect)
             }
+            for (input in node.inputs) {
+                val count = remainingUses.getValue(input) - 1
+                remainingUses[input] = count
+                if (count == 0 && input != workflow.output) layers.remove(input)
+            }
         }
 
         val outputLayer = layers.getValue(workflow.output)
@@ -75,13 +81,17 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
     private fun maskedCopy(photo: Bitmap, mask: Bitmap): Bitmap {
         val w = photo.width
         val h = photo.height
-        val photoPixels = IntArray(w * h)
-        photo.getPixels(photoPixels, 0, w, 0, 0, w, h)
-        val maskPixels = IntArray(w * h)
-        mask.getPixels(maskPixels, 0, w, 0, 0, w, h)
-        val out = IntArray(w * h) { i -> (maskPixels[i] and 0xFF.shl(24)) or (photoPixels[i] and 0x00FFFFFF) }
+        val photoRow = IntArray(w)
+        val maskRow = IntArray(w)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        bitmap.setPixels(out, 0, w, 0, 0, w, h)
+        for (y in 0 until h) {
+            photo.getPixels(photoRow, 0, w, 0, y, w, 1)
+            mask.getPixels(maskRow, 0, w, 0, y, w, 1)
+            for (x in photoRow.indices) {
+                photoRow[x] = (maskRow[x] and 0xFF000000.toInt()) or (photoRow[x] and 0x00FFFFFF)
+            }
+            bitmap.setPixels(photoRow, 0, w, 0, y, w, 1)
+        }
         return bitmap
     }
 
@@ -89,15 +99,15 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
     private fun boundingBox(bitmap: Bitmap, threshold: Int): RectF {
         val w = bitmap.width
         val h = bitmap.height
-        val pixels = IntArray(w * h)
-        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val pixels = IntArray(w)
         var minX = w
         var minY = h
         var maxX = -1
         var maxY = -1
         for (y in 0 until h) {
+            bitmap.getPixels(pixels, 0, w, 0, y, w, 1)
             for (x in 0 until w) {
-                val alpha = (pixels[y * w + x] ushr 24) and 0xFF
+                val alpha = (pixels[x] ushr 24) and 0xFF
                 if (alpha > threshold) {
                     if (x < minX) minX = x
                     if (x > maxX) maxX = x
@@ -121,10 +131,11 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
             val scale = max(w.toFloat() / loaded.width, h.toFloat() / loaded.height)
             val scaledW = ceil(loaded.width * scale).toInt().coerceAtLeast(w)
             val scaledH = ceil(loaded.height * scale).toInt().coerceAtLeast(h)
-            val scaled = Bitmap.createScaledBitmap(loaded, scaledW, scaledH, true)
-            val left = ((scaledW - w) / 2f).roundToInt().coerceIn(0, scaledW - w)
-            val top = ((scaledH - h) / 2f).roundToInt().coerceIn(0, scaledH - h)
-            Bitmap.createBitmap(scaled, left, top, w, h)
+            val left = -((scaledW - w) / 2f).roundToInt().toFloat()
+            val top = -((scaledH - h) / 2f).roundToInt().toFloat()
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                Canvas(it).drawBitmap(loaded, null, RectF(left, top, left + scaledW, top + scaledH), Paint(Paint.FILTER_BITMAP_FLAG))
+            }
         }
 
         AssetFit.CONTAIN -> {

@@ -183,8 +183,7 @@ class WorkRepository(
 
     /** 重置失败任务状态为处理中并重新入队执行。 */
     suspend fun retry(workId: Long) {
-        dao.markProcessing(workId, retry = true)
-        scheduler.enqueue(workId)
+        if (dao.retryFailed(workId)) scheduler.enqueue(workId, replaceFinishedAttempt = true)
     }
 
     /** 在应用启动时恢复因进程被杀而滞留在“处理中”状态的任务，重新提交到后台队列。 */

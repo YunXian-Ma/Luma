@@ -1,6 +1,7 @@
 package com.luma.core.media
 
 import android.graphics.Bitmap
+import android.os.Build
 import android.media.MediaMetadataRetriever
 import java.io.File
 
@@ -25,28 +26,57 @@ object VideoFrames {
         }
     }
 
-    /**
-     * 按时间戳列表（毫秒）抽取最接近的帧。若解码器拒绝精确 seek，则退回至最近关键帧；
-     * 若关键帧也获取失败，则复制上一帧补位，保证输出帧数与时间戳一一对应且播放节奏均匀。
-     */
-    fun extract(file: File, timesMs: List<Long>, maxSide: Int = 1080): List<Bitmap> {
-        val r = MediaMetadataRetriever()
+    fun firstFrame(file: File, maxSide: Int): Bitmap? {
+        val retriever = MediaMetadataRetriever()
         try {
-            r.setDataSource(file.absolutePath)
-            val frames = ArrayList<Bitmap>(timesMs.size)
-            for (t in timesMs) {
-                val raw = r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST)
-                    ?: r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                if (raw == null) {
-                    frames.lastOrNull()?.let { frames += it.copy(it.config ?: Bitmap.Config.ARGB_8888, false) }
-                    continue
-                }
-                val scale = maxSide.toFloat() / maxOf(raw.width, raw.height)
-                frames += if (scale >= 1f) raw else Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt(), (raw.height * scale).toInt(), true)
-            }
-            return frames
+            retriever.setDataSource(file.absolutePath)
+            return retriever.frame(0, retriever.decodeSize(maxSide))
         } finally {
-            r.release()
+            retriever.release()
+        }
+    }
+
+    /** The callback borrows the frame until it returns. Missing frames repeat the last decoded frame. */
+    suspend fun forEachFrame(file: File, timesMs: List<Long>, maxSide: Int, consume: suspend (Bitmap) -> Unit) {
+        val retriever = MediaMetadataRetriever()
+        var last: Bitmap? = null
+        try {
+            retriever.setDataSource(file.absolutePath)
+            val side = retriever.decodeSize(maxSide)
+            for (time in timesMs) {
+                val next = retriever.frame(time, side)
+                if (next != null) {
+                    last?.recycle()
+                    last = next
+                }
+                last?.let { consume(it) }
+            }
+        } finally {
+            last?.recycle()
+            retriever.release()
+        }
+    }
+
+    private fun MediaMetadataRetriever.decodeSize(maxSide: Int): Int {
+        val width = extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+        val height = extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+        return minOf(maxOf(width, height).takeIf { it > 0 } ?: maxSide, maxSide).coerceAtLeast(1)
+    }
+
+    private fun MediaMetadataRetriever.frame(timeMs: Long, side: Int): Bitmap? {
+        val us = timeMs * 1000
+        if (Build.VERSION.SDK_INT >= 27) {
+            return getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, side, side)
+                ?: getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, side, side)
+        }
+        val raw = getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST)
+            ?: getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return null
+        val scale = side.toFloat() / maxOf(raw.width, raw.height)
+        if (scale >= 1f) return raw
+        return try {
+            Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt().coerceAtLeast(1), (raw.height * scale).toInt().coerceAtLeast(1), true)
+        } finally {
+            raw.recycle()
         }
     }
 

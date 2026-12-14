@@ -20,7 +20,9 @@ class PhotoSetRepository(
     private val store: LumaFileStore,
 ) {
     /** 持续观察指定相簿下的照片集摘要列表。 */
-    fun observeSummaries(ref: AlbumRef): Flow<List<PhotoSetSummary>> = sets.observeSummaries(ref)
+    fun observeSummaries(ids: List<Long>): Flow<Map<Long, PhotoSetSummary>> = sets.observeSummaries(ids)
+
+    fun observeMembership(ref: AlbumRef) = sets.observeMembership(ref)
 
     /** 持续观察指定照片集内的全部条目（原图与衍生作品）。 */
     fun observeItems(setId: Long): Flow<List<PhotoSetItem>> = sets.observeItems(setId)

@@ -8,25 +8,42 @@ import com.luma.core.common.LumaResult
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.model.album.AlbumRef
 import com.luma.core.model.album.AlbumSummary
-import com.luma.core.model.photoset.PhotoSetSummary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
+private const val PAGE_SIZE = 32
+
 /**
  * 相册详情页（AlbumScreen）的 ViewModel，管理照片集列表、多选状态以及移动、分享、删除、重命名相册等操作。
  */
 class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewModel() {
     /** 当前相册下的照片集摘要列表；首次加载完成前为 null。 */
-    val sets: StateFlow<List<PhotoSetSummary>?> =
-        graph.photoSets.observeSummaries(ref).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val membership = graph.photoSets.observeMembership(ref)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    private val visiblePages = MutableStateFlow(0..0)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val cards = combine(membership, visiblePages) { members, pages ->
+        val keys = members.orEmpty().map { it.first }
+        val start = ((pages.first - 1).coerceAtLeast(0) * PAGE_SIZE).coerceAtMost(keys.size)
+        val end = ((pages.last + 2) * PAGE_SIZE).coerceAtMost(keys.size)
+        keys.subList(start, end)
+    }.distinctUntilChanged().flatMapLatest(graph.photoSets::observeSummaries)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    fun showRange(first: Int, last: Int) {
+        visiblePages.value = first.coerceAtLeast(0) / PAGE_SIZE..last.coerceAtLeast(first).coerceAtLeast(0) / PAGE_SIZE
+    }
 
     private val summaries: StateFlow<List<AlbumSummary>?> =
         graph.albums.observeSummaries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -51,7 +68,7 @@ class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewMode
 
     /** 仍属于当前相册的已选照片集 ID 集合（通过与实时列表求交集，自动剔除已被其他操作移出的项）。 */
     val selectedIds: StateFlow<Set<Long>> =
-        combine(sets, picked) { list, p -> p intersect list.orEmpty().map { it.set.id }.toSet() }
+        combine(membership, picked) { members, ids -> ids intersect members.orEmpty().map { it.first }.toSet() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     /** 长按某张卡片后进入多选模式并默认选中该项。 */
@@ -65,7 +82,7 @@ class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewMode
 
     /** 全选当前相册中的所有照片集。 */
     fun selectAll() {
-        picked.value = sets.value.orEmpty().map { it.set.id }.toSet()
+        picked.value = membership.value.orEmpty().map { it.first }.toSet()
     }
 
     /** 退出多选模式并清空已选集合。 */

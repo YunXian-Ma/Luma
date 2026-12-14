@@ -40,6 +40,7 @@ import java.io.File
 private val TileShape = RoundedCornerShape(18.dp)
 private val Step = 11.dp
 private val TileHeight = 150.dp
+internal val PhotoSetCardHeight = TileHeight + Step * 2 + 24.dp
 
 /**
  * 照片集卡片：将最多 3 张照片以堆叠形式呈现，最新的一张位于最前（左下角），较早的照片向右上角依次露边。
@@ -59,7 +60,7 @@ internal fun PhotoSetCard(
     // 若照片集仅包含失败的创作任务，则没有可预览的图片；展示一张空白卡片以便用户打开查看或删除
     val tiles: List<MediaAsset?> = summary.previews.ifEmpty { listOf(null) }
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(TileHeight + Step * 2 + 24.dp)
+        Modifier.fillMaxWidth().height(PhotoSetCardHeight)
             .graphicsLayer { alpha = if (selecting && !selected) 0.7f else 1f }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {

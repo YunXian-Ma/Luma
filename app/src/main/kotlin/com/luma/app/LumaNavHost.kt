@@ -10,7 +10,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -39,7 +39,7 @@ fun LumaNavHost(app: LumaApplication, onChrome: (lightStatusBar: Boolean, lightN
         }
     }
 
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val scope = rememberCoroutineScope()
 
@@ -57,7 +57,7 @@ fun LumaNavHost(app: LumaApplication, onChrome: (lightStatusBar: Boolean, lightN
                     preferences = preferences,
                     onUpdatePreferences = { update ->
                         scope.launch {
-                            if (!app.preferences.updateCapture(update)) toast.show(context.getString(R.string.preferences_save_failed))
+                            if (!app.preferences.updateCapture(update)) toast.show(resources.getString(R.string.preferences_save_failed))
                         }
                     },
                 )

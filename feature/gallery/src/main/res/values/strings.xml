@@ -111,4 +111,5 @@
     <string name="editor_portrait_detecting">Detecting person…</string>
     <string name="editor_portrait_no_person">No person detected in this photo</string>
 
+    <string name="set_export_permission_needed">Storage permission is needed to save to your gallery.</string>
 </resources>

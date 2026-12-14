@@ -32,7 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -132,7 +132,7 @@ private fun StatDivider() {
 internal fun BadgeWall(badges: List<ProfileBadge>) {
     val palette = LocalLumaPalette.current
     val toast = LocalLumaToast.current
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val cardShape = RoundedCornerShape(22.dp)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 18.dp),
@@ -146,8 +146,8 @@ internal fun BadgeWall(badges: List<ProfileBadge>) {
                     .clip(cardShape)
                     .background(palette.card)
                     .clickable {
-                        val hint = context.getString(badge.hint)
-                        toast.show(if (badge.earned) hint else "${context.getString(R.string.badge_locked)} · $hint")
+                        val hint = resources.getString(badge.hint)
+                        toast.show(if (badge.earned) hint else "${resources.getString(R.string.badge_locked)} · $hint")
                     }
                     .padding(vertical = 14.dp, horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

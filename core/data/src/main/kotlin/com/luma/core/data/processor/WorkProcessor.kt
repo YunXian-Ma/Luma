@@ -1,6 +1,9 @@
 package com.luma.core.data.processor
 
 import android.graphics.Bitmap
+import com.luma.core.creation.provider.RetryableImageRequest
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import com.luma.core.common.LumaError
 import com.luma.core.common.ensure
 import com.luma.core.common.fail
@@ -30,6 +33,7 @@ import com.luma.core.model.work.WorkStatus
 import com.luma.core.model.work.WorkWithAssets
 import com.luma.core.storage.LumaFileStore
 import com.luma.core.storage.StoreDir
+import com.luma.core.workflow.CameraWorkflow
 import com.luma.core.workflow.CameraWorkflowMode
 import com.luma.core.workflow.parseWorkflow
 import kotlin.coroutines.cancellation.CancellationException
@@ -64,10 +68,15 @@ class WorkProcessor(
         val created = mutableListOf<MediaAsset>()
     }
 
-    /** 执行指定 ID 的任务，当任务进入终态（已完成或失败）时返回 true。 */
-    suspend fun process(workId: Long): Boolean = withContext(Dispatchers.Default) {
-        val w = dao.get(workId) ?: return@withContext true
-        if (w.work.status == WorkStatus.COMPLETED) return@withContext true
+    enum class Outcome { SUCCESS, RETRY, FAILURE }
+
+    private val stickerPermit = Semaphore(1)
+
+    /** 执行一次尝试并返回调度器所需的结果。 */
+    suspend fun process(workId: Long, canRetry: Boolean): Outcome = withContext(Dispatchers.Default) {
+        val w = dao.get(workId) ?: return@withContext Outcome.SUCCESS
+        if (w.work.status == WorkStatus.COMPLETED) return@withContext Outcome.SUCCESS
+        if (w.work.status == WorkStatus.FAILED) return@withContext Outcome.FAILURE
         val a = Attempt(w)
         try {
             val outputs = when (w.work.kind) {
@@ -85,11 +94,13 @@ class WorkProcessor(
         } catch (e: CancellationException) {
             withContext(NonCancellable) { media.discard(a.created) }
             throw e
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             media.discard(a.created)
+            if (e is RetryableImageRequest && canRetry) return@withContext Outcome.RETRY
             dao.markFailed(workId, e.lumaError.name)
+            return@withContext Outcome.FAILURE
         }
-        true
+        Outcome.SUCCESS
     }
 
     /** 将生成的文件注册到媒体库并记录到当前执行上下文中。 */
@@ -99,7 +110,7 @@ class WorkProcessor(
 
     /** 从媒体资源获取静态帧：图片直接解码加载，视频则提取第 0ms 首帧。 */
     private fun still(asset: MediaAsset, maxSide: Int): Bitmap = if (asset.kind == MediaKind.VIDEO) {
-        VideoFrames.extract(media.file(asset), listOf(0L), maxSide).firstOrNull() ?: fail(LumaError.NO_FRAMES)
+        VideoFrames.firstFrame(media.file(asset), maxSide) ?: fail(LumaError.NO_FRAMES)
     } else {
         BitmapLoader.load(media.file(asset), maxSide)
     }
@@ -109,23 +120,32 @@ class WorkProcessor(
         val p = LumaJson.decodeFromString(GifParams.serializer(), a.w.work.parametersJson)
         val inputs = a.w.inputs
         ensure(inputs.isNotEmpty(), LumaError.NO_SOURCE)
-        val frames = mutableListOf<Bitmap>()
         val fps = p.fps.coerceIn(1, 20)
         val delay = (1000f / fps / p.speed.coerceIn(0.25f, 4f)).toInt()
         val first = inputs.first()
-        if (first.kind == MediaKind.VIDEO) {
-            val info = VideoFrames.info(media.file(first))
-            val end = if (p.endMs > 0) minOf(p.endMs, info.durationMs) else info.durationMs
-            val times = VideoFrames.intervalTimes(p.startMs, end, 1000L / fps, maxCount = 60)
-            frames += VideoFrames.extract(media.file(first), times, p.maxSide)
-        } else {
-            inputs.take(40).forEach { frames += BitmapLoader.load(media.file(it), p.maxSide) }
-        }
-        ensure(frames.isNotEmpty(), LumaError.NO_FRAMES)
         val (rel, file) = store.newFile(StoreDir.OUTPUTS, "gif", "gif_")
-        val enc = GifEncoder(file, frames[0].width, frames[0].height, p.loop)
-        frames.forEach { enc.addFrame(it, delay) }
-        enc.finish()
+        var encoder: GifEncoder? = null
+        fun append(frame: Bitmap) {
+            val active = encoder ?: GifEncoder(file, frame.width, frame.height, p.loop).also { encoder = it }
+            active.addFrame(frame, delay)
+        }
+        try {
+            if (first.kind == MediaKind.VIDEO) {
+                val video = media.file(first)
+                val duration = VideoFrames.info(video).durationMs
+                val end = if (p.endMs > 0) minOf(p.endMs, duration) else duration
+                val times = VideoFrames.intervalTimes(p.startMs, end, 1000L / fps, maxCount = 60)
+                VideoFrames.forEachFrame(video, times, p.maxSide) { append(it) }
+            } else {
+                inputs.take(40).forEach {
+                    val frame = BitmapLoader.load(media.file(it), p.maxSide)
+                    try { append(frame) } finally { frame.recycle() }
+                }
+            }
+            encoder?.finish() ?: fail(LumaError.NO_FRAMES)
+        } finally {
+            encoder?.close()
+        }
         return output(a, rel, MediaKind.GIF, "image/gif")
     }
 
@@ -153,9 +173,10 @@ class WorkProcessor(
             }
             else -> VideoFrames.intervalTimes(p.startMs, end, p.intervalMs)
         }
-        val bitmaps = VideoFrames.extract(video, times)
-        ensure(bitmaps.isNotEmpty(), LumaError.NO_FRAMES)
-        return bitmaps.map { saveJpeg(a, it, "frame_") }
+        val outputs = mutableListOf<MediaAsset>()
+        VideoFrames.forEachFrame(video, times, 1080) { frame -> outputs += saveJpeg(a, frame, "frame_") }
+        ensure(outputs.isNotEmpty(), LumaError.NO_FRAMES)
+        return outputs
     }
 
     /** 执行独立的人像主体抠图并保存为带透明通道的 PNG。 */
@@ -173,6 +194,12 @@ class WorkProcessor(
         val workflow = parseWorkflow(a.w.work.cameraConfigSnapshotJson) ?: fail(LumaError.WORKFLOW_INVALID)
         val p = LumaJson.decodeFromString(CutoutParams.serializer(), a.w.work.parametersJson)
         val source = a.w.inputs.firstOrNull { it.id == p.sourceAssetId } ?: a.w.inputs.firstOrNull() ?: fail(LumaError.NO_SOURCE)
+        return if (workflow.mode == CameraWorkflowMode.LOCAL_STICKER) {
+            stickerPermit.withPermit { renderWorkflow(a, source, workflow) }
+        } else renderWorkflow(a, source, workflow)
+    }
+
+    private suspend fun renderWorkflow(a: Attempt, source: MediaAsset, workflow: CameraWorkflow): List<MediaAsset> {
         workflowCaptureRenderer.requireAvailable(workflow)
         val captured = still(source, workflowSourceMaxSide(workflow.mode, source.widthPx, source.heightPx))
         var rendered: Bitmap? = null

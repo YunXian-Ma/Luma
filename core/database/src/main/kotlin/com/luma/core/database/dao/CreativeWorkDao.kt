@@ -66,12 +66,13 @@ class CreativeWorkDao(private val db: LumaDatabase) {
         true
     }
 
-    /** 将任务状态置为处理中（status = 1），并在 [retry] 为 true 时递增尝试次数。 */
-    suspend fun markProcessing(workId: Long, retry: Boolean) = db.write { c ->
+    /** Only the first retry of a failed attempt may start a replacement worker. */
+    suspend fun retryFailed(workId: Long): Boolean = db.write { c ->
         c.run(
-            "UPDATE creative_work SET status = 1, error_message = NULL, attempt_count = attempt_count + ? WHERE creative_work_id = ?",
-            listOf(if (retry) 1 else 0, workId),
+            "UPDATE creative_work SET status = 1, error_message = NULL, attempt_count = attempt_count + 1 WHERE creative_work_id = ? AND status = 3",
+            listOf(workId),
         )
+        c.scalarLong("SELECT changes()") == 1L
     }
 
     /** 将任务状态标记为失败（status = 3）并持久化错误码或错误信息。 */

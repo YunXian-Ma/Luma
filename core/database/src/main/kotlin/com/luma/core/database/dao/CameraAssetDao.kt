@@ -33,7 +33,7 @@ class CameraAssetDao(private val db: LumaDatabase) {
      * `camera_config_snapshot_json` 按 `assetId` 引用的行。
      * 返回被删除行的 `storage_path` 列表，供调用方继续清理磁盘文件。
      */
-    suspend fun deleteUnused(cutoffMs: Long): List<String> = db.write { c ->
+    suspend fun deleteUnused(cutoffMs: Long): List<String> = db.write(cameraData = true) { c ->
         // 使用 json_tree 检索状态为 1(PROCESSING) 或 3(FAILED) 的任务快照中是否仍引用该 assetId
         c.query(
             """DELETE FROM camera_asset

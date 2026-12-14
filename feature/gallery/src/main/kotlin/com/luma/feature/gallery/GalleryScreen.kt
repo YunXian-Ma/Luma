@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -59,6 +60,7 @@ private sealed interface AlbumNameRequest {
 fun GalleryScreen(graph: LumaGraph, onOpenAlbum: (AlbumRef) -> Unit) {
     val vm: GalleryViewModel = viewModel(factory = GalleryViewModel.Factory(graph))
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val palette = LocalLumaPalette.current
     val albums by vm.albums.collectAsState()
@@ -70,8 +72,8 @@ fun GalleryScreen(graph: LumaGraph, onOpenAlbum: (AlbumRef) -> Unit) {
             vm.import(uri) { r ->
                 toast.show(
                     when (r) {
-                        is LumaResult.Ok -> ctx.getString(R.string.gallery_import_done)
-                        is LumaResult.Err -> ctx.getString(R.string.gallery_import_failed, r.error.localizedText(ctx))
+                        is LumaResult.Ok -> resources.getString(R.string.gallery_import_done)
+                        is LumaResult.Err -> resources.getString(R.string.gallery_import_failed, r.error.localizedText(ctx))
                     },
                 )
             }

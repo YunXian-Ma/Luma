@@ -20,6 +20,8 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
+import java.net.ConnectException
+import java.net.UnknownHostException
 import java.io.Closeable
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -73,11 +75,18 @@ class InlineReferenceImageClient(
                 }
             }
             // 发送 POST 请求并附带 Bearer Token 鉴权头
-            val response = client.post(settings.baseUrl.trimEnd('/') + "/images/generations") {
-                header(HttpHeaders.Authorization, "Bearer ${settings.apiKey}")
-                contentType(ContentType.Application.Json)
-                setBody(json.encodeToString(body))
+            val response = try {
+                client.post(settings.baseUrl.trimEnd('/') + "/images/generations") {
+                    header(HttpHeaders.Authorization, "Bearer ${settings.apiKey}")
+                    contentType(ContentType.Application.Json)
+                    setBody(json.encodeToString(body))
+                }
+            } catch (failure: UnknownHostException) {
+                throw RetryableImageRequest(failure)
+            } catch (failure: ConnectException) {
+                throw RetryableImageRequest(failure)
             }
+            if (response.status.value == 429) throw RetryableImageRequest()
             if (response.status.value !in 200..299) {
                 val errorSnippet = runCatching { response.bodyAsText().take(300) }.getOrDefault("")
                 Log.w("LumaImageClient", "Image API HTTP ${response.status.value}: $errorSnippet")
@@ -134,3 +143,6 @@ private data class ImageResponseData(
     @SerialName("b64_json") val b64Json: String? = null,
     val url: String? = null,
 )
+
+/** Only failures known to precede acceptance of the generation request. */
+class RetryableImageRequest(cause: Throwable? = null) : LumaException(LumaError.AI_SERVICE_FAILED, cause)
