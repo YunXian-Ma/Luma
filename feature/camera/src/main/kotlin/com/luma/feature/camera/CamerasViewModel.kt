@@ -8,6 +8,7 @@ import com.luma.core.common.LumaResult
 import com.luma.core.data.di.LumaGraph
 import com.luma.core.model.camera.CameraCategory
 import com.luma.core.model.camera.CameraProfile
+import com.luma.core.ui.ads.RewardGate
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
  * 相机包管理页的 ViewModel：提供全量相机与分类流，并封装装卸、排序及相机包解锁操作。
  */
 class CamerasViewModel(private val graph: LumaGraph) : ViewModel() {
+    internal val unlockGate = RewardGate<CameraProfile>(viewModelScope)
     val cameras: StateFlow<List<CameraProfile>> =
         graph.cameras.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val categories: StateFlow<List<CameraCategory>> =

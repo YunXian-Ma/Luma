@@ -78,18 +78,13 @@ internal fun LensCard(
 ) {
     val palette = LocalLumaPalette.current
     val saturation by animateFloatAsState(if (camera.isUnlocked) 1f else 0f, tween(900), label = "lensSat")
-    val lift by animateFloatAsState(
-        if (dragging) 1f else 0f,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "lensLift",
-    )
     val workflow = remember(camera.configJson) { parseWorkflow(camera.configJson) }
     val mounted = dialPosition != null
 
     Column(
         modifier
             .fillMaxWidth()
-            .shadow(4.dp + 14.dp * lift, CardShape, clip = false, ambientColor = palette.spot, spotColor = palette.ink.copy(alpha = 0.16f))
+            .then(if (dragging) Modifier.shadow(12.dp, CardShape) else Modifier)
             .clip(CardShape)
             .background(palette.card)
             .then(

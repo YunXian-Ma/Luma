@@ -1,6 +1,6 @@
 package com.luma.feature.gallery.set
 
-import android.content.Intent
+import com.luma.feature.gallery.Export
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -11,6 +11,7 @@ import com.luma.core.model.media.MediaAsset
 import com.luma.core.model.media.MediaKind
 import com.luma.core.model.photoset.PhotoSetItem
 import com.luma.core.model.photoset.PhotoSetItems
+import com.luma.core.ui.ads.RewardGate
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ private const val UNDO_MS = 5_000L
  * 负责管理照片集内的条目列表、延迟撤销删除（Undo-Delete）、已读标记、二创重拍、失败重试及保存分享。
  */
 class PhotoSetViewModel(private val graph: LumaGraph, setId: Long) : ViewModel() {
+    internal val exportGate = RewardGate<Export>(viewModelScope)
     /** 处于撤销窗口内、暂未提交到数据库的待删除条目。 */
     private val pendingDelete = MutableStateFlow<PhotoSetItem?>(null)
 
@@ -106,13 +108,13 @@ class PhotoSetViewModel(private val graph: LumaGraph, setId: Long) : ViewModel()
     }
 
     /** 将当前条目关联的可导出媒体保存到系统相册。 */
-    fun save(item: PhotoSetItem, onResult: (LumaResult<Int>) -> Unit) {
-        viewModelScope.launch { onResult(graph.works.saveAllToGallery(PhotoSetItems.exportAssets(item))) }
+    fun save(assets: List<MediaAsset>, onResult: (LumaResult<Int>) -> Unit) {
+        viewModelScope.launch { onResult(graph.works.saveAllToGallery(assets)) }
     }
 
     /** 构建当前条目的系统分享 Intent；无可导出资源时返回 null。 */
-    fun shareIntent(item: PhotoSetItem): Intent? = runCatching {
-        PhotoSetItems.exportAssets(item).takeIf { it.isNotEmpty() }?.let { graph.works.shareIntent(it) }
+    internal fun shareRequest(item: PhotoSetItem): Export.Share? = runCatching {
+        PhotoSetItems.exportAssets(item).takeIf { it.isNotEmpty() }?.let { Export.Share(it, graph.works.shareIntent(it)) }
     }.getOrNull()
 
     /** 获取 [asset] 用于静态预览的本地文件：视频优先返回封面帧，图片返回原文件。 */

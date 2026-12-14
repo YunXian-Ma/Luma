@@ -79,6 +79,11 @@
     <string name="profile_privacy_body">· Every photo and creation stays in this phone\'s private app storage. No account, no automatic uploads.
 · Sticker cameras, cutouts, grids and GIFs are made entirely on this phone.
 · Only when you turn on "Allow AI camera uploads" do AI cameras send your face crop and the template to the image service you configured, and only to make that one picture.
-· You can turn consent off or delete any photo at any time.</string>
+· When you choose to watch an ad, Google Mobile Ads connects to Google and may process your IP address, device information and ad interactions. Luma does not send your photos to the ad service.
+· You can turn AI consent off or delete any photo at any time.</string>
     <string name="profile_privacy_ok">Got it</string>
+    <string name="about_version">Version</string>
+    <string name="about_build">Build</string>
+    <string name="about_category">Camera and photo editor</string>
+    <string name="about_originals">Luma keeps your originals and saves each edit as a separate creation.</string>
 </resources>

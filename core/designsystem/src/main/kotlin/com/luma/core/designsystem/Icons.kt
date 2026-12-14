@@ -29,7 +29,7 @@ import kotlin.math.sin
 /** Luma 设计系统内置的矢量图标枚举。 */
 enum class LumaIcon {
     Gallery, Photo, More, Flip, Flash, FlashOff, Plus, Minus, Close, Back, Share, Save, Grid, Add, Play, Retry, Check,
-    Camera, Moments, Person, Settings, Edit,
+    Camera, Moments, Person, Settings, Edit, Language, Storage, Privacy, Info,
 }
 
 /**
@@ -45,6 +45,34 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
         fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
             drawLine(tint, Offset(w * x1, h * y1), Offset(w * x2, h * y2), strokeWidth = sw, cap = StrokeCap.Round)
         when (icon) {
+            LumaIcon.Info -> {
+                drawCircle(tint, w * 0.4f, style = stroke)
+                drawCircle(tint, w * 0.05f, Offset(w * 0.5f, h * 0.33f))
+                line(0.5f, 0.50f, 0.5f, 0.68f)
+            }
+            LumaIcon.Language -> {
+                drawCircle(tint, w * 0.4f, style = stroke)
+                drawOval(tint, Offset(w * 0.32f, h * 0.10f), Size(w * 0.36f, h * 0.80f), style = stroke)
+                line(0.14f, 0.50f, 0.86f, 0.50f)
+            }
+            LumaIcon.Storage -> {
+                drawRoundRect(tint, Offset(w * 0.1f, h * 0.23f), Size(w * 0.8f, h * 0.54f),
+                    androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = stroke)
+                line(0.12f, 0.52f, 0.88f, 0.52f)
+                line(0.70f, 0.65f, 0.75f, 0.65f)
+            }
+            LumaIcon.Privacy -> {
+                val shield = Path().apply {
+                    moveTo(w * 0.50f, h * 0.08f)
+                    lineTo(w * 0.84f, h * 0.22f)
+                    lineTo(w * 0.84f, h * 0.49f)
+                    quadraticTo(w * 0.84f, h * 0.72f, w * 0.50f, h * 0.91f)
+                    quadraticTo(w * 0.16f, h * 0.72f, w * 0.16f, h * 0.49f)
+                    lineTo(w * 0.16f, h * 0.22f)
+                    close()
+                }
+                drawPath(shield, tint, style = stroke)
+            }
             LumaIcon.Gallery -> {
                 val r = w * 0.34f
                 drawRoundRect(tint, Offset(w * 0.12f, h * 0.12f), Size(r, r), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), stroke)

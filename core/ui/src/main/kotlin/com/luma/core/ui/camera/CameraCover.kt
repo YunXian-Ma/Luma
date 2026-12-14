@@ -21,6 +21,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.compose.AsyncImage
 import com.luma.core.model.camera.BuiltInCameraKey
 import com.luma.core.model.camera.CameraKind
@@ -98,17 +101,22 @@ fun CameraCover(
     saturation: Float = 1f,
     glyphBadge: Boolean = true,
 ) {
-    val mode = remember(camera.configJson) { parseWorkflow(camera.configJson)?.mode }
+    val coverUri = camera.previewRef
+    // Plain photo cards do not need a workflow parse or fallback icon.
+    val mode = remember(camera.configJson, coverUri, glyphBadge) {
+        if (coverUri == null || glyphBadge) parseWorkflow(camera.configJson)?.mode else null
+    }
     val colors = remember(camera.key, camera.kind, mode) { camera.coverColors(mode) }
     val iconRes = remember(camera.key, camera.kind, mode) { camera.iconRes(mode) }
     val filter = remember(saturation) {
         if (saturation >= 1f) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation.coerceIn(0f, 1f)) })
     }
-    val coverUri = camera.previewRef
     Box(modifier, contentAlignment = Alignment.Center) {
         if (coverUri != null) {
+            val context = LocalContext.current
+            val request = remember(context, coverUri) { ImageRequest.Builder(context).data(coverUri).crossfade(false).build() }
             AsyncImage(
-                model = coverUri,
+                model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = BiasAlignment(0f, -0.45f),

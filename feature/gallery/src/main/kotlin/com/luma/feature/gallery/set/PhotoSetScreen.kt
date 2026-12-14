@@ -83,6 +83,9 @@ import com.luma.core.ui.localizedDescription
 import com.luma.core.ui.localizedName
 import com.luma.core.ui.localizedText
 import com.luma.feature.gallery.R
+import com.luma.feature.gallery.launchShare
+import com.luma.feature.gallery.Export
+import com.luma.feature.gallery.ExportSheet
 import java.io.File
 import kotlinx.coroutines.delay
 import com.luma.core.ui.R as UiR
@@ -153,12 +156,16 @@ fun PhotoSetScreen(
     }
     var pendingExport by rememberSaveable(setId) { mutableStateOf<String?>(null) }
     var exportAuthorized by rememberSaveable(setId) { mutableStateOf(false) }
-    fun saveItem(item: PhotoSetItem) {
-        vm.save(item) { result ->
-            toast.show(when (result) {
-                is LumaResult.Ok -> resources.getString(R.string.set_saved)
-                is LumaResult.Err -> resources.getString(R.string.set_save_failed, result.error.localizedText(ctx))
-            })
+    ExportSheet(vm.exportGate, graph.store::resolve) { pending, complete ->
+        when (pending) {
+            is Export.Share -> complete(ctx.launchShare(pending.intent))
+            is Export.Save -> vm.save(pending.assets) { result ->
+                complete(result is LumaResult.Ok)
+                toast.show(when (result) {
+                    is LumaResult.Ok -> resources.getString(R.string.set_saved)
+                    is LumaResult.Err -> resources.getString(R.string.set_save_failed, result.error.localizedText(ctx))
+                })
+            }
         }
     }
     val requestWrite = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -173,7 +180,9 @@ fun PhotoSetScreen(
             val item = items.firstOrNull { it.key == pendingExport }
             exportAuthorized = false
             pendingExport = null
-            item?.let(::saveItem)
+            val assets = item?.let(PhotoSetItems::exportAssets).orEmpty()
+            if (assets.isNotEmpty()) vm.exportGate.request(Export.Save(assets))
+            else toast.show(resources.getString(R.string.photos_asset_unavailable))
         }
     }
     var tiles by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
@@ -240,16 +249,23 @@ fun PhotoSetScreen(
                     ShareMenu(
                         onSave = {
                             current?.let { item ->
-                                if (Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(
+                                val assets = PhotoSetItems.exportAssets(item)
+                                if (assets.isEmpty()) {
+                                    toast.show(resources.getString(R.string.photos_asset_unavailable))
+                                } else if (Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(
                                         ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE,
                                     ) != PackageManager.PERMISSION_GRANTED
                                 ) {
                                     pendingExport = item.key
                                     requestWrite.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                                } else saveItem(item)
+                                } else vm.exportGate.request(Export.Save(assets))
                             }
                         },
-                        onShare = { current?.let(vm::shareIntent)?.let(ctx::startActivity) },
+                        onShare = {
+                            val request = current?.let(vm::shareRequest)
+                            if (request == null) toast.show(resources.getString(R.string.album_share_empty))
+                            else vm.exportGate.request(request)
+                        },
                         onEdit = source?.takeIf { it.kind == MediaKind.IMAGE }?.let { asset ->
                             { onEditPhoto(setId, asset.id) }
                         },
