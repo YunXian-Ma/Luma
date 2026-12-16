@@ -31,8 +31,12 @@ import com.luma.core.model.edit.PhotoEditParams
 import kotlin.math.abs
 import kotlin.math.min
 
+/** 裁剪框可拖拽热区枚举（四角控制点与整体移动区域）。 */
 private enum class CropHandle { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT, MOVE }
 
+/**
+ * 编辑器中央预览舞台：按容器宽高自适应居中绘制预览图，并在对应页签下叠加可交互的裁剪框或虚化焦点控制层。
+ */
 @Composable
 internal fun EditorPreviewStage(
     bitmap: Bitmap,
@@ -84,6 +88,7 @@ internal fun EditorPreviewStage(
     }
 }
 
+/** 裁剪交互叠加层：绘制半透明遮罩、三分法辅助线与四角手柄，支持拖拽四角缩放及框内平移。 */
 @Composable
 private fun CropOverlay(
     left: Float,
@@ -179,6 +184,7 @@ private fun CropOverlay(
     }
 }
 
+/** 虚化焦点叠加层：支持点击或拖拽设置局部/径向虚化的中心点，并在局部虚化模式下显示清晰半径圆环。 */
 @Composable
 private fun BlurFocusOverlay(
     cx: Float,

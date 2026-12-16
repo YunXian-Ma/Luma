@@ -10,29 +10,28 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Longest side of a GIF frame; GIF palettes make bigger frames heavy without looking better. */
+/** GIF 单帧最长边上限；受限于 GIF 256 色调色板，过大分辨率只会增加体积而无明显画质提升。 */
 private const val GIF_FRAME_MAX_SIDE = 480
 
-/** Symmetric inset per cell side that drops thin gutter lines the model may draw between panels. */
+/** 每个单元格四边的对称内缩比例，用于裁掉模型在宫格之间绘制的细分隔线。 */
 private const val CELL_INSET_RATIO = 0.02f
 
-/** Largest grid the generator is asked for on either axis. */
+/** 图像生成模型在单轴上支持探测的最大网格数。 */
 private const val MAX_GRID = 6
 
-/** How far (fraction of the sheet side) a real gutter may sit from its arithmetic position. */
+/** 实际分隔线相对理论等分位置允许的偏移比例。 */
 private const val GUTTER_SLACK_RATIO = 0.012f
 
-/** A gutter line is near-uniform: this share of its pixels must be close to the line's median color. */
+/** 判定一条线属于纯色背景分隔线的最低像素一致比例。 */
 private const val GUTTER_UNIFORM_SHARE = 0.92f
 
-/** Summed RGB distance from the median color that still counts as the same background. */
+/** 判定像素与中位背景色一致的最大 RGB 曼哈顿距离。 */
 private const val GUTTER_COLOR_TOLERANCE = 40
 
 /**
- * Cuts a rows×columns animation sheet into frames, left to right, top to bottom, by pure grid
- * arithmetic: cell = sheet size ÷ grid. Image models sometimes draw a different grid than asked
- * (e.g. 6×4 instead of 6×5), so the counts are first confirmed: a count is valid only when every
- * one of its arithmetic dividing lines lands on a plain background strip.
+ * 将 rows×columns 的雪碧图按“从左到右、从上到下”切分为单帧列表（采用纯网格等分：单元格 = 整图尺寸 ÷ 网格数）。
+ * 由于图像模型实际绘制的行列数有时会偏离请求（例如请求 6×5 却画出 6×4），因此先校验实际绘制的网格数：
+ * 只有当某网格数对应的全部等分分隔线都落在纯色背景带上时，该网格数才被采纳。
  */
 internal fun sliceSpriteSheet(sheet: Bitmap, layout: SpriteSheet): List<Bitmap> {
     val pixels = IntArray(sheet.width * sheet.height)
@@ -69,8 +68,8 @@ internal fun sliceSpriteSheet(sheet: Bitmap, layout: SpriteSheet): List<Bitmap> 
 }
 
 /**
- * The largest count n (≥2) whose dividing lines k·side/n all sit on background, or null when the
- * sheet shows no gutters on this axis. Only the count is inferred; cut positions stay arithmetic.
+ * 探测在指定方向上满足“所有等分线 k·side/n 均位于纯色背景分隔带”的最大网格数 n（≥2）；
+ * 若整图未检测到分隔带则返回 null。此函数仅用于推断真实网格数，实际裁切坐标仍按等分计算。
  */
 private fun drawnGridCount(pixels: IntArray, w: Int, h: Int, vertical: Boolean): Int? {
     val side = if (vertical) w else h
@@ -85,6 +84,7 @@ private fun drawnGridCount(pixels: IntArray, w: Int, h: Int, vertical: Boolean):
     }
 }
 
+/** 隔点采样整条扫描线，判断其像素颜色是否足够接近中位背景色。 */
 private fun isUniformLine(pixels: IntArray, w: Int, h: Int, line: Int, vertical: Boolean): Boolean {
     val length = if (vertical) h else w
     val samples = IntArray((length + 1) / 2) { i ->
@@ -100,6 +100,7 @@ private fun isUniformLine(pixels: IntArray, w: Int, h: Int, line: Int, vertical:
     return matching >= samples.size * GUTTER_UNIFORM_SHARE
 }
 
+/** 通过 256 桶直方图线性计算指定颜色通道（由 [shift] 位移指定）的中位数。 */
 private fun medianChannel(samples: IntArray, shift: Int): Int {
     val histogram = IntArray(256)
     for (c in samples) histogram[(c shr shift) and 0xFF]++
@@ -111,7 +112,7 @@ private fun medianChannel(samples: IntArray, shift: Int): Int {
     return 255
 }
 
-/** Shrinks [cell] around its center to the outW:outH aspect; a no-op when the grid already matches. */
+/** 将 [cell] 围绕中心裁切为与 outW:outH 一致的宽高比；若比例已匹配则保持原矩形不变。 */
 private fun centerCropToAspect(cell: Rect, outW: Int, outH: Int): Rect {
     val targetAspect = outW.toFloat() / outH
     val cellAspect = cell.width().toFloat() / cell.height()
@@ -126,6 +127,7 @@ private fun centerCropToAspect(cell: Rect, outW: Int, outH: Int): Rect {
     }
 }
 
+/** 将雪碧图中的 [src] 区域双线性缩放绘制到 [outW]×[outH] 的独立 ARGB_8888 位图上。 */
 private fun renderFrame(sheet: Bitmap, src: Rect, outW: Int, outH: Int): Bitmap =
     Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888).also { frame ->
         Canvas(frame).drawBitmap(sheet, src, Rect(0, 0, outW, outH), Paint(Paint.FILTER_BITMAP_FLAG))

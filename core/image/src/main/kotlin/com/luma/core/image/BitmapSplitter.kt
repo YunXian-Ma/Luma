@@ -2,8 +2,9 @@ package com.luma.core.image
 
 import android.graphics.Bitmap
 
+/** 宫格切图工具：按指定行列数和相对权重将一张大图切分为多张子图。 */
 object BitmapSplitter {
-    /** Turns relative weights into cumulative boundaries in [0, total]; empty weights mean equal parts. */
+    /** 将相对权重列表换算为 `[0, total]` 区间上的累计像素边界数组；权重为空或无效时均分。 */
     fun boundaries(total: Int, parts: Int, weights: List<Float>): IntArray {
         val w = if (weights.size == parts && weights.all { it > 0f }) weights else List(parts) { 1f }
         val sum = w.sum()
@@ -16,7 +17,7 @@ object BitmapSplitter {
         return out
     }
 
-    /** Cuts [src] into rows x columns tiles in reading order. */
+    /** 按从左到右、从上到下的阅读顺序将 [src] 切分为 `rows × columns` 个子图。 */
     fun split(src: Bitmap, rows: Int, columns: Int, rowWeights: List<Float> = emptyList(), columnWeights: List<Float> = emptyList()): List<Bitmap> {
         val ys = boundaries(src.height, rows, rowWeights)
         val xs = boundaries(src.width, columns, columnWeights)

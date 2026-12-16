@@ -3,8 +3,8 @@ import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 
 /**
- * Feature modules: Android library + Compose, and only :core:* dependencies.
- * Features must never depend on each other; :app wires navigation.
+ * Feature 功能模块约定插件：组合 Android 库与 Compose 插件，并仅注入 `:core:*` 基础依赖。
+ * 各 Feature 模块之间禁止互相依赖，页面导航统一由 `:app` 模块协调。
  */
 class AndroidFeatureConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {

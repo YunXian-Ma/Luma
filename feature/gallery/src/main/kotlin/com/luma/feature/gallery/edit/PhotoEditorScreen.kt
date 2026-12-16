@@ -2,20 +2,23 @@ package com.luma.feature.gallery.edit
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,6 +28,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -38,6 +42,10 @@ import com.luma.core.model.edit.EditBlurMode
 import com.luma.core.ui.localizedText
 import com.luma.feature.gallery.R
 
+/**
+ * 照片编辑器主页面：顶部提供返回、重置、原图对比与保存操作，中间为实时预览与交互叠加层，
+ * 底部根据当前页签切换裁剪、调色、滤镜、虚化与人像背景虚化控制面板。
+ */
 @Composable
 fun PhotoEditorScreen(
     graph: LumaGraph,
@@ -51,6 +59,7 @@ fun PhotoEditorScreen(
         factory = PhotoEditorViewModel.Factory(graph, setId, assetId),
     )
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val palette = LocalLumaPalette.current
     val params by vm.params.collectAsState()
@@ -91,11 +100,11 @@ fun PhotoEditorScreen(
                 vm.save { result ->
                     when (result) {
                         is LumaResult.Ok -> {
-                            toast.show(ctx.getString(R.string.editor_saved))
+                            toast.show(resources.getString(R.string.editor_saved))
                             onSaved()
                         }
                         is LumaResult.Err -> {
-                            toast.show(ctx.getString(R.string.editor_save_failed, result.error.localizedText(ctx)))
+                            toast.show(resources.getString(R.string.editor_save_failed, result.error.localizedText(ctx)))
                         }
                     }
                 }
@@ -128,12 +137,7 @@ fun PhotoEditorScreen(
             }
         }
 
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .padding(top = 12.dp, bottom = 10.dp),
-        ) {
+        EditorControlPanel(activeTab, vm::selectTab) {
             when (activeTab) {
                 EditorTab.CROP -> CropControls(
                     params = params,
@@ -169,9 +173,26 @@ fun PhotoEditorScreen(
                     onUpdateParams = vm::updateParams,
                 )
             }
-
-            Spacer(Modifier.height(10.dp))
-            EditorTabBar(activeTab = activeTab, onSelect = vm::selectTab)
         }
+    }
+}
+
+/** 工具区只随可用高度变化，短屏和大字体下让控件内部滚动，保留预览和页签。 */
+@Composable
+private fun EditorControlPanel(activeTab: EditorTab, onSelect: (EditorTab) -> Unit, controls: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .padding(top = 12.dp, bottom = 6.dp),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val panelHeight = minOf(172.dp, maxHeight * 0.42f)
+            key(activeTab) {
+                Column(Modifier.fillMaxWidth().height(panelHeight).verticalScroll(rememberScrollState())) {
+                    controls()
+                }
+            }
+        }
+        EditorTabBar(activeTab = activeTab, onSelect = onSelect)
     }
 }

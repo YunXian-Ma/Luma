@@ -15,7 +15,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.luma.core.designsystem.LumaType
 
-/** Camera name and hint shown while browsing the camera dial. */
+/** 浏览相机转盘时显示在屏幕上的相机名称与描述提示，支持随设备方向旋转保持正向。 */
 @Composable
 fun CameraLabel(name: String, description: String?, rotation: Float, modifier: Modifier = Modifier) {
     Column(

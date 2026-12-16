@@ -23,17 +23,20 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.delay
 
-/** Lightweight in-app toast matching the prototype's white pill. */
+/** 与原型中白色胶囊弹窗一致的轻量级应用内轻提示（Toast）状态管理器。 */
 class ToastState {
     var message by mutableStateOf<String?>(null)
         private set
+    // 每次调用 show 时递增令牌，防止旧的定时协程误关闭新提示
     private var token by mutableStateOf(0)
 
+    /** 展示一条新的轻提示文本并刷新自动消失计时。 */
     fun show(text: String) {
         message = text
         token++
     }
 
+    /** 延迟 1.8 秒后自动隐藏提示，仅当期间未触发新提示时生效。 */
     internal suspend fun autoDismiss() {
         val t = token
         delay(1800)
@@ -43,8 +46,12 @@ class ToastState {
     internal val key get() = token
 }
 
+/**
+ * 渲染在窗口底部上方的轻提示浮层，随 [ToastState.key] 变化触发自动隐藏。
+ */
 @Composable
 internal fun ToastOverlay(state: ToastState) {
+    // 每当提示令牌更新且消息非空时重新启动自动消失倒计时
     androidx.compose.runtime.LaunchedEffect(state.key) {
         if (state.message != null) state.autoDismiss()
     }

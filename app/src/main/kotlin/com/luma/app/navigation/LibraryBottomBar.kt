@@ -50,12 +50,14 @@ import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconGlyph
 import com.luma.core.designsystem.LumaType
 
+/** 图库底部导航栏单个标签页描述。 */
 internal data class LibraryBarItem(
     val route: String,
     val label: Int,
     val icon: LumaIcon,
 )
 
+/** 底部导航栏主体高度（不含系统导航栏安全区内边距）。 */
 internal val LIBRARY_BAR_HEIGHT = 58.dp
 private val SHOOT_HALO = 66.dp
 private val SHOOT_ICON = 58.dp
@@ -63,8 +65,8 @@ private const val SHOOT_ABOVE = 0.3f
 private const val ICON_PX = 240
 
 /**
- * Solid bar docked to the bottom edge and running under the system navigation area.
- * The shoot button is the app's own icon standing above the bar's top edge.
+ * 停靠在屏幕底部的实心圆角导航栏，向下延伸覆盖系统手势导航区。
+ * 中央悬浮的拍摄按钮直接使用应用图标并向上突出于导航栏顶边。
  */
 @Composable
 internal fun LibraryBottomBar(
@@ -89,6 +91,7 @@ internal fun LibraryBottomBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEachIndexed { index, tab ->
+                // 第 2 项之后留出等宽占位，给居中的凸起拍摄按钮腾出空间
                 if (index == 2) Spacer(Modifier.weight(1f))
                 BarTab(tab, selected = tab.route == activeRoute, onClick = { onTabSelected(tab) }, modifier = Modifier.weight(1f))
             }
@@ -100,6 +103,7 @@ internal fun LibraryBottomBar(
     }
 }
 
+/** 底部栏单个标签按钮，含选中胶囊底色与文字颜色过渡动画。 */
 @Composable
 private fun BarTab(tab: LibraryBarItem, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalLumaPalette.current
@@ -121,6 +125,7 @@ private fun BarTab(tab: LibraryBarItem, selected: Boolean, onClick: () -> Unit, 
     }
 }
 
+/** 底部栏中央凸起的圆形拍摄入口按钮，带按压弹簧缩放反馈。 */
 @Composable
 private fun ShootButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalLumaPalette.current
@@ -152,6 +157,7 @@ private fun ShootButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** 将应用启动图标 Drawable 栅格化为指定像素尺寸的 [ImageBitmap]。 */
 private fun Context.appIconBitmap(sizePx: Int): ImageBitmap {
     val drawable = checkNotNull(ContextCompat.getDrawable(this, R.mipmap.ic_launcher))
     return drawable.toBitmap(sizePx, sizePx).asImageBitmap()

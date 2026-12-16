@@ -150,6 +150,23 @@ class OpenAiCompatibleClientsTest {
         }
     }
 
+    @Test
+    fun generationRetriesOnlyWhenSubmissionWasRejectedOrCouldNotConnect() = runBlocking {
+        val engines = listOf(
+            MockEngine { respond("", HttpStatusCode.TooManyRequests) } to true,
+            MockEngine { throw java.net.ConnectException("refused") } to true,
+            MockEngine { throw java.net.SocketTimeoutException("unknown submission status") } to false,
+            MockEngine { respond("", HttpStatusCode.BadRequest) } to false,
+        )
+        for ((engine, retryable) in engines) {
+            InlineReferenceImageClient(ModelEndpointSettings("https://example.org", "key", "model"), engine).use { client ->
+                val error = runCatching { client.generate(ImageGenerationRequest("prompt", 64, 64)) }.exceptionOrNull()
+                assertTrue(error is LumaException)
+                assertEquals(retryable, error is RetryableImageRequest)
+            }
+        }
+    }
+
     private fun requestBody(body: OutgoingContent): String = when (body) {
         is OutgoingContent.ByteArrayContent -> body.bytes().decodeToString()
         is OutgoingContent.ReadChannelContent -> error("Unexpected streaming request")

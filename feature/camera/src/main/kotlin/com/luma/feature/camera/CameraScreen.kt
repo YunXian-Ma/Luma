@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -97,25 +98,27 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Prototype offsets (dp below the status bar) for the floating camera-page elements. */
+/** 相机页悬浮元素相对于状态栏底部的垂直偏移量（源自交互原型规范）。 */
 private val TopBarTop = 10.dp
 private val RecBadgeTop = 102.dp
 private val CamLabelTop = 158.dp
 
-/** Length of the silent clip the GIF camera records per tap before turning it into a GIF. */
+/** GIF 相机单次点击录制的静音片段总时长（毫秒）。 */
 private const val GIF_CLIP_MS = 2000L
 
-/** One frame every 200 ms (about 10 per clip): rougher motion, but roughly half the encoding time of 10 fps. */
+/** 每 200ms 采集一帧（约 10 帧/段）：动作略显复古顿挫，但编码耗时约为 10fps 的一半。 */
 private const val GIF_FRAME_MS = 200L
 private const val GIF_MAX_SIDE = 640
 
-/** Front-camera screen flash kicks in below DARK_LUX and turns off again above BRIGHT_LUX. */
+/** 前置屏幕补光灯的照度迟滞阈值：低于 DARK_LUX 开启，高于 BRIGHT_LUX 关闭。 */
 private const val DARK_LUX = 10f
 private const val BRIGHT_LUX = 25f
 private const val ZOOM_BAR_HIDE_MS = 1500L
 
+/** 远程 AI 相机拍摄前的门控检查结果。 */
 internal enum class RemoteAiCaptureGate { ALLOW, CONSENT_REQUIRED, UNAVAILABLE }
 
+/** 判断当前相机在发起远程 AI 拍摄前是否已满足模型配置与用户授权条件。 */
 internal fun remoteAiCaptureGate(
     usesRemoteAi: Boolean,
     imageModelAvailable: Boolean,
@@ -128,8 +131,8 @@ internal fun remoteAiCaptureGate(
 }
 
 /**
- * Home screen. The UI stays portrait while labels and icons turn with the phone. Shutter: tap to
- * shoot, double-tap to flip the lens, hold to record.
+ * 相机主页面。界面整体保持竖屏布局，而图标、标签与提示随手机姿态自动旋转保持正向。
+ * 快门交互：单击拍照（或拍摄 GIF 片段）、双击翻转前后镜头、长按录制视频。
  */
 @Composable
 fun CameraScreen(
@@ -140,6 +143,7 @@ fun CameraScreen(
 ) {
     val vm: CameraViewModel = viewModel(factory = CameraViewModel.Factory(graph))
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val scope = rememberCoroutineScope()
     val cameras by vm.cameras.collectAsState()
@@ -177,7 +181,7 @@ fun CameraScreen(
     }
 
     val camera = cameras.getOrNull(selected)
-    // The GIF camera swaps still capture for image analysis; devices can't run all of them at once.
+    // GIF 相机将静态拍照替换为图像分析用例；多数设备硬件不支持同时开启拍照、录像与图像分析
     val gifMode = camera?.kind == CameraKind.GIF
     LaunchedEffect(gifMode) {
         controller.setEnabledUseCases(
@@ -221,7 +225,7 @@ fun CameraScreen(
         }
     }
 
-    // Zoom follows the lens limits reported by CameraX; the bar shows while pinching.
+    // 变焦范围与当前倍率跟随 CameraX 上报的镜头能力；双指缩放时短暂显示变焦条
     var zoom by remember { mutableFloatStateOf(1f) }
     var minZoom by remember { mutableFloatStateOf(1f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
@@ -243,7 +247,7 @@ fun CameraScreen(
         zoomBarVisible = false
     }
 
-    // Flash is automatic: the back lens uses its LED on auto, the front lens lights the screen in the dark.
+    // 闪光灯全自动控制：后置镜头使用硬件自动闪光，前置镜头在暗光环境下启用屏幕补光
     val lux = rememberAmbientLux()
     var dark by remember { mutableStateOf(false) }
     LaunchedEffect(lux) {
@@ -262,7 +266,7 @@ fun CameraScreen(
         controller.cameraSelector = if (frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
     }
 
-    // The label follows the dial while dragging, then fades 1.4s after the dial settles.
+    // 相机名称标签在拖动转盘时实时跟随显示，松手稳定 1.4 秒后自动淡出
     LaunchedEffect(selected, cameras.size, dragging) {
         labelVisible = true
         if (!dragging) {
@@ -270,6 +274,7 @@ fun CameraScreen(
             labelVisible = false
         }
     }
+    // 录像或 GIF 采集期间每 250ms 累加计时器
     LaunchedEffect(isRecording) {
         while (recordingMs >= 0) {
             delay(250)
@@ -279,7 +284,7 @@ fun CameraScreen(
 
     val mainExecutor: Executor = ContextCompat.getMainExecutor(ctx)
 
-    /** Fly the current preview frame into the gallery icon (or just pop the icon). */
+    /** 将当前取景预览帧以 Genie 变形动画吸入相册图标（无可用预览帧时仅播放弹跳）。 */
     fun playGenie() {
         val shot = previewView?.bitmap
         scope.launch {
@@ -288,22 +293,23 @@ fun CameraScreen(
         }
     }
 
-    // Creations finish in the background; the gallery badge announces them, failures get a toast.
+    // 后台作品生成完成后由相册角标自动提示；若生成失败则弹出轻提示告知用户
     var pendingWork by remember { mutableStateOf<Pair<Long, String>?>(null) }
     LaunchedEffect(pendingWork) {
         val (id, name) = pendingWork ?: return@LaunchedEffect
-        if (vm.awaitFinished(id) == WorkStatus.FAILED) toast.show(ctx.getString(R.string.camera_generate_failed, name))
+        if (vm.awaitFinished(id) == WorkStatus.FAILED) toast.show(resources.getString(R.string.camera_generate_failed, name))
         pendingWork = null
     }
 
     fun onCaptured(result: CaptureResult?, cam: CameraProfile) {
         val workId = result?.workId
         when {
-            result == null -> toast.show(ctx.getString(R.string.camera_save_failed))
+            result == null -> toast.show(resources.getString(R.string.camera_save_failed))
             workId != null -> pendingWork = workId to cam.localizedName(ctx)
         }
     }
 
+    // 触发 CameraX 静态拍照并保存至临时文件，随后交由 ViewModel 落库与后处理
     fun takePhoto() {
         val cam = camera ?: return
         val temp = vm.newTempFile("jpg")
@@ -318,32 +324,33 @@ fun CameraScreen(
                     }
 
                     override fun onError(exception: ImageCaptureException) {
-                        toast.show(ctx.getString(R.string.camera_capture_failed))
+                        toast.show(resources.getString(R.string.camera_capture_failed))
                     }
                 },
             )
         } catch (e: IllegalStateException) {
             Log.w("LumaCamera", "Camera was not ready for a photo", e)
-            toast.show(ctx.getString(R.string.camera_capture_failed))
+            toast.show(resources.getString(R.string.camera_capture_failed))
         }
     }
 
-    /** Long press records a normal video; [gifClip] records a short silent clip for the GIF camera. */
+    /** 长按快门录制常规有声视频；[gifClip] 为 true 时录制固定时长的静音片段用于合成 GIF。 */
     fun startRecording(gifClip: Boolean = false) {
         val cam = camera ?: return
         if (recording != null) return
         if (!granted) {
-            toast.show(ctx.getString(R.string.camera_permission_needed))
+            toast.show(resources.getString(R.string.camera_permission_needed))
             return
         }
         val temp = vm.newTempFile("mp4")
-        val hasAudio = !gifClip &&
+        val audioConfig = if (!gifClip &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) androidx.camera.view.video.AudioConfig.create(true) else androidx.camera.view.video.AudioConfig.AUDIO_DISABLED
         recordingMs = 0
         if (gifClip) gifSampler.start()
         val active = controller.startRecording(
             FileOutputOptions.Builder(temp).build(),
-            androidx.camera.view.video.AudioConfig.create(hasAudio),
+            audioConfig,
             mainExecutor,
         ) { event ->
             if (event is VideoRecordEvent.Finalize) {
@@ -353,10 +360,10 @@ fun CameraScreen(
                 when {
                     event.hasError() -> {
                         clip?.frames?.forEach { it.recycle() }
-                        toast.show(ctx.getString(if (gifClip) R.string.camera_gif_failed else R.string.camera_record_failed))
+                        toast.show(resources.getString(if (gifClip) R.string.camera_gif_failed else R.string.camera_record_failed))
                     }
                     clip != null -> { playGenie(); vm.onGifClip(temp, cam, clip.frames, clip.delaysMs) { r -> onCaptured(r, cam) } }
-                    else -> { playGenie(); vm.onVideo(temp) { r -> if (r == null) toast.show(ctx.getString(R.string.camera_save_failed)) } }
+                    else -> { playGenie(); vm.onVideo(temp) { r -> if (r == null) toast.show(resources.getString(R.string.camera_save_failed)) } }
                 }
             }
         }
@@ -382,8 +389,8 @@ fun CameraScreen(
         when {
             recording != null -> recording?.stop()
             countdown > 0 -> cancelCountdown()
-            !granted -> toast.show(ctx.getString(R.string.camera_permission_needed))
-            aiCaptureGate == RemoteAiCaptureGate.UNAVAILABLE -> toast.show(ctx.getString(R.string.camera_ai_unavailable))
+            !granted -> toast.show(resources.getString(R.string.camera_permission_needed))
+            aiCaptureGate == RemoteAiCaptureGate.UNAVAILABLE -> toast.show(resources.getString(R.string.camera_ai_unavailable))
             aiCaptureGate == RemoteAiCaptureGate.CONSENT_REQUIRED -> showRemoteAiConsent = true
             camera != null && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) -> {
                 val seconds = preferences.timer.seconds
@@ -407,7 +414,7 @@ fun CameraScreen(
     fun flipLens() {
         if (recording != null) return
         frontCamera = !frontCamera
-        toast.show(ctx.getString(if (frontCamera) R.string.camera_front else R.string.camera_back))
+        toast.show(resources.getString(if (frontCamera) R.string.camera_front else R.string.camera_back))
     }
 
     DarkCameraSurface(black = true) {
@@ -446,7 +453,7 @@ fun CameraScreen(
                 )
             }
 
-            // One full-screen scrim: darker at the top and bottom, clear through the middle.
+            // 全屏渐变暗角遮罩：顶部与底部压暗以突出控件，中间取景区域保持通透
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
@@ -470,7 +477,7 @@ fun CameraScreen(
                 onOpenGallery = onOpenGallery,
                 onOpenSettings = {
                     if (isRecording) {
-                        toast.show(ctx.getString(R.string.camera_settings_stop_recording))
+                        toast.show(resources.getString(R.string.camera_settings_stop_recording))
                     } else {
                         cancelCountdown()
                         settingsOpen = true
@@ -486,7 +493,7 @@ fun CameraScreen(
                 )
             }
 
-            // Name + hint: under the top bar in portrait, centred over the preview in landscape.
+            // 相机名称与描述提示：竖屏时位于顶栏下方，横屏时居中显示在取景器上方
             val labelAlpha by animateFloatAsState(if (labelVisible && !isRecording) 1f else 0f, tween(500), label = "camLabel")
             val labelCamera = cameras.getOrNull(if (dragging) focusIndex else selected)
             if (labelCamera != null) {
@@ -548,7 +555,7 @@ fun CameraScreen(
                 onAccept = {
                     scope.launch {
                         if (graph.updateRemoteAiConsent(true)) showRemoteAiConsent = false
-                        else toast.show(ctx.getString(R.string.camera_remote_consent_unavailable))
+                        else toast.show(resources.getString(R.string.camera_remote_consent_unavailable))
                     }
                 },
                 onDismiss = { showRemoteAiConsent = false },

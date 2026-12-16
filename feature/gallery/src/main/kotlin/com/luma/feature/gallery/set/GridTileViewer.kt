@@ -25,7 +25,7 @@ import java.io.File
 import java.util.Locale
 import com.luma.core.ui.R as UiR
 
-/** Full-screen swipe through the tiles of a grid, starting at [start]; each tile pinches to zoom. */
+/** 全屏切图浏览器：从 [start] 索引开始左右滑动查看各分格图片，支持双指捏合缩放。 */
 @Composable
 internal fun GridTileViewer(tiles: List<File>, start: Int, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -46,8 +46,7 @@ internal fun GridTileViewer(tiles: List<File>, start: Int, onClose: () -> Unit) 
 }
 
 /**
- * Immersive single-photo viewer: black backdrop, the photo at full size with pinch / double-tap zoom.
- * A single tap or the close button goes back.
+ * 沉浸式单图全屏查看器：纯黑背景，支持双指捏合与双击缩放；单击画面或点击关闭按钮退出。
  */
 @Composable
 internal fun PhotoViewer(photo: File, onClose: () -> Unit) {

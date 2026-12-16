@@ -13,17 +13,18 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,12 +34,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -62,26 +64,28 @@ import com.luma.feature.camera.manage.FloatingLensDock
 import com.luma.feature.camera.manage.LensCard
 import com.luma.feature.camera.manage.LensDetailDialog
 import com.luma.feature.camera.manage.LensDockOrganizerSheet
-import com.luma.feature.camera.manage.UnlockDialog
+import com.luma.core.ui.ads.RewardSheet
+import com.luma.core.ui.camera.CameraCover
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
- * Camera Bag & Lens Dock screen: orchestrates category paging, lens mounting,
- * drag-to-dock placement, and the organizer bottom sheet.
+ * 相机包与镜头底座管理页：
+ * 协调分类横向分页、镜头装卸、长按拖拽放入底部镜头底座（Dock）以及底座排序整理弹窗。
  */
 @Composable
 fun CamerasScreen(graph: LumaGraph) {
     val vm: CamerasViewModel = viewModel(factory = CamerasViewModel.Factory(graph))
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val haptics = LocalHapticFeedback.current
     val palette = LocalLumaPalette.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    val stored by vm.cameras.collectAsState()
-    val categories by vm.categories.collectAsState()
+    val stored by vm.cameras.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     var order by remember { mutableStateOf(stored) }
     var unlockedOnly by remember { mutableStateOf(false) }
 
@@ -91,14 +95,13 @@ fun CamerasScreen(graph: LumaGraph) {
     var draggedWidthPx by remember { mutableFloatStateOf(0f) }
 
     var dockBounds by remember { mutableStateOf<Rect?>(null) }
-    val dockSlotCenters = remember { mutableStateMapOf<Long, Float>() }
-    val cardRoots = remember { mutableStateMapOf<Long, Pair<Offset, Size>>() }
+    val dockSlotCenters = remember { mutableMapOf<Long, Float>() }
+    var dragOrigin by remember { mutableStateOf(Offset.Zero) }
 
     var dockExpanded by remember { mutableStateOf(false) }
     var detailCamera by remember { mutableStateOf<CameraProfile?>(null) }
-    var unlocking by remember { mutableStateOf<CameraProfile?>(null) }
-    var downloadingCameraId by remember { mutableStateOf<Long?>(null) }
 
+    // 拖拽未进行时同步持久化顺序到本地临时列表，避免拖拽过程中被流刷新打断
     LaunchedEffect(stored) { if (draggedId == null) order = stored }
 
     fun onFailure(error: LumaError) {
@@ -108,26 +111,34 @@ fun CamerasScreen(graph: LumaGraph) {
 
     val onDial = remember(order) { order.filter { it.isEnabled && it.isUnlocked } }
     val dialPositions = remember(onDial) { onDial.withIndex().associate { (idx, cam) -> cam.id to idx + 1 } }
-    val hoveringDock = draggedId != null && dragPointerInRoot != null &&
-        dockBounds?.inflate(24f)?.contains(dragPointerInRoot!!) == true
+    // 手指进入底部底座外扩 24px 命中区时高亮提示可放置
+    val hoveringDock by remember {
+        derivedStateOf {
+            val pointer = dragPointerInRoot
+            pointer != null && dockBounds?.inflate(24f)?.contains(pointer) == true
+        }
+    }
 
+    // 根据指针横坐标与底座各槽位中心点对比，计算应插入的目标相机 ID（null 表示追加到末尾）
     fun dockInsertTargetId(pointerX: Float): Long? {
         val sorted = onDial.mapNotNull { cam -> dockSlotCenters[cam.id]?.let { cx -> cam.id to cx } }
         return sorted.firstOrNull { (_, cx) -> pointerX < cx }?.first
     }
 
+    // 切换镜头在转盘上的启用状态；未解锁镜头则先弹出解锁对话框
     fun toggleMount(camera: CameraProfile) {
         if (!camera.isUnlocked) {
-            unlocking = camera
+            vm.unlockGate.request(camera)
             return
         }
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         vm.setApplied(camera, !camera.isEnabled, ::onFailure)
     }
 
+    // 将镜头设为默认（移动至列表首位并启用）
     fun makeDefault(camera: CameraProfile) {
         if (!camera.isUnlocked) {
-            unlocking = camera
+            vm.unlockGate.request(camera)
             return
         }
         val next = order.toMutableList()
@@ -141,6 +152,7 @@ fun CamerasScreen(graph: LumaGraph) {
         }
     }
 
+    // 结束长按拖拽：若松手位置落在底座区域内，则启用并插入到对应槽位顺序
     fun dropCard() {
         val id = draggedId
         val pointer = dragPointerInRoot
@@ -153,7 +165,7 @@ fun CamerasScreen(graph: LumaGraph) {
         if (droppedInDock && id != null) {
             val cam = order.firstOrNull { it.id == id } ?: return
             if (!cam.isUnlocked) {
-                unlocking = cam
+                vm.unlockGate.request(cam)
                 return
             }
             val next = order.toMutableList()
@@ -175,12 +187,14 @@ fun CamerasScreen(graph: LumaGraph) {
         }
     }
 
+    val finishDrag by rememberUpdatedState(::dropCard)
     val pageCount = 1 + categories.size
     val pagerState = rememberPagerState(pageCount = { pageCount })
     val draggedCamera = draggedId?.let { id -> order.firstOrNull { it.id == id } }
     val dockBottomPadding = LocalBottomBarInset.current + 10.dp
 
-    Box(Modifier.fillMaxSize()) {
+    var overlayCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { overlayCoordinates = it }) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -226,51 +240,52 @@ fun CamerasScreen(graph: LumaGraph) {
                     }
                 } else {
                     val gridState = rememberLazyGridState()
+                    var gridCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         state = gridState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().onGloballyPositioned { gridCoordinates = it },
                         contentPadding = PaddingValues(top = 4.dp, bottom = dockBottomPadding + 88.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        itemsIndexed(items, key = { _, cam -> cam.id }) { _, camera ->
+                        items(items, key = { it.id }) { camera ->
                             val isDragging = camera.id == draggedId
                             LensCard(
                                 camera = camera,
                                 dialPosition = dialPositions[camera.id],
                                 dragging = false,
                                 onTap = {
-                                    if (camera.isUnlocked) detailCamera = camera else unlocking = camera
+                                    if (camera.isUnlocked) detailCamera = camera else vm.unlockGate.request(camera)
                                 },
                                 onDoubleTap = { toggleMount(camera) },
                                 onToggleMount = { toggleMount(camera) },
                                 modifier = Modifier
-                                    .animateItem()
                                     .alpha(if (isDragging) 0.25f else 1f)
-                                    .onGloballyPositioned { coords ->
-                                        cardRoots[camera.id] = coords.positionInRoot() to Size(
-                                            coords.size.width.toFloat(),
-                                            coords.size.height.toFloat(),
-                                        )
-                                    }
                                     .pointerInput(camera.id) {
                                         detectDragGesturesAfterLongPress(
                                             onDragStart = { localOffset ->
                                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                val (rootPos, rootSize) = cardRoots[camera.id] ?: (Offset.Zero to Size.Zero)
+                                                val grid = gridCoordinates?.takeIf { it.isAttached } ?: return@detectDragGesturesAfterLongPress
+                                                val layout = gridState.layoutInfo
+                                                val item = layout.visibleItemsInfo.firstOrNull { it.key == camera.id } ?: return@detectDragGesturesAfterLongPress
+                                                val rootPos = grid.localToRoot(Offset(item.offset.x.toFloat(), (item.offset.y - layout.viewportStartOffset).toFloat()))
+                                                dragOrigin = rootPos - (overlayCoordinates?.positionInRoot() ?: Offset.Zero)
                                                 draggedId = camera.id
                                                 dragOffset = Offset.Zero
                                                 dragPointerInRoot = rootPos + localOffset
-                                                draggedWidthPx = rootSize.width
+                                                draggedWidthPx = item.size.width.toFloat()
                                             },
                                             onDrag = { change, amount ->
                                                 change.consume()
                                                 dragOffset += amount
                                                 dragPointerInRoot = dragPointerInRoot?.plus(amount)
                                             },
-                                            onDragEnd = ::dropCard,
-                                            onDragCancel = ::dropCard,
+                                            onDragEnd = { finishDrag() },
+                                            onDragCancel = {
+                                                draggedId = null
+                                                dragPointerInRoot = null
+                                            },
                                         )
                                     },
                             )
@@ -297,8 +312,8 @@ fun CamerasScreen(graph: LumaGraph) {
                 .padding(bottom = dockBottomPadding),
         )
 
+        // 悬浮在最上层的拖拽跟手幽灵卡片，悬停到底座上方时缩小预览
         if (draggedCamera != null && draggedWidthPx > 0f) {
-            val basePos = cardRoots[draggedCamera.id]?.first ?: Offset.Zero
             val widthDp = with(density) { draggedWidthPx.toDp() }
             LensCard(
                 camera = draggedCamera,
@@ -312,8 +327,8 @@ fun CamerasScreen(graph: LumaGraph) {
                     .zIndex(20f)
                     .offset {
                         IntOffset(
-                            (basePos.x + dragOffset.x).roundToInt(),
-                            (basePos.y + dragOffset.y).roundToInt(),
+                            (dragOrigin.x + dragOffset.x).roundToInt(),
+                            (dragOrigin.y + dragOffset.y).roundToInt(),
                         )
                     }
                     .graphicsLayer {
@@ -357,30 +372,26 @@ fun CamerasScreen(graph: LumaGraph) {
         )
     }
 
-    unlocking?.let { camera ->
-        UnlockDialog(
-            camera = camera,
-            isDownloading = downloadingCameraId == camera.id,
-            onUnlocked = {
-                downloadingCameraId = camera.id
-                vm.unlock(
-                    camera = camera,
-                    onFailure = { error ->
-                        downloadingCameraId = null
-                        unlocking = null
-                        onFailure(error)
-                    },
-                    onSuccess = {
-                        downloadingCameraId = null
-                        toast.show(ctx.getString(R.string.camera_unlock_done, camera.localizedName(ctx)))
-                        unlocking = null
-                    },
-                )
-            },
-            onDismiss = {
-                downloadingCameraId = null
-                unlocking = null
-            },
-        )
+    vm.unlockGate.target?.let { camera ->
+        RewardSheet(
+            gate = vm.unlockGate,
+            title = stringResource(R.string.camera_unlock_title, camera.localizedName()),
+            message = stringResource(R.string.camera_unlock_message),
+            watchLabel = stringResource(R.string.camera_watch_to_unlock),
+            applyingLabel = stringResource(R.string.camera_installing),
+            preview = { CameraCover(camera, Modifier.fillMaxSize(), glyphBadge = false) },
+        ) { selected, complete ->
+            vm.unlock(
+                camera = selected,
+                onFailure = { error ->
+                    complete(false)
+                    onFailure(error)
+                },
+                onSuccess = {
+                    complete(true)
+                    toast.show(resources.getString(R.string.camera_unlock_done, selected.localizedName(ctx)))
+                },
+            )
+        }
     }
 }

@@ -8,14 +8,17 @@ import androidx.annotation.RequiresApi
 import com.luma.core.model.edit.PhotoEditParams
 
 /**
- * Hardware-accelerated GPU preview helpers using Android [RenderEffect] (API 31+) and AGSL [RuntimeShader]
- * (API 33+). Full-resolution exports and older API levels use [PhotoEditRenderer] for identical pixel math.
+ * 基于 Android [RenderEffect]（API 31+）和 AGSL [RuntimeShader]（API 33+）的硬件加速 GPU 预览工具。
+ * 全分辨率导出与低版本系统则由 [PhotoEditRenderer] 执行完全一致的像素级数学运算。
  */
 object GpuEditEffect {
+    /** 当前系统是否支持 [RenderEffect]（Android 12 / API 31+）。 */
     fun supportsRenderEffect(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    /** 当前系统是否支持 AGSL [RuntimeShader]（Android 13 / API 33+）。 */
     fun supportsRuntimeShader(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-    /** Builds a GPU [RenderEffect] for uniform blur preview on API 31+. */
+    /** 在 API 31+ 上构建用于均匀模糊预览的 GPU [RenderEffect]。 */
     @RequiresApi(Build.VERSION_CODES.S)
     fun blurRenderEffect(radiusPx: Float): RenderEffect? {
         if (radiusPx < 0.5f) return null
@@ -23,8 +26,8 @@ object GpuEditEffect {
     }
 
     /**
-     * Builds an AGSL [RuntimeShader]-backed [RenderEffect] for real-time GPU exposure & color adjustments
-     * on Android 13+ (API 33+).
+     * 在 Android 13+（API 33+）上构建基于 AGSL [RuntimeShader] 的 [RenderEffect]，
+     * 用于实时 GPU 曝光与色彩调节预览。
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun colorAdjustRenderEffect(params: PhotoEditParams): RenderEffect {

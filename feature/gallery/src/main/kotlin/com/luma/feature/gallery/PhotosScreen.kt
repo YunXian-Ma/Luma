@@ -58,6 +58,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import com.luma.core.ui.R as UiR
 
+/**
+ * 原片时间线页面：按本地日期分组展示所有原始照片缩略图网格，支持加载失败重试及点击跳转到对应照片集。
+ */
 @Composable
 fun PhotosScreen(
     graph: LumaGraph,
@@ -71,6 +74,7 @@ fun PhotosScreen(
     val dateTimes = remember(locale, zone) {
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withLocale(locale).withZone(zone)
     }
+    // 递增 retryToken 触发 remember 重新订阅 Flow，实现失败重试
     var retryToken by remember(graph) { mutableIntStateOf(0) }
     val state by remember(graph, retryToken) {
         graph.media.observeOriginalPhotos()
@@ -81,6 +85,7 @@ fun PhotosScreen(
             }
     }.collectAsStateWithLifecycle(initialValue = null)
     val photos = (state as? LumaResult.Ok)?.value.orEmpty()
+    // 按本地日期聚合照片，用于渲染按天分组的网格列表
     val days = remember(photos, zone) { groupPhotosByLocalDate(photos, zone) }
 
     LazyVerticalGrid(
@@ -154,6 +159,7 @@ fun PhotosScreen(
     }
 }
 
+/** 单日照片分组的标题栏，显示格式化日期与当日照片数量。 */
 @Composable
 private fun PhotoDayHeader(day: LocalDate, count: Int, dates: DateTimeFormatter) {
     val palette = LocalLumaPalette.current
@@ -167,6 +173,7 @@ private fun PhotoDayHeader(day: LocalDate, count: Int, dates: DateTimeFormatter)
     }
 }
 
+/** 原片时间线中的单个方形缩略图单元，优先加载缩略图路径并在未就绪时展示占位图标。 */
 @Composable
 private fun PhotoThumbnail(
     graph: LumaGraph,

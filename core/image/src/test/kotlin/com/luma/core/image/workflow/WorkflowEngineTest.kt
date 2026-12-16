@@ -128,7 +128,10 @@ class WorkflowEngineTest {
 
         val result = engine.render(testPhoto(), workflow)
 
-        assertEquals(RED, result.getPixel(20, 20))
+        val subject = result.getPixel(20, 20)
+        assertTrue(Color.red(subject) in 1..254)
+        assertEquals(0, Color.green(subject))
+        assertEquals(0, Color.blue(subject))
         assertEquals(GREEN, result.getPixel(5, 5))
     }
 
@@ -351,7 +354,7 @@ class WorkflowEngineTest {
                 nodes = listOf(
                     SubjectNode(id = "subject"),
                     AssetNode(id = "background", assetId = 10L, fit = AssetFit.COVER),
-                    BlendNode(id = "output", inputs = listOf("background", "subject")),
+                    BlendNode(id = "output", inputs = listOf("background", "subject"), harmonize = false),
                 ),
                 output = "output",
             )

@@ -11,12 +11,13 @@ import com.luma.core.database.sql.run
 import com.luma.core.model.photoset.PhotoSetItem
 import com.luma.core.model.photoset.PhotoSetItems
 
+/** 查询指定照片集的原图媒体资产 ID（若原图已被删除则返回 null）。 */
 internal fun SQLiteConnection.rootOf(setId: Long): Long? =
     queryOne("SELECT root_media_asset_id FROM photo_set WHERE photo_set_id = ?", listOf(setId)) { it.longOrNull(0) }
 
-/** The set's original (if still there) and works, in display order. */
+/** 按展示顺序返回照片集的原图（若仍存在）及所有创作作品。 */
 internal fun SQLiteConnection.setItems(setId: Long): List<PhotoSetItem> {
-    // The root row may predate set ids (photo_set_id NULL); items must always carry their set.
+    // 早期原图记录的 photo_set_id 可能为 NULL，这里显式补齐所属照片集 ID
     val original = rootOf(setId)?.let { mediaById(it) }?.copy(photoSetId = setId)
     val works = query(
         "SELECT $CREATIVE_WORK_COLS FROM creative_work WHERE photo_set_id = ? ORDER BY created_at DESC, creative_work_id DESC",
@@ -25,10 +26,11 @@ internal fun SQLiteConnection.setItems(setId: Long): List<PhotoSetItem> {
     return PhotoSetItems.order(original, works)
 }
 
+/** 将照片集的 `last_activity_at` 更新为当前时间，使其在列表中置顶。 */
 internal fun SQLiteConnection.touchSet(setId: Long) =
     run("UPDATE photo_set SET last_activity_at = $NOW_SQL WHERE photo_set_id = ?", listOf(setId))
 
-/** Re-derives the cached cover; removes the set and its album links once it has no items. */
+/** 重新推导照片集的缓存封面；当照片集中已无任何条目时，连同相册关联一并删除该照片集。 */
 internal fun SQLiteConnection.refreshSet(setId: Long) {
     val items = setItems(setId)
     if (items.isEmpty()) {

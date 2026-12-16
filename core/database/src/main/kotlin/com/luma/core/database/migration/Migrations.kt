@@ -4,11 +4,12 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 import com.luma.core.database.sql.scalarLong
 
-/** Upgrades databases created from an older docs/database/schema.sql. */
+/** 将旧版 `docs/database/schema.sql` 创建的数据库逐步升级到最新版本。 */
 internal object Migrations {
-    /** Must match `PRAGMA user_version` at the end of docs/database/schema.sql. */
+    /** 必须与 `docs/database/schema.sql` 末尾的 `PRAGMA user_version` 保持一致。 */
     const val CURRENT_VERSION = 18L
 
+    /** 从当前数据库 `user_version` 起按顺序执行增量迁移脚本，直到达到 [CURRENT_VERSION]。 */
     fun migrate(conn: SQLiteConnection) {
         var version = conn.scalarLong("PRAGMA user_version")
         while (version < CURRENT_VERSION) {
@@ -18,11 +19,12 @@ internal object Migrations {
         }
     }
 
+    /** 各起始版本号到对应升级 SQL 语句列表的映射表。 */
     private val steps: Map<Long, List<String>> = mapOf(
-        // v1 -> v2: keep only native / nine-grid / gif, add the portrait cutout camera.
+        // v1 -> v2：仅保留原生 / 九宫格 / GIF 三款内置相机，并新增人像抠图相机。
         1L to listOf(
-            // User cameras whose built-in base is being removed fall back to the native camera;
-            // their own config_json snapshot still carries the effect they were created with.
+            // 原先基于待移除内置相机的用户自定义相机统一回退到原生相机；
+            // 它们自身的 config_json 快照中仍保留着创建时的效果参数。
             """UPDATE camera_profile
                SET base_camera_profile_id = (SELECT camera_profile_id FROM camera_profile WHERE profile_key = 'native')
                WHERE profile_origin = 1
@@ -31,7 +33,7 @@ internal object Migrations {
                    WHERE profile_origin = 0 AND profile_key NOT IN ('native', 'nine-grid', 'gif')
                  )""",
             "DELETE FROM camera_profile WHERE profile_origin = 0 AND profile_key NOT IN ('native', 'nine-grid', 'gif')",
-            // History keeps its name/config snapshot; only the dangling profile reference is cleared.
+            // 历史创作记录本身保留了相机名称与配置快照，此处仅清理失效的外键引用。
             """UPDATE creative_work SET camera_profile_id = NULL
                WHERE camera_profile_id IS NOT NULL
                  AND camera_profile_id NOT IN (SELECT camera_profile_id FROM camera_profile)""",
@@ -42,7 +44,7 @@ internal object Migrations {
             "UPDATE camera_profile SET sort_order = 30 WHERE profile_key = 'nine-grid'",
             "UPDATE camera_profile SET sort_order = 40, description = '连续捕捉并生成循环动图' WHERE profile_key = 'gif'",
         ),
-        // v2 -> v3: photo sets, albums, camera style keys; backfill sets from originals and works.
+        // v2 -> v3：引入照片集（photo_set）、相册（album）与相机风格键，并从历史原图与作品回填照片集数据。
         2L to listOf(
             "ALTER TABLE media_asset ADD COLUMN photo_set_id INTEGER",
             "CREATE INDEX idx_media_asset_set ON media_asset (photo_set_id)",
@@ -83,20 +85,20 @@ internal object Migrations {
             "UPDATE camera_profile SET style_key = 'stickers' WHERE profile_key = 'cutout'",
             "UPDATE camera_profile SET style_key = 'grids' WHERE profile_key = 'nine-grid'",
             "UPDATE camera_profile SET style_key = 'loops' WHERE profile_key = 'gif'",
-            // v2 recorded native photos/videos as completed works whose output was the original itself;
-            // in v3 the original alone is the set's first item, so those works would duplicate it.
+            // v2 将原生拍照/录像也记录为输出即原图的已完成任务；
+            // 在 v3 中原图本身就是照片集的首个条目，保留这些任务会导致重复展示。
             """DELETE FROM creative_work WHERE creative_work_id IN (
                  SELECT l.creative_work_id FROM creative_work_asset l
                  JOIN media_asset m ON m.media_asset_id = l.media_asset_id
                  WHERE l.asset_role = 2 AND m.origin_kind IN (0, 1))""",
             "DELETE FROM creative_work_asset WHERE creative_work_id NOT IN (SELECT creative_work_id FROM creative_work)",
-            // Every camera/picker original roots its own set; the set id reuses the asset id.
+            // 每张相机拍摄或相册导入的原图各自开启一个照片集，且照片集 ID 直接复用原图资产 ID。
             """INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, last_activity_at, created_at)
                SELECT media_asset_id, media_asset_id, media_asset_id, created_at, created_at
                FROM media_asset WHERE origin_kind IN (0, 1)""",
             "UPDATE media_asset SET photo_set_id = media_asset_id WHERE origin_kind IN (0, 1)",
-            // Works join the set of the original their first input leads back to: an output used as input
-            // is followed to the work that produced it, repeatedly, until a camera/picker original is reached.
+            // 创作任务通过首个输入资产向上回溯到源头原图所属的照片集：
+            // 若输入本身是另一项任务的输出，则沿着产出链递归追踪，直至找到拍摄或导入的原图。
             "CREATE TEMP TABLE work_root (creative_work_id INTEGER PRIMARY KEY, photo_set_id INTEGER NOT NULL)",
             """INSERT INTO temp.work_root (creative_work_id, photo_set_id)
                WITH RECURSIVE
@@ -124,7 +126,7 @@ internal object Migrations {
             """UPDATE creative_work SET photo_set_id = (
                  SELECT r.photo_set_id FROM temp.work_root r WHERE r.creative_work_id = creative_work.creative_work_id)""",
             "DROP TABLE temp.work_root",
-            // Works whose input is gone keep a set of their own.
+            // 原输入已丢失的创作任务各自保留一个独立的照片集。
             """INSERT INTO photo_set (photo_set_id, root_media_asset_id, cover_media_asset_id, last_activity_at, created_at)
                SELECT 1000000000 + creative_work_id, NULL, NULL, created_at, created_at
                FROM creative_work WHERE photo_set_id IS NULL""",
@@ -150,11 +152,11 @@ internal object Migrations {
                WHERE w.status = 2 AND w.photo_set_id IS NOT NULL
                GROUP BY a.album_id, w.photo_set_id""",
         ),
-        // v3 -> v4: official style albums removed; every set belongs to at most one user album.
+        // v3 -> v4：移除官方预设风格相册；每个照片集至多属于一个用户自定义相册。
         3L to listOf(
             "DELETE FROM album_photo_set WHERE album_id IN (SELECT album_id FROM album WHERE album_origin = 0)",
             "DELETE FROM album WHERE album_origin = 0",
-            // Keep only the newest membership of each set: latest added_at, then the higher album_id.
+            // 每个照片集仅保留最新一条相册归属（按 added_at 倒序，若相同则取更大的 album_id）。
             """DELETE FROM album_photo_set WHERE EXISTS (
                  SELECT 1 FROM album_photo_set n
                  WHERE n.photo_set_id = album_photo_set.photo_set_id
@@ -164,13 +166,13 @@ internal object Migrations {
             "CREATE UNIQUE INDEX idx_album_photo_set_one ON album_photo_set (photo_set_id)",
             "ALTER TABLE camera_profile DROP COLUMN style_key",
         ),
-        // v4 -> v5: camera unlock flag (every existing camera stays unlocked); built-in and user cameras share one order.
+        // v4 -> v5：增加相机解锁标记（已有相机默认保持已解锁）；内置相机与用户相机共用同一排序序列。
         4L to listOf(
             "ALTER TABLE camera_profile ADD COLUMN is_unlocked INTEGER NOT NULL DEFAULT 1 CHECK (is_unlocked IN (0, 1))",
             "DROP INDEX idx_camera_profile_display",
             "CREATE INDEX idx_camera_profile_display ON camera_profile (is_enabled, sort_order, camera_profile_id)",
         ),
-        // v5 -> v6: camera_asset table for camera materials.
+        // v5 -> v6：新增 `camera_asset` 表，用于存储相机工作流关联的素材资源。
         5L to listOf(
             """CREATE TABLE camera_asset (
                  camera_asset_id INTEGER PRIMARY KEY,
@@ -187,7 +189,7 @@ internal object Migrations {
             "CREATE INDEX idx_camera_asset_camera ON camera_asset (camera_profile_id)",
             "CREATE INDEX idx_camera_asset_draft ON camera_asset (draft_key)",
         ),
-        // v6 -> v7: replace development-only custom cameras with the bundled preset catalog.
+        // v6 -> v7：移除开发期临时自定义相机，写入打包内置的预设相机目录。
         6L to listOf(
             """UPDATE creative_work
                SET camera_profile_id = NULL
@@ -225,7 +227,7 @@ internal object Migrations {
                  (1002, 10, NULL, 0, 'assets/sticker_background_sakura_city.jpg', 2160, 4320, 'Sakura city background', 'bundled'),
                  (1003, 11, NULL, 0, 'assets/sticker_background_tropical_island.jpg', 2160, 3845, 'Tropical island background', 'bundled')""",
         ),
-        // v7 -> v8: add AI reference assets and move AI prompts into the versioned resource pack.
+        // v7 -> v8：补充 AI 参考图素材，并将 AI 提示词迁移到带版本号的资源包中。
         7L to listOf(
             """CREATE TABLE camera_asset_v8 (
                  camera_asset_id INTEGER PRIMARY KEY,
@@ -267,7 +269,7 @@ internal object Migrations {
                  (1005, 7, NULL, 3, 'assets/ai_reference_dark_fantasy.png', 1664, 2496, 'AI reference: dark fantasy portrait and dramatic lighting', 'resource_pack'),
                  (1006, 8, NULL, 3, 'assets/ai_reference_voxel_world.png', 1664, 2496, 'AI reference: blocky voxel-world selfie composition', 'resource_pack')""",
         ),
-        // v8 -> v9: align AI camera labels with their reference images while keeping stable profile keys.
+        // v8 -> v9：保持稳定的 profile_key 不变，将 AI 相机的名称与描述对齐到其参考图风格。
         8L to listOf(
             """UPDATE camera_profile
                SET name = CASE profile_key
@@ -282,8 +284,8 @@ internal object Migrations {
                    END
                WHERE profile_key IN ('ai-summer-cartoon', 'ai-sakura-city', 'ai-tropical-island')""",
         ),
-        // v9 -> v10: resource-pack cameras become data-driven (labels_json, preview_ref covers), AI keys are
-        // renamed after their templates, and five new AI template cameras are registered.
+        // v9 -> v10：资源包相机改为数据驱动（新增 `labels_json` 与 `preview_ref` 封面），
+        // 按模板重命名 AI 相机键，并注册 5 款新的 AI 模板相机。
         9L to listOf(
             "ALTER TABLE camera_profile ADD COLUMN labels_json TEXT NOT NULL DEFAULT '{}'",
             """UPDATE camera_profile SET profile_key = CASE profile_key WHEN 'ai-summer-cartoon' THEN 'ai-neon-city' WHEN 'ai-sakura-city' THEN 'ai-dark-fantasy' WHEN 'ai-tropical-island' THEN 'ai-voxel-buddy' END
@@ -368,7 +370,7 @@ internal object Migrations {
                  (1010, 15, NULL, 3, 'assets/ai_reference_wanted_poster.png', 1024, 1536, 'AI template: Wild West donut-thief wanted poster', 'resource_pack'),
                  (1011, 16, NULL, 3, 'assets/ai_reference_claymation.png', 1024, 1536, 'AI template: claymation character in a clay kitchen', 'resource_pack')""",
         ),
-        // v10 -> v11: retire the dark-fantasy camera (history keeps its snapshot) and add three sprite-sheet GIF cameras.
+        // v10 -> v11：下线“暗黑幻想”相机（历史记录仍保留其快照），并新增 3 款精灵图 GIF 动图相机。
         10L to listOf(
             "UPDATE creative_work SET camera_profile_id = NULL WHERE camera_profile_id = 7",
             "DELETE FROM camera_asset WHERE camera_asset_id = 1005",
@@ -396,12 +398,12 @@ internal object Migrations {
                  (1013, 18, NULL, 3, 'assets/ai_reference_gif_sneeze.png', 1024, 1024, 'AI sprite sheet: 3x3 sneeze rocket frames', 'resource_pack'),
                  (1014, 19, NULL, 3, 'assets/ai_reference_gif_bubblegum.png', 1024, 1024, 'AI sprite sheet: 3x3 bubble gum pop frames', 'resource_pack')""",
         ),
-        // v11 -> v12: the four built-in capture modes get cover art like every resource-pack camera.
+        // v11 -> v12：为四款基础内置拍摄模式补充与其他资源包相机一致的封面图路径。
         11L to listOf(
             """UPDATE camera_profile SET preview_ref = 'file:///android_asset/camera-covers/' || profile_key || '.jpg'
                WHERE profile_key IN ('native', 'cutout', 'nine-grid', 'gif')""",
         ),
-        // v12 -> v13: remove the unused legacy "base camera" relationship from the live schema.
+        // v12 -> v13：从线上表结构中移除已废弃的 `base_camera_profile_id` 关联列。
         12L to listOf(
             """CREATE TABLE camera_profile_v13 (
                  camera_profile_id INTEGER PRIMARY KEY,
@@ -443,7 +445,7 @@ internal object Migrations {
                   WHERE camera_profile_id = NEW.camera_profile_id;
                END""",
         ),
-        // v13 -> v14: add a prompt-only, full-photo meme camera with independently configured frame/GIF output.
+        // v13 -> v14：新增纯提示词驱动的全图梗图相机，支持独立配置切帧与 GIF 输出。
         13L to listOf(
             """INSERT INTO camera_profile (
                  camera_profile_id, profile_key, profile_origin, camera_kind, name, description, prompt,
@@ -455,13 +457,13 @@ internal object Migrations {
                  '{"zh":{"name":"AI 20格梗图循环","description":"把下班失败变成 20 格循环梗图"},"en":{"name":"AI Meme Loop","description":"A 20-frame loop about failing to clock out"}}'
                )""",
         ),
-        // v14 -> v15: configure explicit per-frame dimensions (240x300) for ai-meme-loop-20 sprite slicing.
+        // v14 -> v15：为 `ai-meme-loop-20` 的精灵图切分显式配置单帧像素尺寸（240x300）。
         14L to listOf(
             """UPDATE camera_profile
                SET config_json = '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":120,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}'
                WHERE profile_key = 'ai-meme-loop-20'""",
         ),
-        // v15 -> v16: add a 30-frame single-scene coherent meme loop camera (ai-meme-calm-loop-30).
+        // v15 -> v16：新增 30 帧单场景连贯梗图循环相机（`ai-meme-calm-loop-30`）。
         15L to listOf(
             """INSERT INTO camera_profile (
                  camera_profile_id, profile_key, profile_origin, camera_kind, name, description, prompt,
@@ -473,7 +475,7 @@ internal object Migrations {
                  '{"zh":{"name":"AI 30格从容破防","description":"表面游刃有余，内心汗流浃背"},"en":{"name":"AI 30-Frame Chill","description":"Calm outside, panicking inside"}}'
                )""",
         ),
-        // v16 -> v17: add read-only camera_category system table and assign category_id to every camera.
+        // v16 -> v17：新增只读系统表 `camera_category`，并为所有相机分配 `category_id`。
         16L to listOf(
             """CREATE TABLE camera_category (
                  camera_category_id INTEGER PRIMARY KEY,
@@ -492,7 +494,7 @@ internal object Migrations {
             "UPDATE camera_profile SET category_id = 3 WHERE profile_key IN ('ai-neon-city', 'ai-voxel-buddy', 'ai-action-figure', 'ai-renaissance-cat', 'ai-claymation')",
             "UPDATE camera_profile SET category_id = 4 WHERE profile_key IN ('sticker-summer-sky', 'sticker-sakura-city', 'sticker-tropical-island')",
         ),
-        // v17 -> v18: slow down meme GIF frame durations so expressions read clearly.
+        // v17 -> v18：放慢梗图 GIF 每帧停留时长，使表情变化更清晰易读。
         17L to listOf(
             """UPDATE camera_profile
                SET config_json = '{"workflow":{"version":1,"nodes":[],"output":"","mode":"AI_CREATIVE","generationPrompt":null,"referenceImageAssetId":null,"promptPackKey":"ai-meme-loop-20","includeReferenceImage":false,"aiInputMode":"FULL_PHOTO","sprite":{"rows":5,"columns":4,"frameMs":180,"frameWidth":240,"frameHeight":300},"splitSpriteSheet":true,"encodeGif":true}}'

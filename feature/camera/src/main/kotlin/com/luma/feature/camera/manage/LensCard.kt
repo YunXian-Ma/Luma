@@ -64,7 +64,7 @@ import com.luma.feature.camera.R
 private val CardShape = RoundedCornerShape(20.dp)
 private val CoverShape = RoundedCornerShape(15.dp)
 
-/** Clean, tape-free lens card with subtle mechanical bayonets and multiple gestures. */
+/** 干净无胶带装饰的镜头卡片：展示镜头封面、格式角标、转盘序号、锁定遮罩，支持点击、双击与装卸操作。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LensCard(
@@ -78,18 +78,13 @@ internal fun LensCard(
 ) {
     val palette = LocalLumaPalette.current
     val saturation by animateFloatAsState(if (camera.isUnlocked) 1f else 0f, tween(900), label = "lensSat")
-    val lift by animateFloatAsState(
-        if (dragging) 1f else 0f,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "lensLift",
-    )
     val workflow = remember(camera.configJson) { parseWorkflow(camera.configJson) }
     val mounted = dialPosition != null
 
     Column(
         modifier
             .fillMaxWidth()
-            .shadow(4.dp + 14.dp * lift, CardShape, clip = false, ambientColor = palette.spot, spotColor = palette.ink.copy(alpha = 0.16f))
+            .then(if (dragging) Modifier.shadow(12.dp, CardShape) else Modifier)
             .clip(CardShape)
             .background(palette.card)
             .then(
@@ -166,6 +161,7 @@ internal fun LensCard(
     }
 }
 
+/** 镜头处理模式角标（GIF / AI / 本地特效 / 经典）。 */
 @Composable
 internal fun FormatBadge(camera: CameraProfile, workflow: CameraWorkflow?, modifier: Modifier = Modifier) {
     val label = when {
@@ -184,6 +180,7 @@ internal fun FormatBadge(camera: CameraProfile, workflow: CameraWorkflow?, modif
     )
 }
 
+/** 镜头在快门转盘上的槽位序号徽章，第 1 位（默认镜头）带星标高亮。 */
 @Composable
 internal fun MountIndexBadge(position: Int, modifier: Modifier = Modifier) {
     val palette = LocalLumaPalette.current
@@ -198,6 +195,7 @@ internal fun MountIndexBadge(position: Int, modifier: Modifier = Modifier) {
     )
 }
 
+/** 卡片右下角圆形装卸/解锁切换按钮，挂载状态变化时带弹性缩放反馈。 */
 @Composable
 private fun MountToggleButton(unlocked: Boolean, mounted: Boolean, onClick: () -> Unit) {
     val palette = LocalLumaPalette.current
@@ -237,6 +235,7 @@ private fun MountToggleButton(unlocked: Boolean, mounted: Boolean, onClick: () -
     }
 }
 
+/** 手绘锁头线性图标，用于未解锁相机封面与火漆印章。 */
 @Composable
 internal fun LockGlyph(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {

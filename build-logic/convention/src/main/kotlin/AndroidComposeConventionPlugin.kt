@@ -2,7 +2,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 
-/** Adds Compose compiler plus the shared Compose dependency set. Apply after an Android plugin. */
+/** 配置 Jetpack Compose 编译器及共享 Compose 依赖集。需在 Android 应用或库插件之后应用。 */
 class AndroidComposeConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("org.jetbrains.kotlin.plugin.compose")

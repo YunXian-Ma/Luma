@@ -7,12 +7,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import com.luma.core.ui.ads.LocalRewardedAds
 import androidx.core.view.WindowCompat
 import com.luma.core.designsystem.LumaTheme
 import com.luma.core.designsystem.LumaToastHost
 import com.luma.core.designsystem.ToastState
 
-/** AppCompat is required for the per-app language setting below Android 13. */
+/** 应用单 Activity 入口；继承 [AppCompatActivity] 以支持在 Android 13 以下版本实现应用内独立语言切换。 */
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,10 +26,12 @@ class MainActivity : AppCompatActivity() {
         val app = application as LumaApplication
         setContent {
             LumaTheme {
-                LumaToastHost(remember { ToastState() }) {
-                    LumaNavHost(app) { lightStatus, lightNavigation ->
-                        bars.isAppearanceLightStatusBars = lightStatus
-                        bars.isAppearanceLightNavigationBars = lightNavigation
+                CompositionLocalProvider(LocalRewardedAds provides remember { GoogleRewardedAds(this@MainActivity) }) {
+                    LumaToastHost(remember { ToastState() }) {
+                        LumaNavHost(app) { lightStatus, lightNavigation ->
+                            bars.isAppearanceLightStatusBars = lightStatus
+                            bars.isAppearanceLightNavigationBars = lightNavigation
+                        }
                     }
                 }
             }

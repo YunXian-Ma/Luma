@@ -30,7 +30,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import java.io.File
 
-/** Blue status dot; pulses while a task is processing, steady when unread. */
+/** 蓝色状态圆点；任务处理中时呈现透明度脉冲，未读状态时常亮。 */
 @Composable
 fun StatusDot(pulsing: Boolean, modifier: Modifier = Modifier, size: Int = 10) {
     val t = rememberInfiniteTransition(label = "dot")
@@ -38,7 +38,7 @@ fun StatusDot(pulsing: Boolean, modifier: Modifier = Modifier, size: Int = 10) {
     Box(modifier.size(size.dp).alpha(if (pulsing) a else 1f).background(LumaColors.AccentBlue, LumaShapes.Circle))
 }
 
-/** Loads a local file (image, GIF or video frame) through Coil. */
+/** 通过 Coil 异步加载本地媒体文件（支持静态图片、GIF 动图或视频首帧）。 */
 @Composable
 fun LocalMedia(file: File?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
     val ctx = LocalContext.current
@@ -50,6 +50,7 @@ fun LocalMedia(file: File?, modifier: Modifier = Modifier, contentScale: Content
     )
 }
 
+/** 主胶囊操作按钮，支持禁用态降透明度和主色/深色背景切换。 */
 @Composable
 fun PrimaryPillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, accent: Boolean = true) {
     Box(
@@ -63,11 +64,13 @@ fun PrimaryPillButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
     ) { Text(text, style = LumaType.Button, color = Color.White) }
 }
 
+/** 浅色页面中的分节标题文本。 */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, style = LumaType.Section, color = LumaColors.InkLight, modifier = modifier.padding(top = 18.dp, bottom = 8.dp))
 }
 
+/** 列表或区域为空时居中展示的提示文本。 */
 @Composable
 fun EmptyHint(text: String, modifier: Modifier = Modifier) {
     Text(

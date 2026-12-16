@@ -7,24 +7,23 @@ import com.squareup.gifencoder.Image
 import com.squareup.gifencoder.Multiset
 
 /*
- * Square gifencoder's own median-cut quantizer and Floyd-Steinberg ditherer scan every pixel
- * against the whole palette with boxed colours, which takes about 14 s for one 480x640 frame on a
- * mid-range phone. These two plug into the same extension points but work on a 32768-bin histogram
- * and a nearest-colour lookup table, so a frame takes a fraction of a second. Colours are matched at
- * 5 bits per channel, which is a little coarser than exact but not visible in a GIF.
+ * Square gifencoder 自带的中位切分量化器与 Floyd-Steinberg 抖动器会对每个像素装箱遍历整个调色板，
+ * 在中端手机上编码一帧 480x640 图像约需 14 秒。此处实现同一扩展接口，改用 32768 桶直方图（5-5-5 RGB）
+ * 与最近色查找表，将单帧耗时降至零点几秒；每通道 5 bit 的量化粒度虽略粗糙，但在 GIF 中几乎不可察觉。
  */
 
 private const val BINS = 1 shl 15
 
 private fun component(c: Color, index: Int) = (c.getComponent(index) * 255.0 + 0.5).toInt().coerceIn(0, 255)
 
-/** Median cut over the colour histogram: repeatedly splits the box with the widest colour range at its pixel-count median. */
+/** 基于色彩直方图的中位切分量化器：反复选取色彩跨度最大的桶区间，并在像素数中位数处一分为二。 */
 internal class HistogramQuantizer : ColorQuantizer {
     override fun quantize(colors: Multiset<Color>, maxColorCount: Int): MutableSet<Color> {
         val count = IntArray(BINS)
         val sumR = IntArray(BINS)
         val sumG = IntArray(BINS)
         val sumB = IntArray(BINS)
+        // 将所有颜色聚合到 32768 个 5-5-5 RGB 桶中
         for (color in colors.distinctElements) {
             val n = colors.count(color)
             val r = component(color, 0)
@@ -71,6 +70,7 @@ internal class HistogramQuantizer : ColorQuantizer {
 
             val from = starts[best]
             val to = ends[best]
+            // 按选定通道值对当前区间内的桶排序，并按像素累计总数在中位数位置切分
             val keys = LongArray(to - from) { (channel(bins[from + it], bestChannel).toLong() shl 32) or bins[from + it].toLong() }
             keys.sort()
             for (k in keys.indices) bins[from + k] = (keys[k] and 0xFFFFFFFFL).toInt()
@@ -107,13 +107,14 @@ internal class HistogramQuantizer : ColorQuantizer {
     }
 }
 
-/** Floyd-Steinberg error diffusion against the palette, using a lookup table for the nearest colour. */
+/** 基于查找表加速的 Floyd-Steinberg 误差扩散抖动器，避免逐像素线性扫描调色板。 */
 internal class LookupDitherer : Ditherer {
     override fun dither(image: Image, palette: MutableSet<Color>): Image {
         val colors = palette.toList()
         val pr = IntArray(colors.size) { component(colors[it], 0) }
         val pg = IntArray(colors.size) { component(colors[it], 1) }
         val pb = IntArray(colors.size) { component(colors[it], 2) }
+        // 预计算每个 5-5-5 颜色桶对应的最近调色板索引
         val nearest = ShortArray(BINS)
         for (bin in 0 until BINS) {
             val r = ((bin shr 10) shl 3) + 4
@@ -137,6 +138,7 @@ internal class LookupDitherer : Ditherer {
         val width = image.width
         val height = image.height
         val out = Array(height) { arrayOfNulls<Color>(width) }
+        // 仅保留当前行与下一行的误差缓冲区，左右各留 1 像素哨兵避免边界判断
         var current = FloatArray((width + 2) * 3)
         var next = FloatArray((width + 2) * 3)
         for (y in 0 until height) {

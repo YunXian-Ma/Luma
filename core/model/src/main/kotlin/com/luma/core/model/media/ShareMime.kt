@@ -1,7 +1,10 @@
 package com.luma.core.model.media
 
-/** MIME type for a share intent carrying files of the given types. */
+/**
+ * 根据待分享文件列表的 MIME 类型计算适用于 Android Share Intent 的聚合 MIME 类型。
+ */
 object ShareMime {
+    // 归并多个文件的 mimeTypes：空列表默认 "image/*"，单一类型原样返回，同大类合并为 "<type>/*"，跨大类回退为 "*/*"。
     fun of(mimeTypes: List<String>): String {
         val distinct = mimeTypes.distinct()
         return when {

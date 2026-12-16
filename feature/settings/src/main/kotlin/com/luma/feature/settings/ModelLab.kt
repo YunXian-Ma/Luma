@@ -36,7 +36,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -64,8 +64,9 @@ private val LabMint = Color(0xFF7FE3C8)
 private val LabInk = Color(0xFF0C1A18)
 
 /**
- * The hidden model lab, opened by tapping the version pill: a full-screen blueprint sheet where the
- * image-generation endpoint (base URL, API key, model) is filled in. Saving clears AI consent.
+ * 隐藏的模型实验室弹窗（连续点击版本胶囊触发）：
+ * 提供全屏蓝图风格表单，用于填写图像生成服务的 Base URL、API Key 与模型名称。
+ * 保存配置后会重置远程 AI 授权状态，确保下次使用时重新征求用户确认。
  */
 @Composable
 internal fun ModelLab(
@@ -73,7 +74,7 @@ internal fun ModelLab(
     onSave: suspend (ModelEndpointSettings) -> Boolean,
     onClose: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val toast = LocalLumaToast.current
     val palette = LocalLumaPalette.current
     val scope = rememberCoroutineScope()
@@ -83,6 +84,7 @@ internal fun ModelLab(
     var showKey by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
 
+    // 校验并保存模型配置；允许全部留空以清除配置
     fun save(next: ModelEndpointSettings) {
         val empty = next.baseUrl.isBlank() && next.apiKey.isBlank() && next.model.isBlank()
         if (!empty && !next.isConfigured) {
@@ -91,10 +93,10 @@ internal fun ModelLab(
         }
         scope.launch {
             if (onSave(next)) {
-                toast.show(context.getString(R.string.profile_model_saved))
+                toast.show(resources.getString(R.string.profile_model_saved))
                 onClose()
             } else {
-                toast.show(context.getString(R.string.profile_model_save_failed))
+                toast.show(resources.getString(R.string.profile_model_save_failed))
             }
         }
     }
@@ -107,7 +109,7 @@ internal fun ModelLab(
             Modifier.fillMaxSize()
                 .background(Brush.verticalGradient(listOf(LabInk, palette.nightMid, Color(0xFF0A1820))))
                 .drawBehind {
-                    // Blueprint paper.
+                    // 绘制 24dp 间距的工程蓝图网格线与右上角薄荷色光晕
                     val step = 24.dp.toPx()
                     var x = 0f
                     while (x < size.width) {
@@ -211,6 +213,7 @@ internal fun ModelLab(
     }
 }
 
+/** 模型配置就绪状态指示胶囊。 */
 @Composable
 private fun StatusPill(ready: Boolean) {
     Row(
@@ -227,6 +230,7 @@ private fun StatusPill(ready: Boolean) {
     }
 }
 
+/** 蓝图风格等宽字体输入框，支持密码遮罩与尾部操作槽。 */
 @Composable
 private fun LabField(
     value: String,
@@ -265,6 +269,7 @@ private fun LabField(
     )
 }
 
+/** 蓝图弹窗底部胶囊按钮（实心渐变填充或线框描边）。 */
 @Composable
 private fun LabButton(text: String, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(

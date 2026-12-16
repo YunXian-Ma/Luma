@@ -14,7 +14,7 @@ import com.luma.core.designsystem.LumaIcon
 import com.luma.core.designsystem.LumaIconButton
 import com.luma.feature.gallery.R
 
-/** Top-right photo actions button: edit, save to the system gallery, or share to another app. */
+/** 照片集右上角更多操作菜单：编辑照片（仅图片可用）、保存到系统相册、分享到其他应用。 */
 @Composable
 internal fun ShareMenu(
     onSave: () -> Unit,

@@ -54,7 +54,9 @@ import com.luma.core.ui.camera.CameraCover
 import com.luma.core.ui.localizedName
 import com.luma.feature.camera.R
 
-/** Organizer drawer for reordering mounted lenses, starring the default lens, or unmounting. */
+/**
+ * 镜头底座整理底部抽屉：支持长按拖拽重排已挂载镜头顺序、一键星标设为默认镜头或从转盘卸下。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LensDockOrganizerSheet(
@@ -75,6 +77,7 @@ internal fun LensDockOrganizerSheet(
 
     val mounted = remember(localOrder) { localOrder.filter { it.isEnabled && it.isUnlocked } }
 
+    // 根据当前拖拽偏移量命中目标网格项，实时交换 localOrder 并补偿偏移防止卡片跳动
     fun dragBy(delta: Offset) {
         val id = draggedId ?: return
         dragOffset += delta
@@ -97,6 +100,7 @@ internal fun LensDockOrganizerSheet(
         dragOffset += Offset((current.offset.x - target.offset.x).toFloat(), (current.offset.y - target.offset.y).toFloat())
     }
 
+    // 结束拖拽时，若顺序发生变化则通知外部持久化
     fun finishDrag() {
         draggedId = null
         dragOffset = Offset.Zero

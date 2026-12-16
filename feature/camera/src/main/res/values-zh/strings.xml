@@ -30,10 +30,9 @@
     <string name="camera_manage_move_up">上移</string>
     <string name="camera_manage_move_down">下移</string>
     <string name="camera_unlock_title">解锁「%1$s」</string>
-    <string name="camera_unlock_message">看一段短广告，这台相机就归你了。</string>
-    <string name="camera_unlock_watch">看广告解锁</string>
-    <string name="camera_unlock_playing">颜色正在回来 · %1$d</string>
-    <string name="camera_unlock_downloading">正在冲洗底片…</string>
+    <string name="camera_unlock_message">完整观看一条广告，即可在本机解锁这台相机。</string>
+    <string name="camera_watch_to_unlock">观看广告并解锁</string>
+    <string name="camera_installing">正在安装相机…</string>
     <string name="camera_unlock_done">「%1$s」已解锁</string>
     <string name="camera_ai_unavailable">当前版本尚未配置 AI 生图服务。</string>
     <string name="camera_remote_consent_title">允许 AI 在线拍摄？</string>
@@ -51,7 +50,6 @@
     <string name="camera_type_ai">AI 换脸</string>
     <string name="camera_type_sticker">贴图</string>
     <string name="camera_type_classic">经典</string>
-    <string name="camera_unlock_later">以后再说</string>
     <string name="camera_type_ai_gif">AI 动图</string>
     <string name="camera_category_all">全部</string>
     <string name="camera_category_tools">基础工具</string>

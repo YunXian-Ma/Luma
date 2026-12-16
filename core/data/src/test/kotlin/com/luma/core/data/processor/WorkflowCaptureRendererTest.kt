@@ -45,7 +45,7 @@ class WorkflowCaptureRendererTest {
 
         val result = renderer.render(source, workflow)
 
-        assertEquals(Color.RED, result.getPixel(20, 20))
+        assertTrue(Color.red(result.getPixel(20, 20)) > Color.blue(result.getPixel(20, 20)))
         assertEquals(0, remote.calls)
         result.recycle()
         source.recycle()

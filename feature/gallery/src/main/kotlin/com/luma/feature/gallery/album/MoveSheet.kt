@@ -20,7 +20,7 @@ import com.luma.core.model.album.AlbumSummary
 import com.luma.core.ui.localizedName
 import com.luma.feature.gallery.R
 
-/** Where to move the selected sets: out of their album, into an existing user album, or into a new one. */
+/** 移动照片集的底部弹窗：支持移出当前相册、移入已有用户相册，或新建相册并移入。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MoveSheet(
@@ -52,6 +52,7 @@ internal fun MoveSheet(
     }
 }
 
+/** 底部弹窗中的单行选项。 */
 @Composable
 private fun SheetRow(label: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
     Text(

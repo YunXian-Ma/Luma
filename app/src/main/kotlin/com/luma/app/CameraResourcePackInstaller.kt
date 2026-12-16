@@ -20,10 +20,12 @@ import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** 相机资源包（ZIP 压缩包）输入流提供接口。 */
 internal fun interface CameraResourcePackSource {
     suspend fun open(cameraKey: String): InputStream
 }
 
+/** 从应用内置 `assets/camera-packs/<cameraKey>.zip` 读取相机资源包的本地 Mock 实现。 */
 internal class MockCameraResourcePackSource(
     private val context: Context,
 ) : CameraResourcePackSource {
@@ -37,6 +39,7 @@ internal class MockCameraResourcePackSource(
     }
 }
 
+/** 从已安装的资源包目录读取 AI 相机参考提示词（`prompt.md`）的数据源实现。 */
 internal class CameraPackPromptSource(
     private val store: LumaFileStore,
 ) : AIReferencePromptSource {
@@ -61,11 +64,16 @@ internal class CameraPackPromptSource(
     }
 }
 
+/**
+ * 相机资源包安装器：负责校验 ZIP 归档安全性、条目完整性、图片尺寸/容器签名与提示词文件，
+ * 并通过临时文件原子重命名将其安装到应用私有存储目录。
+ */
 internal class CameraResourcePackInstaller(
     private val source: CameraResourcePackSource,
     private val store: LumaFileStore,
     private val assetLookup: suspend (String) -> CameraAsset?,
 ) {
+    /** 安装指定 [cameraKey] 的相机资源包，并将异常收敛为 [LumaResult]。 */
     suspend fun install(cameraKey: String): LumaResult<Unit> = try {
         withContext(Dispatchers.IO) {
             installOrThrow(cameraKey)
@@ -77,7 +85,7 @@ internal class CameraResourcePackInstaller(
         LumaResult.Err(LumaError.ASSET_FAILED, exception)
     }
 
-    /** Re-installs already unlocked packs; one broken pack never blocks the others. */
+    /** 刷新重新安装已解锁的资源包；单个资源包损坏不会阻断其余包的更新。 */
     suspend fun refreshInstalled(cameraKeys: List<String>) {
         cameraKeys.forEach { install(it) }
     }
@@ -131,7 +139,7 @@ internal class CameraResourcePackInstaller(
         }
     }
 
-    /** Prompt-only AI cameras have no camera_asset row or template image; their ZIP contains only prompt.md. */
+    /** 纯提示词类 AI 相机没有 `camera_asset` 数据库记录或模板图，其 ZIP 内仅包含 `prompt.md`。 */
     private suspend fun installPromptOnlyPack(cameraKey: String) {
         val entries = readArchive(source.open(cameraKey))
         ensure(entries.keys == PROMPT_ONLY_PACKAGE_ENTRIES, LumaError.ASSET_FAILED)
@@ -142,6 +150,7 @@ internal class CameraResourcePackInstaller(
         installFile(promptPackPath(cameraKey), prompt.toByteArray(Charsets.UTF_8), expectedDimensions = null)
     }
 
+    /** 读取并解压 ZIP 流，同时强制校验条目数量、路径遍历与解压总大小上限（防 Zip 炸弹）。 */
     private fun readArchive(input: InputStream): Map<String, ByteArray> {
         val entries = linkedMapOf<String, ByteArray>()
         var totalBytes = 0
@@ -177,6 +186,10 @@ internal class CameraResourcePackInstaller(
         return entries
     }
 
+    /**
+     * 先写入临时文件并校验图片头尾签名、宽高与可解码性；
+     * 若目标文件字节完全一致则跳过覆盖，否则原子替换目标路径。
+     */
     private fun installFile(
         relativePath: String,
         bytes: ByteArray,

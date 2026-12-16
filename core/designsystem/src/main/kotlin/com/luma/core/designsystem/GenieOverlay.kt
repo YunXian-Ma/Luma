@@ -17,22 +17,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 
-/** Drives the capture "genie" into the gallery icon and the icon's bounce afterwards. */
+/** 驱动拍照后画面“吸入”相册图标的 Genie 变形动画，以及落入后图标的弹性回弹动画。 */
 @Stable
 class GenieState {
     internal var bitmap by mutableStateOf<Bitmap?>(null)
     internal var from by mutableStateOf<GenieBox?>(null)
 
-    /** Bounds (root coordinates, px) of the view the picture flies into. */
+    /** 目标视图（相册图标）在根坐标系下的边界（像素）。 */
     var target by mutableStateOf<GenieBox?>(null)
 
     internal val progress = Animatable(0f)
     private val bounceScale = Animatable(1f)
 
-    /** Scale to apply to the target view; > 1 briefly after a genie lands. */
+    /** 应用于目标视图的缩放比例；Genie 动画落地瞬间会短暂大于 1。 */
     val targetScale: Float get() = bounceScale.value
 
-    /** Plays the genie from [from] into [target]; a newer call replaces a running one. */
+    /** 从 [from] 播放飞向 [target] 的 Genie 动画；若已有动画在运行则直接替换。 */
     suspend fun play(image: Bitmap, from: GenieBox) {
         if (target == null) return bounce()
         bitmap = image
@@ -43,7 +43,7 @@ class GenieState {
         bounce()
     }
 
-    /** Icon pop without the flight (used when no preview frame is available). */
+    /** 仅播放目标图标的弹跳效果（当无法获取预览帧位图时使用）。 */
     suspend fun bounce() {
         bounceScale.snapTo(1f)
         bounceScale.animateTo(1.22f, tween(130))
@@ -51,9 +51,13 @@ class GenieState {
     }
 }
 
+/** 创建并记住 [GenieState] 实例。 */
 @Composable
 fun rememberGenieState(): GenieState = remember { GenieState() }
 
+/**
+ * 全屏叠加绘制层：当 [GenieState.bitmap] 处于动画中时，通过原生 `drawBitmapMesh` 渲染变形网格。
+ */
 @Composable
 fun GenieOverlay(state: GenieState, modifier: Modifier = Modifier) {
     val bmp = state.bitmap ?: return

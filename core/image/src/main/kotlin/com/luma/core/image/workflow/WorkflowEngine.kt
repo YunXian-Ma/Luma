@@ -25,12 +25,12 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Composites a [CameraWorkflow] over a captured photo using [android.graphics.Canvas]. Every
- * intermediate layer (and the returned bitmap) is `ARGB_8888` and the size of [render]'s `photo`
- * argument.
+ * 本地工作流节点合成引擎：使用 [android.graphics.Canvas] 按拓扑顺序将 [CameraWorkflow] 的各个节点
+ * 合成到拍摄照片上。所有中间图层与最终返回的位图均为与输入 `photo` 等尺寸的 `ARGB_8888`。
  */
 class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets: AssetBitmaps) {
 
+    /** 依次求值工作流节点图，最终在黑色底板上绘制输出节点并返回结果位图。 */
     fun render(photo: Bitmap, workflow: CameraWorkflow): Bitmap {
         val w = photo.width
         val h = photo.height
@@ -39,6 +39,7 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
         val nodesById = workflow.nodes.associateBy { it.id }
         var firstSubjectBounds: RectF? = null
 
+        val remainingUses = workflow.nodes.flatMap { it.inputs }.groupingBy { it }.eachCount().toMutableMap()
         for (node in workflow.nodes) {
             layers[node.id] = when (node) {
                 is SubjectNode -> {
@@ -61,6 +62,11 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
 
                 is GradeNode -> EffectRenderer.apply(layers.getValue(node.inputs[0]), node.effect)
             }
+            for (input in node.inputs) {
+                val count = remainingUses.getValue(input) - 1
+                remainingUses[input] = count
+                if (count == 0 && input != workflow.output) layers.remove(input)
+            }
         }
 
         val outputLayer = layers.getValue(workflow.output)
@@ -71,33 +77,37 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
         return result
     }
 
-    /** Copies [photo]'s colors with [mask]'s alpha channel, producing the subject cutout layer. */
+    /** 将 [photo] 的 RGB 色彩与 [mask] 的 Alpha 通道合并，生成透明背景的主体抠图图层。 */
     private fun maskedCopy(photo: Bitmap, mask: Bitmap): Bitmap {
         val w = photo.width
         val h = photo.height
-        val photoPixels = IntArray(w * h)
-        photo.getPixels(photoPixels, 0, w, 0, 0, w, h)
-        val maskPixels = IntArray(w * h)
-        mask.getPixels(maskPixels, 0, w, 0, 0, w, h)
-        val out = IntArray(w * h) { i -> (maskPixels[i] and 0xFF.shl(24)) or (photoPixels[i] and 0x00FFFFFF) }
+        val photoRow = IntArray(w)
+        val maskRow = IntArray(w)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        bitmap.setPixels(out, 0, w, 0, 0, w, h)
+        for (y in 0 until h) {
+            photo.getPixels(photoRow, 0, w, 0, y, w, 1)
+            mask.getPixels(maskRow, 0, w, 0, y, w, 1)
+            for (x in photoRow.indices) {
+                photoRow[x] = (maskRow[x] and 0xFF000000.toInt()) or (photoRow[x] and 0x00FFFFFF)
+            }
+            bitmap.setPixels(photoRow, 0, w, 0, y, w, 1)
+        }
         return bitmap
     }
 
-    /** Pixel bounding box (inclusive) of pixels whose alpha is above [threshold], as a [RectF]. */
+    /** 计算 Alpha 值高于 [threshold] 的像素外接矩形（像素闭区间转半开区间 [RectF]）。 */
     private fun boundingBox(bitmap: Bitmap, threshold: Int): RectF {
         val w = bitmap.width
         val h = bitmap.height
-        val pixels = IntArray(w * h)
-        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val pixels = IntArray(w)
         var minX = w
         var minY = h
         var maxX = -1
         var maxY = -1
         for (y in 0 until h) {
+            bitmap.getPixels(pixels, 0, w, 0, y, w, 1)
             for (x in 0 until w) {
-                val alpha = (pixels[y * w + x] ushr 24) and 0xFF
+                val alpha = (pixels[x] ushr 24) and 0xFF
                 if (alpha > threshold) {
                     if (x < minX) minX = x
                     if (x > maxX) maxX = x
@@ -113,6 +123,7 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
         }
     }
 
+    /** 按 [AssetFit] 策略（拉伸/铺满裁剪/居中留白）将素材图适配到目标画布尺寸 [w]×[h]。 */
     private fun fitAsset(loaded: Bitmap, w: Int, h: Int, fit: AssetFit): Bitmap = when (fit) {
         AssetFit.STRETCH -> Bitmap.createScaledBitmap(loaded, w, h, true)
 
@@ -120,10 +131,11 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
             val scale = max(w.toFloat() / loaded.width, h.toFloat() / loaded.height)
             val scaledW = ceil(loaded.width * scale).toInt().coerceAtLeast(w)
             val scaledH = ceil(loaded.height * scale).toInt().coerceAtLeast(h)
-            val scaled = Bitmap.createScaledBitmap(loaded, scaledW, scaledH, true)
-            val left = ((scaledW - w) / 2f).roundToInt().coerceIn(0, scaledW - w)
-            val top = ((scaledH - h) / 2f).roundToInt().coerceIn(0, scaledH - h)
-            Bitmap.createBitmap(scaled, left, top, w, h)
+            val left = -((scaledW - w) / 2f).roundToInt().toFloat()
+            val top = -((scaledH - h) / 2f).roundToInt().toFloat()
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                Canvas(it).drawBitmap(loaded, null, RectF(left, top, left + scaledW, top + scaledH), Paint(Paint.FILTER_BITMAP_FLAG))
+            }
         }
 
         AssetFit.CONTAIN -> {
@@ -137,7 +149,7 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
         }
     }
 
-    /** The subject mask blurred by `radius × shortSide`, tinted [GlowNode.color], alpha × [GlowNode.strength]. */
+    /** 对主体遮罩按 `radius × shortSide` 模糊并着以 [GlowNode.color]，再乘以 [GlowNode.strength] 生成发光层。 */
     private fun renderGlow(subjectLayer: Bitmap, node: GlowNode, shortSide: Int): Bitmap {
         val w = subjectLayer.width
         val h = subjectLayer.height
@@ -163,7 +175,7 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
         return glow
     }
 
-    /** Approximate box blur by downsampling and upsampling with bilinear filtering. */
+    /** 通过双线性降采样再放大实现轻量级近似盒式模糊。 */
     private fun boxBlur(bitmap: Bitmap, radiusPx: Int): Bitmap {
         val kernel = 2 * radiusPx + 1
         val smallW = max(1, bitmap.width / kernel)
@@ -173,9 +185,8 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
     }
 
     /**
-     * Scales [top] by [BlendNode.scale] (about its own center) and rotates by
-     * [BlendNode.rotationDeg], then moves that center onto the resolved anchor point before
-     * drawing it onto a copy of [base] with [BlendNode.mode] and [BlendNode.opacity].
+     * 将 [top] 围绕自身中心缩放 [BlendNode.scale]、旋转 [BlendNode.rotationDeg]，再平移到锚点坐标上，
+     * 并按 [BlendNode.mode] 与 [BlendNode.opacity] 混合到 [base] 的副本上（若启用自然融合则走 [NaturalComposite]）。
      */
     private fun renderBlend(base: Bitmap, top: Bitmap, node: BlendNode, subjectBounds: RectF?, topIsSubject: Boolean): Bitmap {
         val w = base.width
@@ -205,6 +216,7 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
         val result = base.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(result)
         if (node.mode == BlendMode.MULTIPLY) {
+            // 正片叠底模式需先把透明区域垫白，避免透明区域与底图相乘变黑
             val neutralTop = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
             val topPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
                 xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_OVER)
@@ -226,6 +238,7 @@ class WorkflowEngine(private val segmenter: SubjectSegmenter, private val assets
         return result
     }
 
+    /** 将工作流混合模式枚举映射为 Android PorterDuff.Mode。 */
     private fun BlendMode.toPorterDuffMode(): PorterDuff.Mode = when (this) {
         BlendMode.NORMAL -> PorterDuff.Mode.SRC_OVER
         BlendMode.SCREEN -> PorterDuff.Mode.SCREEN

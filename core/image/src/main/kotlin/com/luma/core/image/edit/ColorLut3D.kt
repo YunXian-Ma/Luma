@@ -7,14 +7,15 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Compact 3D Color Look-Up Table with trilinear interpolation.
- * Each preset builds a deterministic [size]^3 RGB cube so preview and export match identically.
+ * 紧凑型三维色彩查找表（3D LUT），采用三线性插值进行色彩映射。
+ * 每个预设都会构建确定性的 [size]^3 RGB 色彩立方体，从而保证预览与导出成片色彩完全一致。
  */
 class ColorLut3D(val size: Int, private val table: FloatArray) {
     init {
         require(size >= 2 && table.size == size * size * size * 3)
     }
 
+    /** 对单个归一化 RGB 颜色执行三线性插值查表，返回映射后的 `[r, g, b]`。 */
     fun sample(r: Float, g: Float, b: Float): FloatArray {
         val maxIdx = size - 1
         val rx = r.coerceIn(0f, 1f) * maxIdx
@@ -43,6 +44,7 @@ class ColorLut3D(val size: Int, private val table: FloatArray) {
             val c011 = at(r0, g1, b1, c)
             val c111 = at(r1, g1, b1, c)
 
+            // 依次沿 R、G、B 三个轴做线性插值
             val c00 = c000 + (c100 - c000) * fr
             val c10 = c010 + (c110 - c010) * fr
             val c01 = c001 + (c101 - c001) * fr
@@ -56,9 +58,11 @@ class ColorLut3D(val size: Int, private val table: FloatArray) {
         return out
     }
 
+    /** 读取网格顶点 `(r, g, b)` 第 [c] 通道的查找表值。 */
     private fun at(r: Int, g: Int, b: Int, c: Int): Float =
         table[((b * size + g) * size + r) * 3 + c]
 
+    /** 逐行读取并原地将 3D LUT 调色结果按强度 [intensity] 混合到 [bitmap] 上。 */
     fun apply(bitmap: Bitmap, intensity: Float = 1f) {
         val mix = intensity.coerceIn(0f, 1f)
         if (mix <= 0.001f) return
@@ -101,6 +105,7 @@ class ColorLut3D(val size: Int, private val table: FloatArray) {
         }
     }
 
+    /** 对立方体单元的 8 个顶点在单通道 [c] 上执行三线性插值。 */
     private fun trilinear(
         r0: Int, g0: Int, b0: Int,
         r1: Int, g1: Int, b1: Int,
@@ -128,6 +133,7 @@ class ColorLut3D(val size: Int, private val table: FloatArray) {
     companion object {
         private const val LUT_SIZE = 9
 
+        /** 根据滤镜预设枚举构建对应的 9×9×9 3D LUT；原图模式返回 null。 */
         fun forPreset(preset: EditFilterPreset): ColorLut3D? = when (preset) {
             EditFilterPreset.ORIGINAL -> null
             EditFilterPreset.FILM -> buildCube { r, g, b ->
@@ -152,7 +158,7 @@ class ColorLut3D(val size: Int, private val table: FloatArray) {
                 floatArrayOf(nr, ng, nb)
             }
             EditFilterPreset.CINEMA -> buildCube { r, g, b ->
-                // Classic teal-and-orange cinema split tone.
+                // 经典电影感青橙（Teal & Orange）分离色调。
                 val luma = 0.299f * r + 0.587f * g + 0.114f * b
                 val shadowWeight = (1f - luma).coerceIn(0f, 1f)
                 val highWeight = luma.coerceIn(0f, 1f)
@@ -162,7 +168,7 @@ class ColorLut3D(val size: Int, private val table: FloatArray) {
                 floatArrayOf(nr, ng, nb)
             }
             EditFilterPreset.LUT_FRESH -> buildCube { r, g, b ->
-                // Airy Japanese-fresh tone: bright highlights, clean cyan-mint shadows.
+                // 通透日系清新色调：提亮高光，阴影偏清透青薄荷色。
                 val luma = 0.299f * r + 0.587f * g + 0.114f * b
                 val lift = 0.04f * (1f - luma)
                 val nr = (r * 0.96f + 0.04f + lift * 0.5f)
@@ -171,7 +177,7 @@ class ColorLut3D(val size: Int, private val table: FloatArray) {
                 floatArrayOf(nr, ng, nb)
             }
             EditFilterPreset.LUT_CYBER -> buildCube { r, g, b ->
-                // Neon cyber split tone: magenta highlights, deep cyan shadows.
+                // 霓虹赛博分离色调：高光偏洋红，阴影偏深青蓝。
                 val luma = 0.299f * r + 0.587f * g + 0.114f * b
                 val shadow = (1f - luma).coerceIn(0f, 1f)
                 val high = luma.coerceIn(0f, 1f)
@@ -182,6 +188,7 @@ class ColorLut3D(val size: Int, private val table: FloatArray) {
             }
         }
 
+        /** 按 B → G → R 顺序采样色彩映射函数并生成扁平化 LUT 查找表。 */
         private inline fun buildCube(size: Int = LUT_SIZE, map: (Float, Float, Float) -> FloatArray): ColorLut3D {
             val table = FloatArray(size * size * size * 3)
             val denom = (size - 1).toFloat()

@@ -21,20 +21,22 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Non-destructive photo editor pipeline:
- * 1. Geometry (rotate, flip, straighten, perspective correction via Matrix.setPolyToPoly, crop)
- * 2. Exposure & color adjustments (brightness, contrast, saturation, temperature, tint)
- * 3. Filters & 3D LUT color grading
- * 4. Blur & depth of field (portrait background blur via SubjectSegmenter matte, local blur, radial blur)
+ * 非破坏性照片编辑渲染管线，依次执行 4 个阶段：
+ * 1. 几何变换（90° 旋转、水平翻转、水平校正、基于 Matrix.setPolyToPoly 的透视梯形校正、归一化裁剪）
+ * 2. 曝光与色彩调节（亮度、对比度、饱和度、色温、色调）
+ * 3. 预设滤镜与 3D LUT 调色（含预设暗角）
+ * 4. 虚化与景深（基于 SubjectSegmenter 遮罩的人像背景虚化、局部清晰虚化、径向变焦虚化）
  */
 object PhotoEditRenderer {
 
+    /** 按管线顺序将 [params] 渲染到 [source] 副本上，返回全新的 ARGB_8888 位图（不修改原图）。 */
     fun render(
         source: Bitmap,
         params: PhotoEditParams,
         portraitMatte: Bitmap? = null,
     ): Bitmap {
         var current = applyGeometry(source, params)
+        // 确保后续原地滤镜/像素修改操作在独立的可变 ARGB_8888 位图上进行
         if (current === source) {
             current = source.copy(Bitmap.Config.ARGB_8888, true)
         } else if (!current.isMutable || current.config != Bitmap.Config.ARGB_8888) {
@@ -66,7 +68,7 @@ object PhotoEditRenderer {
         return current
     }
 
-    /** Applies 90° rotation, flip, straighten, perspective keystone, and normalized crop. */
+    /** 依次执行 90° 旋转、水平翻转、角度拉直（自动放大以防黑边）、透视梯形校正与归一化矩形裁剪。 */
     fun applyGeometry(source: Bitmap, params: PhotoEditParams): Bitmap {
         var current = source
         val turns = ((params.rotationQuarterTurns % 4) + 4) % 4
@@ -85,6 +87,7 @@ object PhotoEditRenderer {
             val rad = Math.toRadians(params.straightenDeg.toDouble())
             val cosA = abs(cos(rad)).toFloat()
             val sinA = abs(sin(rad)).toFloat()
+            // 计算旋转后恰好铺满原矩形所需的最小等比放大系数，避免四角出现黑边
             val coverScale = max(cosA + (h.toFloat() / w) * sinA, (w.toFloat() / h) * sinA + cosA)
 
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -105,6 +108,7 @@ object PhotoEditRenderer {
             val h = current.height.toFloat()
             val pv = params.perspectiveVertical.coerceIn(-1f, 1f) * 0.28f
             val ph = params.perspectiveHorizontal.coerceIn(-1f, 1f) * 0.28f
+            // 将内缩后的梯形四角映射回完整矩形四角，实现水平/垂直透视矫正
             val srcPoly = floatArrayOf(
                 max(0f, pv) * w, max(0f, ph) * h,
                 w - max(0f, pv) * w, max(0f, -ph) * h,
@@ -141,7 +145,7 @@ object PhotoEditRenderer {
         return current
     }
 
-    /** 4x5 row-major color matrix: saturation, temperature, tint, contrast, brightness. */
+    /** 生成 4×5 行主序颜色矩阵：依次串联饱和度、白平衡（色温/色调）、对比度与亮度。 */
     fun colorMatrix(params: PhotoEditParams): FloatArray {
         val sat = ColorMatrix().apply { setSaturation(params.saturation.coerceIn(0f, 2f)) }
         val temp = params.temperature.coerceIn(-1f, 1f)
@@ -171,6 +175,7 @@ object PhotoEditRenderer {
         }.array
     }
 
+    /** 将曝光与白平衡颜色矩阵绘制到新位图上。 */
     private fun applyColorAdjustments(source: Bitmap, params: PhotoEditParams): Bitmap {
         val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
@@ -180,6 +185,7 @@ object PhotoEditRenderer {
         return out
     }
 
+    /** 原地应用 3D LUT 预设调色及对应风格的暗角效果。 */
     private fun applyFilter(bitmap: Bitmap, params: PhotoEditParams) {
         val intensity = params.filterIntensity.coerceIn(0f, 1f)
         if (intensity <= 0.001f) return
@@ -208,6 +214,7 @@ object PhotoEditRenderer {
         }
     }
 
+    /** 根据虚化模式分发至人像背景虚化、局部焦外虚化或径向动感虚化。 */
     private fun applyBlur(
         source: Bitmap,
         params: PhotoEditParams,
@@ -226,6 +233,7 @@ object PhotoEditRenderer {
         }
     }
 
+    /** 使用人像分割遮罩的 Alpha 通道作为权重，在清晰前景与高斯模糊背景间逐行平滑混合。 */
     private fun applyPortraitBackgroundBlur(
         source: Bitmap,
         matte: Bitmap,
@@ -262,6 +270,7 @@ object PhotoEditRenderer {
         return out
     }
 
+    /** 以焦点圆心为清晰区域，在内外半径之间通过 smoothstep 向外平滑过渡到高斯模糊。 */
     private fun applyLocalBlur(
         source: Bitmap,
         params: PhotoEditParams,
@@ -299,6 +308,7 @@ object PhotoEditRenderer {
         return out
     }
 
+    /** 径向变焦模糊：沿像素到中心点的连线做多点收缩采样平均，边缘拉伸感随距离平方增强。 */
     private fun applyRadialBlur(
         source: Bitmap,
         params: PhotoEditParams,
@@ -348,6 +358,7 @@ object PhotoEditRenderer {
         return Bitmap.createBitmap(outPixels, w, h, Bitmap.Config.ARGB_8888)
     }
 
+    /** 将原图降采样至最长边 512px 执行分通道高斯模糊后再双线性放大回原尺寸，兼顾性能与内存。 */
     private fun gaussianBlurBitmap(source: Bitmap, strength: Float): Bitmap {
         val w = source.width
         val h = source.height
@@ -377,12 +388,14 @@ object PhotoEditRenderer {
         return up
     }
 
+    /** 三次 Hermite 平滑阶跃插值。 */
     private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
         if (edge1 <= edge0) return if (x >= edge1) 1f else 0f
         val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
         return t * t * (3f - 2f * t)
     }
 
+    /** 按权重 [t] 在两个不透明 RGB 颜色间进行线性插值。 */
     private fun lerpColor(a: Int, b: Int, t: Float): Int {
         val m = t.coerceIn(0f, 1f)
         val ar = (a shr 16) and 0xFF

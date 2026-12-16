@@ -26,12 +26,15 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Luma 设计系统内置的矢量图标枚举。 */
 enum class LumaIcon {
     Gallery, Photo, More, Flip, Flash, FlashOff, Plus, Minus, Close, Back, Share, Save, Grid, Add, Play, Retry, Check,
-    Camera, Moments, Person, Settings, Edit,
+    Camera, Moments, Person, Settings, Edit, Language, Storage, Privacy, Info,
 }
 
-/** Small stroke icon set drawn on Canvas so the app needs no icon font or extra dependency. */
+/**
+ * 基于 Canvas 手绘的轻量级线性图标集，无需引入额外图标字体或矢量资源依赖。
+ */
 @Composable
 fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, size: Dp = LumaDims.Icon) {
     Canvas(modifier.size(size)) {
@@ -42,6 +45,34 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
         fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
             drawLine(tint, Offset(w * x1, h * y1), Offset(w * x2, h * y2), strokeWidth = sw, cap = StrokeCap.Round)
         when (icon) {
+            LumaIcon.Info -> {
+                drawCircle(tint, w * 0.4f, style = stroke)
+                drawCircle(tint, w * 0.05f, Offset(w * 0.5f, h * 0.33f))
+                line(0.5f, 0.50f, 0.5f, 0.68f)
+            }
+            LumaIcon.Language -> {
+                drawCircle(tint, w * 0.4f, style = stroke)
+                drawOval(tint, Offset(w * 0.32f, h * 0.10f), Size(w * 0.36f, h * 0.80f), style = stroke)
+                line(0.14f, 0.50f, 0.86f, 0.50f)
+            }
+            LumaIcon.Storage -> {
+                drawRoundRect(tint, Offset(w * 0.1f, h * 0.23f), Size(w * 0.8f, h * 0.54f),
+                    androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = stroke)
+                line(0.12f, 0.52f, 0.88f, 0.52f)
+                line(0.70f, 0.65f, 0.75f, 0.65f)
+            }
+            LumaIcon.Privacy -> {
+                val shield = Path().apply {
+                    moveTo(w * 0.50f, h * 0.08f)
+                    lineTo(w * 0.84f, h * 0.22f)
+                    lineTo(w * 0.84f, h * 0.49f)
+                    quadraticTo(w * 0.84f, h * 0.72f, w * 0.50f, h * 0.91f)
+                    quadraticTo(w * 0.16f, h * 0.72f, w * 0.16f, h * 0.49f)
+                    lineTo(w * 0.16f, h * 0.22f)
+                    close()
+                }
+                drawPath(shield, tint, style = stroke)
+            }
             LumaIcon.Gallery -> {
                 val r = w * 0.34f
                 drawRoundRect(tint, Offset(w * 0.12f, h * 0.12f), Size(r, r), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), stroke)
@@ -50,7 +81,7 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
                 drawRoundRect(tint, Offset(w * 0.54f, h * 0.54f), Size(r, r), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), stroke)
             }
             LumaIcon.Photo -> {
-                // Prototype camera-page gallery icon: rounded frame, sun, hill line (24-unit grid).
+                // 原型相机页相册入口图标：圆角相框、太阳与山丘折线（基于 24 单位网格）。
                 val u = w / 24f
                 drawRoundRect(tint, Offset(3 * u, 4 * u), Size(18 * u, 16 * u), androidx.compose.ui.geometry.CornerRadius(3 * u), Stroke(width = 1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawCircle(tint, 2 * u, Offset(9 * u, 10 * u), style = Stroke(width = 1.8f * u))
@@ -118,6 +149,7 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
                 drawArc(tint, 180f, 180f, false, Offset(w * 0.17f, h * 0.58f), Size(w * 0.66f, h * 0.5f), style = stroke)
             }
             LumaIcon.Settings -> {
+                // 使用 32 个极坐标采样点绘制 8 齿齿轮外轮廓
                 val teeth = Path().apply {
                     for (i in 0 until 32) {
                         val angle = (i - 0.5) * PI / 16
@@ -148,7 +180,7 @@ fun LumaIconGlyph(icon: LumaIcon, tint: Color, modifier: Modifier = Modifier, si
     }
 }
 
-/** 40dp circular icon button used on dark surfaces (`.ibtn` in the prototype). */
+/** 深色界面上使用的 40dp 圆形图标按钮（对应原型中的 `.ibtn`）。 */
 @Composable
 fun LumaIconButton(
     icon: LumaIcon,

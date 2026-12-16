@@ -10,6 +10,7 @@ import com.luma.core.designsystem.LumaColors
 import com.luma.feature.gallery.R
 import com.luma.core.ui.R as UiR
 
+/** 批量删除照片集前的二次确认弹窗，提示待删除数量与不可恢复影响。 */
 @Composable
 internal fun ConfirmDeleteSetsDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val resources = LocalContext.current.resources

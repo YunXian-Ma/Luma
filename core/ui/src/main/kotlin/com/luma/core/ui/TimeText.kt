@@ -9,7 +9,7 @@ import com.luma.core.common.timeAgo
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as JavaTextStyle
 
-/** Short relative time like "now", "2h", "Mon" or "Nov 2" in the active language. */
+/** 按当前系统语言生成简短的相对时间标签，例如 "刚刚"、"2小时前"、"周一" 或 "11月2日"。 */
 @Composable
 fun timeAgoLabel(thenMs: Long): String {
     val locale = LocalConfiguration.current.locales[0]

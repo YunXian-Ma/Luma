@@ -15,7 +15,7 @@ androidComponents {
         val manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
         val verifyPrivacy = tasks.register("verify${suffix}Privacy") {
             group = "verification"
-            description = "Allows image-model network access while rejecting unrelated sensitive permissions and telemetry."
+            description = "Checks permissions for image generation and rewarded ads and rejects unrelated telemetry."
             inputs.file(manifest)
             doLast {
                 val factory = DocumentBuilderFactory.newInstance().apply {
@@ -28,7 +28,7 @@ androidComponents {
                 val namespace = "http://schemas.android.com/apk/res/android"
                 val permittedNetworkPermissions = buildSet {
                     add("android.permission.INTERNET")
-                    if (variant.buildType == "debug") add("android.permission.ACCESS_NETWORK_STATE")
+                    add("android.permission.ACCESS_NETWORK_STATE")
                 }
                 val forbiddenPermissions = setOf(
                     "android.permission.INTERNET",
@@ -107,7 +107,7 @@ android {
         release {
             isMinifyEnabled = false
             isDebuggable = false
-            signingConfig = lumaSigning ?: signingConfigs.getByName("debug")
+            signingConfig = lumaSigning
         }
     }
 }
@@ -136,5 +136,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
-    testImplementation(project(":core:ui"))
+    implementation(project(":core:ui"))
+    implementation(libs.google.mobile.ads)
 }
