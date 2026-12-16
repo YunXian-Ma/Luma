@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Luma · 从需求到 Android 实现</title>
+  <style>
+    :root {
+      --ink: #1c2b26; --muted: #60736a; --paper: #f3f6f4; --white: #fff;
+      --line: #dce6e0; --green: #176d5a; --green-dark: #124d40;
+      --green-pale: #e8f3ef; --blue: #496b91; --blue-pale: #edf3f8;
+      --gold: #9a6a18; --gold-pale: #fbf3e4;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; background: var(--paper); color: var(--ink);
+      font: 15px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    a { color: var(--green); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    a:hover { color: var(--green-dark); }
+    .hero { padding: 43px max(22px, calc((100vw - 1180px) / 2)); color: #f3faf6; background: linear-gradient(120deg, #12382e, #1b5c49 70%, #577760); }
+    .eyebrow { color: #b7d9c8; font-size: 12px; font-weight: 700; letter-spacing: .15em; }
+    h1 { margin: 8px 0 10px; font-size: clamp(30px, 5vw, 46px); line-height: 1.16; letter-spacing: -.035em; }
+    .hero p { max-width: 780px; margin: 0; color: #d9e9df; font-size: 16px; }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 19px; }
+    .meta span { padding: 3px 10px; border: 1px solid #ffffff3b; border-radius: 999px; color: #edf6f0; font-size: 12px; }
+    main { max-width: 1180px; margin: auto; padding: 27px 22px 56px; }
+    section { margin-bottom: 20px; padding: 25px 28px; border: 1px solid var(--line); border-radius: 18px; background: var(--white); box-shadow: 0 10px 34px #193b2d0d; }
+    h2 { margin: 0 0 14px; font-size: 22px; line-height: 1.35; }
+    h3 { margin: 0 0 6px; font-size: 16px; }
+    p { margin: 7px 0; }
+    .intro { color: #42584e; font-size: 16px; }
+    .diagram { display: grid; grid-template-columns: minmax(150px, 1fr) 34px minmax(185px, 1.15fr) 34px minmax(185px, 1.15fr) 34px minmax(190px, 1.2fr) 34px minmax(155px, 1fr); align-items: stretch; gap: 4px; margin: 23px 0; }
+    .node { display: flex; flex-direction: column; min-width: 0; padding: 17px 15px; border: 1px solid var(--line); border-top: 4px solid var(--green); border-radius: 13px; background: #fbfdfb; }
+    .node.prd { border-top-color: #697a70; }
+    .node.design { border-top-color: var(--green); }
+    .node.db { border-top-color: var(--gold); }
+    .node.android { border-top-color: var(--blue); }
+    .node.iteration { border-top-color: #60736a; }
+    .step { margin-bottom: 8px; color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .1em; }
+    .node strong { font-size: 15px; line-height: 1.45; }
+    .node small { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .node .skill { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--green-dark); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
+    .arrow { align-self: center; color: #86a195; font-size: 22px; text-align: center; }
+    .loop { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 13px; margin-top: 14px; padding: 12px 15px; border: 1px dashed #95b8a8; border-radius: 12px; background: #f4faf6; color: #355b4b; font-size: 13px; }
+    .loop .return { color: var(--green); font-size: 20px; font-weight: 700; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .legend span { padding: 3px 9px; border-radius: 999px; background: #eff4f1; color: #52675d; font-size: 11px; }
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+    .card { padding: 17px; border: 1px solid var(--line); border-radius: 14px; background: #fcfdfc; }
+    .card.design { background: #f5faf7; }
+    .card.database { background: #fffbf3; }
+    .card.android { background: #f5f8fb; }
+    .card p { color: var(--muted); font-size: 13px; }
+    .kicker { margin-bottom: 8px; color: var(--green); font-size: 11px; font-weight: 750; letter-spacing: .1em; }
+    .database .kicker { color: var(--gold); }
+    .android .kicker { color: var(--blue); }
+    .outputs { margin: 12px 0 0; padding-left: 18px; font-size: 13px; }
+    .outputs li { margin: 4px 0; }
+    .handoff { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+    .handoff div { padding: 12px; border-radius: 11px; background: #f3f6f4; }
+    .handoff b { display: block; margin-bottom: 3px; font-size: 12px; }
+    .handoff span { display: block; color: var(--muted); font-size: 12px; }
+    .note { margin-top: 15px; padding: 13px 15px; border-left: 3px solid #c3933d; border-radius: 8px; background: var(--gold-pale); color: #684a19; font-size: 13px; }
+    .note.blue { border-color: #6382a3; background: var(--blue-pale); color: #355270; }
+    .resources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+    .resources a { padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: white; font-size: 12px; }
+    .principles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .principles div { padding: 13px; border-left: 2px solid var(--green); background: #f7faf8; }
+    .principles b { display: block; font-size: 13px; }
+    .principles span { color: var(--muted); font-size: 12px; }
+    footer { padding: 3px 0 0; color: var(--muted); text-align: center; font-size: 12px; }
+    code { padding: 2px 5px; border-radius: 5px; background: #edf3ef; color: #315749; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; overflow-wrap: anywhere; }
+    @media (max-width: 1040px) {
+      .diagram { grid-template-columns: 1fr; gap: 6px; }
+      .arrow { transform: rotate(90deg); line-height: 1.1; }
+      .node { min-height: 0; }
+    }
+    @media (max-width: 760px) {
+      .hero { padding: 32px 20px; }
+      main { padding: 16px 12px 36px; }
+      section { padding: 21px 17px; }
+      .cards { grid-template-columns: 1fr; }
+      .handoff, .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .loop { grid-template-columns: 1fr; text-align: center; }
+      .loop .return { transform: rotate(90deg); }
+    }
+    @media print {
+      body { background: #fff; print-color-adjust: exact; }
+      main { padding: 14px; }
+      section { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="eyebrow">LUMA · PRODUCT ENGINEERING FLOW</div>
+    <h1>从需求到 Android 实现</h1>
+    <p>这套流程先明确产品行为，再分别完成交互原型、数据模型和原生工程，最后通过联调与测试收敛实现。三个 skill 分别处理设计、数据库和 Android 代码生成。</p>
+    <div class="meta">
+      <span>项目基线 v1.4.2 · cca9dd5</span>
+      <span>项目内技能：.agents/skills</span>
+      <span>文档日期：2026-12-16</span>
+    </div>
+  </header>
+
+  <main>
+    <section aria-labelledby="flow-title">
+      <h2 id="flow-title">研发主流程</h2>
+      <p class="intro">PRD 是业务依据。每个阶段形成可评审的文件，再交给下游阶段使用；实现后的问题回流到对应产物修正。</p>
+
+      <div class="diagram" role="img" aria-label="产品需求文档流向 Huashu Design 原型，原型流向数据库 schema，再由 PRD、原型和 schema 输入 Android 工程生成，随后进入调试测试和迭代">
+        <div class="node prd">
+          <span class="step">01 · PRODUCT</span>
+          <strong>产品需求文档</strong>
+          <small>明确用户、场景、页面、业务规则、成功/失败状态和产品边界。</small>
+          <span class="skill">docs/prd/*.md</span>
+        </div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="node design">
+          <span class="step">02 · EXPERIENCE</span>
+          <strong>交互原型与视觉方向</strong>
+          <small>用 HTML 把需求具体化：页面层级、导航、操作、反馈和状态。</small>
+          <span class="skill">huashu-design</span>
+        </div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="node db">
+          <span class="step">03 · DATA</span>
+          <strong>数据库模型与脚本</strong>
+          <small>把产品实体、关系、约束和主要查询映射为可验证的持久化结构。</small>
+          <span class="skill">database-schema-designer</span>
+        </div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="node android">
+          <span class="step">04 · ANDROID</span>
+          <strong>原生多模块实现</strong>
+          <small>以 PRD、原型和 schema 为输入，生成或扩展 Compose 工程、导航、状态与系统能力。</small>
+          <span class="skill">prototype-to-android-native-app</span>
+        </div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="node iteration">
+          <span class="step">05 · QUALITY</span>
+          <strong>联调、测试与迭代</strong>
+          <small>运行构建、单测、数据库校验，并在设备上验证关键体验。</small>
+          <span class="skill">修正实现与上游产物</span>
+        </div>
+      </div>
+
+      <div class="loop">
+        <span><b>发现的问题回到对应阶段</b><br>交互歧义 → PRD / 原型；查询或约束缺口 → schema；布局、生命周期或 API 问题 → Android 实现。</span>
+        <span class="return" aria-hidden="true">↶</span>
+        <span><b>通过后形成可交付版本</b><br>代码与迁移对齐、主流程通过、真机行为符合预期，再打版本标签。</span>
+      </div>
+
+      <div class="legend"><span>输入：上游可追溯文档</span><span>输出：下游可消费文件</span><span>反馈：验证结果驱动修订</span></div>
+    </section>
+
+    <section aria-labelledby="skills-title">
+      <h2 id="skills-title">三个 Skill 的职责</h2>
+      <div class="cards">
+        <article class="card design">
+          <div class="kicker">02 · 原型阶段</div>
+          <h3>huashu-design</h3>
+          <p>将已确认的需求转换成高保真 HTML 原型。重点是用真实屏幕和交互表现业务，不把原型当成最终 Android 布局代码。</p>
+          <ul class="outputs">
+            <li>新设计先形成 3 个不同方向的初稿，确认方向后再完整制作。</li>
+            <li>HTML 页面原型、可点击交互和视觉规则。</li>
+            <li>页面还要覆盖加载、空态、错误、权限等状态。</li>
+          </ul>
+          <div class="resources">
+            <a href="../../.agents/skills/huashu-design/SKILL.md">Skill 说明</a>
+            <a href="../prototype/v1.0.0.html">项目原型</a>
+            <a href="../prototype/direction-approved.md">已确认方向</a>
+          </div>
+        </article>
+
+        <article class="card database">
+          <div class="kicker">03 · 数据阶段</div>
+          <h3>database-schema-designer</h3>
+          <p>先读取产品规格，只补问会改变表和关系的关键业务决定。按主要查询设计实体、约束和索引；已有 schema 时输出增量迁移，而不是另起一套绿地结构。</p>
+          <ul class="outputs">
+            <li>独立、可执行的 schema SQL，并为表和字段写业务注释。</li>
+            <li>设计文档说明关系、索引、删除规则和无外键约束时的应用责任。</li>
+            <li>将脚本在目标 SQLite 上运行，并与 Migrations 和实际查询校验。</li>
+          </ul>
+          <div class="resources">
+            <a href="../../.agents/skills/database-schema-designer/SKILL.md">Skill 说明</a>
+            <a href="../database/schema.sql">当前 schema · v18</a>
+            <a href="../database/database-design.md">数据库设计</a>
+          </div>
+        </article>
+
+        <article class="card android">
+          <div class="kicker">04 · 工程阶段</div>
+          <h3>prototype-to-android-native-app</h3>
+          <p>先盘点 PRD、HTML 原型和现有仓库，再映射为可维护的 Android 页面和数据流。保留当前 Gradle 基线、现有模块和用户资产，不为了模板强制迁移工程。</p>
+          <ul class="outputs">
+            <li>Kotlin / Jetpack Compose 原生界面、状态和导航。</li>
+            <li>app / feature / core / service 工程分层与模块依赖。</li>
+            <li>映射数据、权限和生命周期，再构建、测试并报告未验证项目。</li>
+          </ul>
+          <div class="resources">
+            <a href="../../.agents/skills/prototype-to-android-native-app(Fragmject)/SKILL.md">Skill 说明</a>
+            <a href="../../settings.gradle.kts">当前模块清单</a>
+            <a href="../../build-logic/convention/src/main/kotlin/AndroidFeatureConventionPlugin.kt">Feature 构建约定</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="handoff-title">
+      <h2 id="handoff-title">阶段交接：每一步交付什么</h2>
+      <div class="handoff">
+        <div><b>需求 → 原型</b><span>页面列表、用户动作、边界状态、验收点。</span></div>
+        <div><b>原型 → 数据模型</b><span>领域实体、生命周期、关系、需要持久化的信息。</span></div>
+        <div><b>需求 + 原型 + schema → Android</b><span>导航、界面、状态、仓库接口和本地存储映射。</span></div>
+        <div><b>Android → 回归</b><span>构建、单测、迁移校验、真机观察及问题记录。</span></div>
+      </div>
+      <div class="note blue"><b>图中标出的 skill 路径是技能定义文件。</b>项目的需求、原型和 schema 是它们在本仓库产生或消费的工作成果，不等于 skill 本身。</div>
+      <div class="note"><b>截图中的 <code>prompt.md</code> 属于相机资源包。</b>例如 <code>feature/gallery/resource-packs/ai-action-figure/prompt.md</code> 是运行 AI 相机时发送给生图模型的模板提示词；它是产品运行素材，不是这条需求到代码研发流程的指令。</div>
+      <div class="resources">
+        <a href="../prd/v1.0.0.md">PRD v1.0.0</a>
+        <a href="../prd/v1.0.1.md">PRD v1.0.1</a>
+        <a href="../database/verify_migrations.py">迁移校验脚本</a>
+        <a href="../../AGENTS.md">仓库协作约定</a>
+      </div>
+    </section>
+
+    <section aria-labelledby="guard-title">
+      <h2 id="guard-title">各阶段共同遵循的项目约束</h2>
+      <div class="principles">
+        <div><b>保持数据可追溯</b><span>PRD、原型、schema 与实现之间用文件和提交串起来。</span></div>
+        <div><b>保留现有模块边界</b><span>app 负责导航组装；Feature 间不直接依赖。</span></div>
+        <div><b>默认非破坏性</b><span>原片不覆盖；编辑和创作落成衍生文件。</span></div>
+        <div><b>验证结果明确</b><span>区分已运行的命令、真机验证和仍未覆盖的路径。</span></div>
+      </div>
+    </section>
+
+    <footer>Luma · 研发流程架构图 · v1.4.2 · 2026-12-16</footer>
+  </main>
+</body>
+</html>
