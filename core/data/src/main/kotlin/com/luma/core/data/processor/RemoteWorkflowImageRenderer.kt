@@ -98,11 +98,7 @@ class RemoteWorkflowImageRenderer(
             }
             else -> supportedModelSize(source.width, source.height)
         }
-        val prompt = when {
-            template != null -> prompts.aiCameraPrompt(scene, sprite)
-            sprite != null -> prompts.aiAnimationPrompt(scene, sprite)
-            else -> prompts.aiIdentityPrompt(scene)
-        }
+        val prompt = prompts.forWorkflow(workflow, scene)
         // 无参考模板图时直接单图生成并返回结果
         if (template == null) {
             return imageClient.generate(

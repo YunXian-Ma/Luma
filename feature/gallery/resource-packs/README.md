@@ -16,7 +16,7 @@ change**: add a directory here and its database rows.
   it before the pack is downloaded. All other files are zipped into `camera-packs/<key>.zip`.
 - AI template `prompt.md` only describes this template: which character to replace, what stays fixed, and any
   exceptions (for example "use the user's own hairstyle"). The shared identity and blending rules live in
-  `core/creation/src/main/assets/prompts/ai_camera/template_swap.v1.md`; the model receives image 1 = the
+  `core/creation/src/main/assets/prompts/ai_camera/template_swap.md`; the model receives image 1 = the
   user's face crop and image 2 = `reference.png`. Output keeps the template's aspect ratio.
 - Prompt-only AI `prompt.md` describes the generated scene or action. The shared animation prompt and grid
   rules live in `core/creation/src/main/assets/prompts/ai_camera/`; the model receives only the configured
