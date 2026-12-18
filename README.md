@@ -20,7 +20,7 @@ Luma 以手机相机为唯一默认入口，结合本地图像处理、移动传
 - **相机设置**：右上角齿轮可选照片比例、参考线、水平仪与 3 秒／10 秒倒计时。
 - **隐私与本地优先**：不含账号、信息流和遥测上报；在线 AI 默认关闭，首次使用 AI 相机时会先请求授权。获准后，端侧抠出的人像、所选资源包示例图和对应提示词才会发送给已配置的生图模型；“我的”页可随时撤销授权。贴图相机、内置相机效果、GIF 与图库处理均在设备上完成。原始媒体仍保存在应用私有存储，模型输出为衍生文件。Release 包含普通的 `INTERNET` 权限以支持用户配置的生图服务，但 APK 不内置 API 密钥，未授权时不会发送 AI 请求。
 
-应用禁用系统备份；每台相机有独立 ZIP 资源包且不使用汇总 manifest。当前由 APK 内置包模拟按需下载：点击解锁只安装该相机的包，成功后才标记解锁；应用启动时不会下载所有相机资源。来源接口按 `cameraKey` 获取单包，可替换为后续网络下载实现。贴图相机使用随 APK 打包的 MediaPipe SelfieMulticlass 模型，在设备上本地分割，不运行时下载模型或上传图像。构建检查会验证合并后的 Manifest：仅 Debug 可有网络权限，Release、短信和安装应用权限均禁止，并验证备份关闭；可单独运行 `.\gradlew.bat :app:verifyDebugPrivacy :app:verifyReleasePrivacy`。这些检查不代表厂商安全扫描一定通过；发现告警时应核对具体 APK、签名和检测详情，不能直接认定为误报。主动分享使用 Android 分享面板，接收应用的联网行为不由 Luma 控制。
+应用禁用系统备份；每台相机有独立 ZIP 资源包且不使用汇总 manifest。当前由 APK 内置包模拟按需下载：点击解锁只安装该相机的包，成功后才标记解锁；应用启动时不会下载所有相机资源。来源接口按 `cameraKey` 获取单包，可替换为后续网络下载实现。贴图相机使用随 APK 打包的 MediaPipe SelfieMulticlass 模型，在设备上本地分割，不运行时下载模型或上传图像。构建检查会验证合并后的 Manifest，仅允许图像生成所需的网络权限，并拒绝短信、安装应用和未使用的遥测组件，同时验证备份关闭；可单独运行 `./gradlew :app:verifyDebugPrivacy :app:verifyReleasePrivacy`。这些检查不代表厂商安全扫描一定通过；发现告警时应核对具体 APK、签名和检测详情。主动分享使用 Android 分享面板，接收应用的联网行为不由 Luma 控制。
 
 ---
 
@@ -59,19 +59,27 @@ Luma 以手机相机为唯一默认入口，结合本地图像处理、移动传
 ./gradlew testDebugUnitTest
 ```
 
-> Windows PowerShell 环境下可使用 `.\gradlew.bat assembleDebug` / `.\gradlew.bat installDebug`。
+> Windows PowerShell 环境下可使用 `.\gradlew.bat assembleDebug` / `.\gradlew.bat installDebug` / `.\gradlew.bat assembleRelease`。
 
-> **安装时被手机管家报毒？** 国内手机安全软件会把通用的 `CN=Android Debug` 调试证书视为高风险。Luma 的 Debug 与 Release 包都会用本机 `signing/` 目录里的专属证书签名（该目录已加入 `.gitignore`，不会提交）。新克隆的仓库需先生成证书：
->
-> ```bash
-> mkdir -p signing && PASS=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)
-> keytool -genkeypair -keystore signing/luma.jks -storetype PKCS12 -alias luma -keyalg RSA -keysize 4096 \
->   -validity 10950 -storepass "$PASS" -keypass "$PASS" -dname "CN=Luma, OU=Luma Camera, O=Luma Studio, C=CN"
-> printf 'storeFile=luma.jks\nstorePassword=%s\nkeyAlias=luma\nkeyPassword=%s\n' "$PASS" "$PASS" > signing/signing.properties
-> ```
->
-> 换证书后需先卸载旧版再安装。若仍报风险，安装 `./gradlew assembleRelease` 产出的 Release 包（非 debuggable）；缺少 `signing/` 时构建会退回默认调试证书。
+### 正式安装
 
+`installDebug` 用于开发调试，会安装 `debuggable=true` 的 Debug APK，部分手机管家可能会对此类包显示风险提示。正式安装或分发时使用 Release APK：
+
+```bash
+./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+Release APK 不开启调试，并使用 `signing/` 目录中的 Luma 签名证书。该目录已加入 `.gitignore`，不会提交。新克隆仓库如果没有签名文件，先生成本地证书：
+
+```bash
+mkdir -p signing && PASS=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)
+keytool -genkeypair -keystore signing/luma.jks -storetype PKCS12 -alias luma -keyalg RSA -keysize 4096 \
+  -validity 10950 -storepass "$PASS" -keypass "$PASS" -dname "CN=Luma, OU=Luma Camera, O=Luma Studio, C=CN"
+printf 'storeFile=luma.jks\nstorePassword=%s\nkeyAlias=luma\nkeyPassword=%s\n' "$PASS" "$PASS" > signing/signing.properties
+```
+
+Debug 与 Release 使用同一份本地签名。保留签名文件才能覆盖安装已有版本。换证书后 Android 会拒绝覆盖旧签名版本，需先卸载旧版。厂商安全软件仍可能根据自身规则提示风险，遇到提示时应核对扫描器名称和具体检测项。
 ---
 
 ## 四、项目结构
