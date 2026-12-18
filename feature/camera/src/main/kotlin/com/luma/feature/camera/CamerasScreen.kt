@@ -64,8 +64,6 @@ import com.luma.feature.camera.manage.FloatingLensDock
 import com.luma.feature.camera.manage.LensCard
 import com.luma.feature.camera.manage.LensDetailDialog
 import com.luma.feature.camera.manage.LensDockOrganizerSheet
-import com.luma.core.ui.ads.RewardSheet
-import com.luma.core.ui.camera.CameraCover
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -86,6 +84,7 @@ fun CamerasScreen(graph: LumaGraph) {
 
     val stored by vm.cameras.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val unlockingCameraIds by vm.unlockingCameraIds.collectAsStateWithLifecycle()
     var order by remember { mutableStateOf(stored) }
     var unlockedOnly by remember { mutableStateOf(false) }
 
@@ -109,6 +108,18 @@ fun CamerasScreen(graph: LumaGraph) {
         order = vm.cameras.value
     }
 
+    fun unlockCamera(camera: CameraProfile) {
+        if (camera.id in unlockingCameraIds) return
+        toast.show(resources.getString(R.string.camera_installing))
+        vm.unlock(
+            camera = camera,
+            onFailure = ::onFailure,
+            onSuccess = {
+                toast.show(resources.getString(R.string.camera_unlock_done, camera.localizedName(ctx)))
+            },
+        )
+    }
+
     val onDial = remember(order) { order.filter { it.isEnabled && it.isUnlocked } }
     val dialPositions = remember(onDial) { onDial.withIndex().associate { (idx, cam) -> cam.id to idx + 1 } }
     // 手指进入底部底座外扩 24px 命中区时高亮提示可放置
@@ -125,10 +136,10 @@ fun CamerasScreen(graph: LumaGraph) {
         return sorted.firstOrNull { (_, cx) -> pointerX < cx }?.first
     }
 
-    // 切换镜头在转盘上的启用状态；未解锁镜头则先弹出解锁对话框
+    // 切换镜头在转盘上的启用状态；未解锁镜头则先安装对应资源包
     fun toggleMount(camera: CameraProfile) {
         if (!camera.isUnlocked) {
-            vm.unlockGate.request(camera)
+            unlockCamera(camera)
             return
         }
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -138,7 +149,7 @@ fun CamerasScreen(graph: LumaGraph) {
     // 将镜头设为默认（移动至列表首位并启用）
     fun makeDefault(camera: CameraProfile) {
         if (!camera.isUnlocked) {
-            vm.unlockGate.request(camera)
+            unlockCamera(camera)
             return
         }
         val next = order.toMutableList()
@@ -165,7 +176,7 @@ fun CamerasScreen(graph: LumaGraph) {
         if (droppedInDock && id != null) {
             val cam = order.firstOrNull { it.id == id } ?: return
             if (!cam.isUnlocked) {
-                vm.unlockGate.request(cam)
+                unlockCamera(cam)
                 return
             }
             val next = order.toMutableList()
@@ -256,7 +267,7 @@ fun CamerasScreen(graph: LumaGraph) {
                                 dialPosition = dialPositions[camera.id],
                                 dragging = false,
                                 onTap = {
-                                    if (camera.isUnlocked) detailCamera = camera else vm.unlockGate.request(camera)
+                                    if (camera.isUnlocked) detailCamera = camera else unlockCamera(camera)
                                 },
                                 onDoubleTap = { toggleMount(camera) },
                                 onToggleMount = { toggleMount(camera) },
@@ -372,26 +383,4 @@ fun CamerasScreen(graph: LumaGraph) {
         )
     }
 
-    vm.unlockGate.target?.let { camera ->
-        RewardSheet(
-            gate = vm.unlockGate,
-            title = stringResource(R.string.camera_unlock_title, camera.localizedName()),
-            message = stringResource(R.string.camera_unlock_message),
-            watchLabel = stringResource(R.string.camera_watch_to_unlock),
-            applyingLabel = stringResource(R.string.camera_installing),
-            preview = { CameraCover(camera, Modifier.fillMaxSize(), glyphBadge = false) },
-        ) { selected, complete ->
-            vm.unlock(
-                camera = selected,
-                onFailure = { error ->
-                    complete(false)
-                    onFailure(error)
-                },
-                onSuccess = {
-                    complete(true)
-                    toast.show(resources.getString(R.string.camera_unlock_done, selected.localizedName(ctx)))
-                },
-            )
-        }
-    }
 }

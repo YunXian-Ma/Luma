@@ -29,9 +29,6 @@
     <string name="camera_manage_unlock">解锁</string>
     <string name="camera_manage_move_up">上移</string>
     <string name="camera_manage_move_down">下移</string>
-    <string name="camera_unlock_title">解锁「%1$s」</string>
-    <string name="camera_unlock_message">完整观看一条广告，即可在本机解锁这台相机。</string>
-    <string name="camera_watch_to_unlock">观看广告并解锁</string>
     <string name="camera_installing">正在安装相机…</string>
     <string name="camera_unlock_done">「%1$s」已解锁</string>
     <string name="camera_ai_unavailable">当前版本尚未配置 AI 生图服务。</string>

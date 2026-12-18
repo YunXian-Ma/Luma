@@ -84,8 +84,6 @@ import com.luma.core.ui.localizedName
 import com.luma.core.ui.localizedText
 import com.luma.feature.gallery.R
 import com.luma.feature.gallery.launchShare
-import com.luma.feature.gallery.Export
-import com.luma.feature.gallery.ExportSheet
 import java.io.File
 import kotlinx.coroutines.delay
 import com.luma.core.ui.R as UiR
@@ -155,33 +153,26 @@ fun PhotoSetScreen(
         items.getOrNull(pager.currentPage.coerceAtMost((items.size - 1).coerceAtLeast(0)))
     }
     var pendingExport by rememberSaveable(setId) { mutableStateOf<String?>(null) }
-    var exportAuthorized by rememberSaveable(setId) { mutableStateOf(false) }
-    ExportSheet(vm.exportGate, graph.store::resolve) { pending, complete ->
-        when (pending) {
-            is Export.Share -> complete(ctx.launchShare(pending.intent))
-            is Export.Save -> vm.save(pending.assets) { result ->
-                complete(result is LumaResult.Ok)
-                toast.show(when (result) {
-                    is LumaResult.Ok -> resources.getString(R.string.set_saved)
-                    is LumaResult.Err -> resources.getString(R.string.set_save_failed, result.error.localizedText(ctx))
-                })
-            }
-        }
-    }
+    var exportPermissionGranted by rememberSaveable(setId) { mutableStateOf(false) }
     val requestWrite = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        exportAuthorized = granted
+        exportPermissionGranted = granted
         if (!granted) {
             pendingExport = null
             toast.show(resources.getString(R.string.set_export_permission_needed))
         }
     }
-    LaunchedEffect(exportAuthorized, loaded, pendingExport) {
-        if (exportAuthorized && loaded != null) {
+    LaunchedEffect(exportPermissionGranted, loaded, pendingExport) {
+        if (exportPermissionGranted && loaded != null) {
             val item = items.firstOrNull { it.key == pendingExport }
-            exportAuthorized = false
+            exportPermissionGranted = false
             pendingExport = null
             val assets = item?.let(PhotoSetItems::exportAssets).orEmpty()
-            if (assets.isNotEmpty()) vm.exportGate.request(Export.Save(assets))
+            if (assets.isNotEmpty()) vm.save(assets) { result ->
+                toast.show(when (result) {
+                    is LumaResult.Ok -> resources.getString(R.string.set_saved)
+                    is LumaResult.Err -> resources.getString(R.string.set_save_failed, result.error.localizedText(ctx))
+                })
+            }
             else toast.show(resources.getString(R.string.photos_asset_unavailable))
         }
     }
@@ -258,13 +249,18 @@ fun PhotoSetScreen(
                                 ) {
                                     pendingExport = item.key
                                     requestWrite.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                                } else vm.exportGate.request(Export.Save(assets))
+                                } else vm.save(assets) { result ->
+                                    toast.show(when (result) {
+                                        is LumaResult.Ok -> resources.getString(R.string.set_saved)
+                                        is LumaResult.Err -> resources.getString(R.string.set_save_failed, result.error.localizedText(ctx))
+                                    })
+                                }
                             }
                         },
                         onShare = {
-                            val request = current?.let(vm::shareRequest)
+                            val request = current?.let(vm::shareIntent)
                             if (request == null) toast.show(resources.getString(R.string.album_share_empty))
-                            else vm.exportGate.request(request)
+                            else ctx.launchShare(request)
                         },
                         onEdit = source?.takeIf { it.kind == MediaKind.IMAGE }?.let { asset ->
                             { onEditPhoto(setId, asset.id) }

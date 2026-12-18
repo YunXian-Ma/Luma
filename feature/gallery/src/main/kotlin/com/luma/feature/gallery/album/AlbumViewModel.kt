@@ -1,7 +1,6 @@
 package com.luma.feature.gallery.album
 
-import com.luma.feature.gallery.Export
-import com.luma.core.ui.ads.RewardGate
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -28,7 +27,6 @@ private const val PAGE_SIZE = 32
  * 相册详情页（AlbumScreen）的 ViewModel，管理照片集列表、多选状态以及移动、分享、删除、重命名相册等操作。
  */
 class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewModel() {
-    internal val shareGate = RewardGate<Export.Share>(viewModelScope)
     /** 当前相册下的照片集摘要列表；首次加载完成前为 null。 */
     val membership = graph.photoSets.observeMembership(ref)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -129,18 +127,18 @@ class AlbumViewModel(private val graph: LumaGraph, val ref: AlbumRef) : ViewMode
     }
 
     /** 预览和系统分享使用同一批封面。 */
-    fun share(onUnavailable: () -> Unit) {
+    fun share(onUnavailable: () -> Unit, onShare: (Intent) -> Unit) {
         val ids = selectedIds.value
         viewModelScope.launch {
             val request = try {
                 val assets = graph.photoSets.coversForShare(ids)
-                if (assets.isEmpty()) null else Export.Share(assets, graph.works.shareIntent(assets))
+                if (assets.isEmpty()) null else graph.works.shareIntent(assets)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 null
             }
-            if (request == null) onUnavailable() else shareGate.request(request)
+            if (request == null) onUnavailable() else onShare(request)
         }
     }
 

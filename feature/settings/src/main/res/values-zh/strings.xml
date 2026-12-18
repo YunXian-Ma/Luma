@@ -79,7 +79,6 @@
     <string name="profile_privacy_body">· 所有照片和作品都只保存在这台手机的应用私有空间，不需要账号，也不会自动上传。
 · 贴图相机、抠图、九宫格和 GIF 全部在本机完成。
 · 只有在你开启「允许 AI 相机上传照片」后，AI 相机才会把面部特写和模板发送给你配置的生图服务，并只用于生成这一张作品。
-· 选择观看广告时，Google 移动广告 SDK 会联网，可能处理 IP 地址、设备信息和广告互动数据。Luma 不会将照片传给广告服务。
 · 随时可以在「我的」里关闭 AI 授权，或删除任何照片。</string>
     <string name="profile_privacy_ok">知道了</string>
     <string name="about_version">应用版本</string>

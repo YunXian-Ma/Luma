@@ -109,14 +109,4 @@
     <string name="editor_portrait_no_person">未识别到人物区域</string>
 
     <string name="set_export_permission_needed">保存到系统相册需要存储权限。</string>
-    <plurals name="reward_save">
-        <item quantity="other">完整观看一条广告，即可将 %1$d 项内容保存到系统相册。</item>
-    </plurals>
-    <plurals name="reward_share">
-        <item quantity="other">完整观看一条广告，即可选择分享方式，分享 %1$d 项内容。</item>
-    </plurals>
-    <string name="watch_to_save">观看广告并保存</string>
-    <string name="watch_to_share">观看广告并分享</string>
-    <string name="export_saving">正在保存到相册…</string>
-    <string name="export_sharing">正在打开分享面板…</string>
 </resources>

@@ -48,10 +48,4 @@
     <string name="time_hours">%1$dh</string>
     <string name="time_yesterday">yday</string>
     <string name="action_cancel">Cancel</string>
-    <string name="reward_watch_again">Watch ad again</string>
-    <string name="reward_reload">Try loading the ad again</string>
-    <string name="reward_loading">Loading ad…</string>
-    <string name="reward_skipped">The ad ended early. Watch to the end to continue.</string>
-    <string name="reward_unavailable">No ad is available. Check your connection or try again later.</string>
-    <string name="reward_retry_action">The action failed. Retry here without watching another ad.</string>
 </resources>

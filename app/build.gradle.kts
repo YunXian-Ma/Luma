@@ -15,7 +15,7 @@ androidComponents {
         val manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
         val verifyPrivacy = tasks.register("verify${suffix}Privacy") {
             group = "verification"
-            description = "Checks permissions for image generation and rewarded ads and rejects unrelated telemetry."
+            description = "Checks image-generation permissions and rejects unrelated telemetry."
             inputs.file(manifest)
             doLast {
                 val factory = DocumentBuilderFactory.newInstance().apply {
@@ -137,5 +137,4 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     implementation(project(":core:ui"))
-    implementation(libs.google.mobile.ads)
 }

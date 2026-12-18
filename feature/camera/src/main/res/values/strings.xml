@@ -32,9 +32,6 @@
     <string name="camera_manage_unlock">Unlock</string>
     <string name="camera_manage_move_up">Move up</string>
     <string name="camera_manage_move_down">Move down</string>
-    <string name="camera_unlock_title">Unlock “%1$s”</string>
-    <string name="camera_unlock_message">Watch one ad in full to unlock this camera on this device.</string>
-    <string name="camera_watch_to_unlock">Watch ad to unlock</string>
     <string name="camera_installing">Installing camera…</string>
     <string name="camera_unlock_done">“%1$s” unlocked</string>
     <string name="camera_ai_unavailable">AI image generation isn\'t configured in this build.</string>

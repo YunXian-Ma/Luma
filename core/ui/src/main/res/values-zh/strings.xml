@@ -47,10 +47,4 @@
     <string name="time_hours">%1$d小时前</string>
     <string name="time_yesterday">昨天</string>
     <string name="action_cancel">取消</string>
-    <string name="reward_watch_again">重新观看广告</string>
-    <string name="reward_reload">重新加载广告</string>
-    <string name="reward_loading">正在加载广告…</string>
-    <string name="reward_skipped">广告已提前关闭，完整观看后才能继续。</string>
-    <string name="reward_unavailable">暂时没有可用广告，请检查网络或稍后重试。</string>
-    <string name="reward_retry_action">操作未完成，在此重试无需再次观看广告。</string>
 </resources>

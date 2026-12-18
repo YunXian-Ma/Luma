@@ -112,16 +112,4 @@
     <string name="editor_portrait_no_person">No person detected in this photo</string>
 
     <string name="set_export_permission_needed">Storage permission is needed to save to your gallery.</string>
-    <plurals name="reward_save">
-        <item quantity="one">Watch one ad in full to save this item to your gallery.</item>
-        <item quantity="other">Watch one ad in full to save all %1$d items to your gallery.</item>
-    </plurals>
-    <plurals name="reward_share">
-        <item quantity="one">Watch one ad in full to choose where to share this item.</item>
-        <item quantity="other">Watch one ad in full to share all %1$d items together.</item>
-    </plurals>
-    <string name="watch_to_save">Watch ad to save</string>
-    <string name="watch_to_share">Watch ad to share</string>
-    <string name="export_saving">Saving to gallery…</string>
-    <string name="export_sharing">Opening share options…</string>
 </resources>

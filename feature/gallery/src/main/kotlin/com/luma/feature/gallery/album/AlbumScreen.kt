@@ -1,7 +1,6 @@
 package com.luma.feature.gallery.album
 
 import androidx.activity.compose.BackHandler
-import com.luma.feature.gallery.ExportSheet
 import com.luma.feature.gallery.launchShare
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -217,15 +216,14 @@ fun AlbumScreen(graph: LumaGraph, ref: AlbumRef, onBack: () -> Unit, onOpenSet: 
             ) {
                 ActionPill(stringResource(R.string.album_action_move), palette.ink, hasSelection) { showMove = true }
                 ActionPill(stringResource(R.string.album_action_share), palette.ink, hasSelection) {
-                    vm.share { toast.show(resources.getString(R.string.album_share_empty)) }
+                    vm.share(
+                        onUnavailable = { toast.show(resources.getString(R.string.album_share_empty)) },
+                        onShare = { ctx.launchShare(it) },
+                    )
                 }
                 ActionPill(stringResource(R.string.album_action_delete), LumaColors.ErrorCoral, hasSelection) { confirmDelete = true }
             }
         }
-    }
-
-    ExportSheet(vm.shareGate, graph.store::resolve) { share, complete ->
-        complete(ctx.launchShare(share.intent))
     }
 
     if (showMove) {

@@ -5,10 +5,8 @@ import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.CompositionLocalProvider
-import com.luma.core.ui.ads.LocalRewardedAds
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import com.luma.core.designsystem.LumaTheme
 import com.luma.core.designsystem.LumaToastHost
@@ -26,12 +24,10 @@ class MainActivity : AppCompatActivity() {
         val app = application as LumaApplication
         setContent {
             LumaTheme {
-                CompositionLocalProvider(LocalRewardedAds provides remember { GoogleRewardedAds(this@MainActivity) }) {
-                    LumaToastHost(remember { ToastState() }) {
-                        LumaNavHost(app) { lightStatus, lightNavigation ->
-                            bars.isAppearanceLightStatusBars = lightStatus
-                            bars.isAppearanceLightNavigationBars = lightNavigation
-                        }
+                LumaToastHost(remember { ToastState() }) {
+                    LumaNavHost(app) { lightStatus, lightNavigation ->
+                        bars.isAppearanceLightStatusBars = lightStatus
+                        bars.isAppearanceLightNavigationBars = lightNavigation
                     }
                 }
             }
