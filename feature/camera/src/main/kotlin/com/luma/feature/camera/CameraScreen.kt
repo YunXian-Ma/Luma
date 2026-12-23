@@ -150,7 +150,7 @@ fun CameraScreen(
     val selected by vm.selected.collectAsState()
     val badge by vm.badge.collectAsState()
     val remoteAiConsent by graph.remoteAiConsent.collectAsState()
-    val imageModelSettings by graph.imageModelSettings.collectAsState()
+    val imageModelProfiles by graph.imageModelProfiles.collectAsState()
     var showRemoteAiConsent by remember { mutableStateOf(false) }
 
     var granted by remember {
@@ -383,7 +383,7 @@ fun CameraScreen(
     fun onShutterTap() {
         val aiCaptureGate = remoteAiCaptureGate(
             usesRemoteAi = camera?.let { parseWorkflow(it.configJson)?.mode } == CameraWorkflowMode.AI_CREATIVE,
-            imageModelAvailable = imageModelSettings.isConfigured,
+            imageModelAvailable = imageModelProfiles.active?.isConfigured == true,
             consentEnabled = remoteAiConsent,
         )
         when {

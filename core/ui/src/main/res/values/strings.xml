@@ -32,6 +32,7 @@
     <string name="error_ai_consent_required">Enable online AI in Me to generate this photo.</string>
     <string name="error_ai_not_configured">Online AI isn\'t configured for this build.</string>
     <string name="error_ai_service_failed">The AI service is unavailable. Check your connection or model quota and try again.</string>
+    <string name="error_ai_edit_unavailable">Image editing is unavailable. Check that your service supports file uploads to /images/edits.</string>
     <string name="error_ai_response_invalid">The AI returned an unusable image result. Please try again.</string>
 
     <string name="action_back">Back</string>

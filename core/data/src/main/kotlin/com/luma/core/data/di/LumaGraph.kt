@@ -1,6 +1,6 @@
 package com.luma.core.data.di
 
-import com.luma.core.creation.provider.ModelEndpointSettings
+import com.luma.core.creation.provider.ImageModelProfiles
 import com.luma.core.data.repository.AlbumRepository
 import com.luma.core.data.repository.AssetManager
 import com.luma.core.data.repository.CameraPackUnlocker
@@ -48,11 +48,11 @@ interface LumaGraph {
     val remoteAiConsent: StateFlow<Boolean>
 
     /** 远程图像模型端点配置状态流。 */
-    val imageModelSettings: StateFlow<ModelEndpointSettings>
+    val imageModelProfiles: StateFlow<ImageModelProfiles>
 
     /** 更新用户对远程 AI 图像处理的授权状态。 */
     suspend fun updateRemoteAiConsent(enabled: Boolean): Boolean
 
     /** 更新并持久化远程图像模型端点配置。 */
-    suspend fun updateImageModelSettings(settings: ModelEndpointSettings): Boolean
+    suspend fun updateImageModelProfiles(previous: ImageModelProfiles, next: ImageModelProfiles): Boolean
 }

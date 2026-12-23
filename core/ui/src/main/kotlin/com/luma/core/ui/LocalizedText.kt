@@ -62,6 +62,7 @@ private fun LumaError.messageRes(): Int = when (this) {
     LumaError.AI_NOT_CONFIGURED -> R.string.error_ai_not_configured
     LumaError.AI_SERVICE_FAILED -> R.string.error_ai_service_failed
     LumaError.AI_RESPONSE_INVALID -> R.string.error_ai_response_invalid
+    LumaError.AI_EDIT_UNAVAILABLE -> R.string.error_ai_edit_unavailable
 }
 
 fun LumaError.localizedText(context: Context): String = localizedText(context.resources)

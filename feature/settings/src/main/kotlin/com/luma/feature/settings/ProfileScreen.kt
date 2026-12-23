@@ -72,7 +72,8 @@ fun ProfileScreen(graph: LumaGraph) {
     val toast = LocalLumaToast.current
     val scope = rememberCoroutineScope()
     val remoteAiConsent by graph.remoteAiConsent.collectAsStateWithLifecycle()
-    val imageSettings by graph.imageModelSettings.collectAsStateWithLifecycle()
+    val profiles by graph.imageModelProfiles.collectAsStateWithLifecycle()
+    val modelAvailable = profiles.active?.isConfigured == true
     val packageInfo = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
     val version = packageInfo.versionName.orEmpty()
     val languages = remember(context) { SupportedLanguages.load(context) }
@@ -156,7 +157,17 @@ fun ProfileScreen(graph: LumaGraph) {
             RowDivider()
             SettingRow(LumaIcon.Info, stringResource(R.string.app_info_title),
                 version, onClick = { aboutOpen = true })
-            if (imageSettings.isConfigured || remoteAiConsent) {
+            if (profiles.entries.isNotEmpty()) {
+                RowDivider()
+                SettingRow(
+                    icon = LumaIcon.Camera,
+                    title = stringResource(R.string.profile_lab_title),
+                    value = profiles.active?.let { it.label.ifBlank { it.model } }
+                        ?: stringResource(R.string.profile_lab_empty),
+                    onClick = { labOpen = true },
+                )
+            }
+            if (modelAvailable || remoteAiConsent) {
                 RowDivider()
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -167,14 +178,14 @@ fun ProfileScreen(graph: LumaGraph) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(stringResource(R.string.profile_ai_consent), style = LumaType.Button.copy(fontSize = 14.sp), color = palette.ink)
                         Text(
-                            stringResource(if (imageSettings.isConfigured) R.string.profile_ai_description else R.string.profile_ai_unavailable),
+                            stringResource(if (modelAvailable) R.string.profile_ai_description else R.string.profile_ai_unavailable),
                             style = LumaType.Caption.copy(lineHeight = 17.sp),
                             color = palette.mute,
                         )
                     }
                     Switch(
                         checked = remoteAiConsent,
-                        enabled = imageSettings.isConfigured || remoteAiConsent,
+                        enabled = modelAvailable || remoteAiConsent,
                         onCheckedChange = { enabled ->
                             scope.launch {
                                 if (!graph.updateRemoteAiConsent(enabled)) {
@@ -231,8 +242,8 @@ fun ProfileScreen(graph: LumaGraph) {
     }
     if (labOpen) {
         ModelLab(
-            settings = imageSettings,
-            onSave = { settings -> graph.updateImageModelSettings(settings) },
+            profiles = profiles,
+            onSave = graph::updateImageModelProfiles,
             onClose = { labOpen = false },
         )
     }

@@ -77,7 +77,17 @@ internal fun SettingRow(icon: LumaIcon, title: String, value: String? = null, on
         LumaIconGlyph(icon, palette.mute, size = 20.dp)
         Text(title, style = LumaType.Body.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
             color = palette.ink, modifier = Modifier.weight(1f))
-        value?.let { Text(it, style = LumaType.Body, color = palette.mute) }
+        value?.let {
+            Text(
+                it,
+                style = LumaType.Body,
+                color = palette.mute,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            )
+        }
         Chevron(palette.mute)
     }
 }

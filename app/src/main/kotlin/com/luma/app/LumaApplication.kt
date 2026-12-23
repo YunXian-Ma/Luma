@@ -7,6 +7,7 @@ import coil3.SingletonImageLoader
 import com.luma.core.creation.prompt.AssetPromptSource
 import com.luma.core.creation.prompt.Prompts
 import com.luma.core.creation.provider.ModelEndpointSettings
+import com.luma.core.creation.provider.ImageModelProfiles
 import com.luma.core.creation.provider.InlineReferenceImageClient
 import com.luma.core.creation.provider.SettingsBackedImageModelClient
 import com.luma.core.data.di.LumaGraph
@@ -45,11 +46,11 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val preferences by lazy { LumaPreferences(this) }
     override val remoteAiAvailable: Boolean
-        get() = preferences.imageModelSettings.value.isConfigured
+        get() = preferences.imageModelProfiles.value.active?.isConfigured == true
     override val remoteAiConsent
         get() = preferences.remoteAiConsent
-    override val imageModelSettings
-        get() = preferences.imageModelSettings
+    override val imageModelProfiles
+        get() = preferences.imageModelProfiles
 
     override lateinit var store: LumaFileStore
         private set
@@ -77,8 +78,8 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         return preferences.updateRemoteAiConsent(enabled)
     }
 
-    override suspend fun updateImageModelSettings(settings: ModelEndpointSettings): Boolean =
-        preferences.updateImageModelSettings(settings)
+    override suspend fun updateImageModelProfiles(previous: ImageModelProfiles, next: ImageModelProfiles): Boolean =
+        preferences.updateImageModelProfiles(previous, next)
 
     override fun onCreate() {
         super.onCreate()
@@ -114,7 +115,7 @@ class LumaApplication : Application(), LumaGraph, SingletonImageLoader.Factory {
         val remoteConsentEnabled = { remoteAiAvailable && preferences.remoteAiConsent.value }
         val imageClient = SettingsBackedImageModelClient(
             currentSettings = {
-                preferences.imageModelSettings.value.takeIf { preferences.remoteAiConsent.value }
+                preferences.imageModelProfiles.value.active?.takeIf { preferences.remoteAiConsent.value }
                     ?: ModelEndpointSettings("", "", "")
             },
             clientFactory = ::InlineReferenceImageClient,

@@ -27,6 +27,7 @@ enum class LumaError {
     AI_NOT_CONFIGURED,
     AI_SERVICE_FAILED,
     AI_RESPONSE_INVALID,
+    AI_EDIT_UNAVAILABLE,
     ;
 
     companion object {

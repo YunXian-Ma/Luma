@@ -1,21 +1,32 @@
 package com.luma.core.creation.provider
 
 import java.net.URI
+import kotlinx.serialization.Serializable
 
-/** 用户可配置的 HTTPS 图像生成服务端点凭据与模型设置。 */
+/** 用户配置的图像生成服务地址、凭据与模型。 */
+@Serializable
 data class ModelEndpointSettings(
     val baseUrl: String,
     val apiKey: String,
     val model: String,
+    val label: String = "",
 ) {
-    /**
-     * 检查配置是否完整且安全：API Key 与模型名非空，且 [baseUrl] 为不含用户信息、查询参数或片段的合法 HTTPS 地址。
-     */
+    fun normalized() = copy(
+        baseUrl = baseUrl.trim().trimEnd('/'),
+        apiKey = apiKey.trim(),
+        model = model.trim(),
+        label = label.trim(),
+    )
+
+    override fun toString() = "ModelEndpointSettings(model=$model, label=$label)"
+
+    /** Base URL 只接受 HTTP(S) 地址，凭据单独传入。 */
     val isConfigured: Boolean
         get() = apiKey.isNotBlank() && model.isNotBlank() && runCatching {
             URI(baseUrl.trim()).let { uri ->
-                uri.scheme.equals("https", ignoreCase = true) &&
+                (uri.scheme.equals("https", ignoreCase = true) || uri.scheme.equals("http", ignoreCase = true)) &&
                     !uri.host.isNullOrBlank() &&
+                    (uri.port == -1 || uri.port in 1..65535) &&
                     uri.userInfo == null &&
                     uri.rawQuery == null &&
                     uri.rawFragment == null

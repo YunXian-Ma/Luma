@@ -1,6 +1,7 @@
 package com.luma.app
 
 import android.content.Context
+import com.luma.core.creation.provider.ImageModelProfiles
 import com.luma.core.creation.provider.ModelEndpointSettings
 import com.luma.core.model.camera.CapturePreferences
 import com.luma.core.model.camera.CaptureTimer
@@ -29,18 +30,24 @@ internal class LumaPreferences(context: Context) {
     )
     /** 当前拍摄偏好设置流（画幅、网格、水平仪、倒计时）。 */
     val capture = captureOptions.asStateFlow()
-    private val remoteAiConsentOption = MutableStateFlow(file.getBoolean("remote_ai_consent", false))
+    private val profiles = MutableStateFlow(loadProfiles())
+    val imageModelProfiles = profiles.asStateFlow()
+    private val remoteAiConsentOption = MutableStateFlow(
+        profiles.value.active?.isConfigured == true && file.getBoolean("remote_ai_consent", false),
+    )
     /** 用户是否已明确同意启用远程 AI 生图服务。 */
     val remoteAiConsent = remoteAiConsentOption.asStateFlow()
-    private val imageModelSettingsOption = MutableStateFlow(
-        ModelEndpointSettings(
+    private fun loadProfiles(): ImageModelProfiles {
+        file.getString("image_model_profiles", null)?.let { json ->
+            return runCatching { ImageModelProfiles.decode(json) }.getOrDefault(ImageModelProfiles())
+        }
+        val legacy = ModelEndpointSettings(
             baseUrl = file.getString("image_model_base_url", "").orEmpty(),
             apiKey = file.getString("image_model_api_key", "").orEmpty(),
             model = file.getString("image_model_name", "").orEmpty(),
-        ),
-    )
-    /** 当前配置的远程图像模型服务端点信息（Base URL、API Key、模型名）。 */
-    val imageModelSettings = imageModelSettingsOption.asStateFlow()
+        ).normalized()
+        return if (legacy.isConfigured) ImageModelProfiles(listOf(legacy), 0) else ImageModelProfiles()
+    }
 
     /** 以原子方式更新拍摄偏好并同步刷新 [capture] 状态流。 */
     suspend fun updateCapture(update: (CapturePreferences) -> CapturePreferences): Boolean = withContext(Dispatchers.IO) {
@@ -56,39 +63,37 @@ internal class LumaPreferences(context: Context) {
     }
 
     /** 持久化更新远程 AI 隐私授权状态。 */
-    suspend fun updateRemoteAiConsent(enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
-        writes.withLock {
-            file.edit().putBoolean("remote_ai_consent", enabled).commit().also {
-                if (it) remoteAiConsentOption.value = enabled
+    suspend fun updateRemoteAiConsent(enabled: Boolean): Boolean {
+        val target = profiles.value.active
+        return withContext(Dispatchers.IO) {
+            writes.withLock {
+                if (enabled && (target?.isConfigured != true || target != profiles.value.active)) return@withLock false
+                file.edit().putBoolean("remote_ai_consent", enabled).commit().also {
+                    if (it) remoteAiConsentOption.value = enabled
+                }
             }
         }
     }
 
-    /**
-     * 校验并保存远程图像模型端点设置。
-     * 若配置项非全空但仍不完整则拒绝保存；当配置发生变化时会自动重置远程 AI 授权，要求用户重新确认。
-     */
-    suspend fun updateImageModelSettings(settings: ModelEndpointSettings): Boolean = withContext(Dispatchers.IO) {
-        val next = settings.copy(
-            baseUrl = settings.baseUrl.trim().trimEnd('/'),
-            apiKey = settings.apiKey.trim(),
-            model = settings.model.trim(),
-        )
-        val hasAnyValue = next.baseUrl.isNotEmpty() || next.apiKey.isNotEmpty() || next.model.isNotEmpty()
-        if (hasAnyValue && !next.isConfigured) return@withContext false
-
+    /** 同一次提交写入所有服务和选中位置。编辑备用项或重命名当前服务时保留授权。 */
+    suspend fun updateImageModelProfiles(
+        previous: ImageModelProfiles,
+        next: ImageModelProfiles,
+    ): Boolean = withContext(Dispatchers.IO) {
         writes.withLock {
-            val changed = next != imageModelSettingsOption.value
+            if (previous != profiles.value || next.entries.any { !it.isConfigured }) return@withLock false
+            if (next.selectedIndex != null && next.active == null) return@withLock false
+            val changed = previous.active?.copy(label = "") != next.active?.copy(label = "")
             val editor = file.edit()
-                .putString("image_model_base_url", next.baseUrl)
-                .putString("image_model_api_key", next.apiKey)
-                .putString("image_model_name", next.model)
-            // 模型或端点变更后重置授权，避免将图像发送到未经用户再次确认的新服务地址
+                .putString("image_model_profiles", next.encode())
+                .remove("image_model_base_url")
+                .remove("image_model_api_key")
+                .remove("image_model_name")
             if (changed) editor.putBoolean("remote_ai_consent", false)
             editor.commit().also { saved ->
                 if (saved) {
                     if (changed) remoteAiConsentOption.value = false
-                    imageModelSettingsOption.value = next
+                    profiles.value = next
                 }
             }
         }

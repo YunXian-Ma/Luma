@@ -42,7 +42,11 @@ Luma 以手机相机为唯一默认入口，结合本地图像处理、移动传
 | **在线模型 API** | Ktor 3.6.2（供应商无关 `ImageModelClient`；“我的”页可配置 OpenAI 兼容生图服务） | [Ktor](https://github.com/ktorio/ktor) |
 | **单元测试** | JUnit 4.13.2、Robolectric 4.18.1（`Canvas` / `Bitmap` JVM 测试） | [JUnit 4](https://github.com/junit-team/junit4)、[Robolectric](https://github.com/robolectric/robolectric) |
 
-> **AI 服务配置：** 在“我的”页填写 HTTPS Base URL、API Key 和模型名称；设置保存在应用本地，切换服务配置后需重新授权。AI 相机仅在授权开关开启时将照片和提示词发送到该地址，应用会请求 `/images/generations`。API Key 不写入源码或 APK；分享照片仍由 Android 分享面板处理。
+> **AI 服务配置** 首次在“我的 → 关于”连续点击版本号 7 次进入实验室，填写 HTTP 或 HTTPS Base URL、API Key 和模型名称，可另填服务名称。HTTP 会明文传输 API Key、照片和提示词。
+>
+> 使用 `gpt-image-*` 或 `chatgpt-image-*` 时，Luma 通过 `/images/edits` 依次上传用户图和可选的模板图。中转服务需支持 multipart 文件上传和多图转发。其他模型沿用 `/images/generations` 的 `extra_body.image` 扩展。只需填写基础地址（如以 `/v1` 结尾），应用会自动拼接接口路径。
+>
+> 第一套配置保存后自动选中。之后在“我的 → 生图服务”添加备用配置、编辑、删除或手动切换。切换服务或修改当前连接参数后，需要重新开启 AI 上传授权。删除当前服务后，手动选择其他服务即可继续使用。
 
 ---
 
